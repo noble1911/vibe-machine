@@ -73,7 +73,13 @@ at a time, from the keys to the mixdown (also the app playing itself, with
    - **3DS with custom firmware (Luma3DS):** either copy the `.3dsx` to
      `sdmc:/3ds/` and start it from the Homebrew Launcher, or install the
      `.cia` with **FBI** and start it from the HOME Menu like any other
-     app. For sound, run the **DSP1** homebrew once to dump your console's
+     app. No PC needed: in FBI choose **Remote Install → Scan QR Code**
+     and scan the code on the [website](https://noble1911.github.io/vibe-machine/#fbi)
+     (or this one), which fetches the latest `.cia`.
+
+     <img src="docs/images/install-cia.svg" width="160" alt="QR code that installs the latest Vibe Machine CIA with FBI">
+
+     For sound, run the **DSP1** homebrew once to dump your console's
      DSP firmware.
    - **Azahar emulator:** run `sh tools/azahar-sd-setup.sh` once (it gives
      Azahar's DSP emulation the file it expects), then File → Load File (the
