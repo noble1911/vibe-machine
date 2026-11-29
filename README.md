@@ -56,7 +56,7 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 | ![SYNTH patch dots](docs/images/synth-bank.png) | The **Juno-6** and **DX7** banks: 128 patches each, as dots to tap or slide across. |
 | ![SONG sheet](docs/images/song-sheet.png) | **SONG sheet**: arrange patterns into a song: rows of slots, repeated ×1–8, with parts dropped out for intros and breakdowns, and an ending. |
 | ![MIX page](docs/images/mix.png) | **MIX**: a channel strip for each part and the drums: fader, LED meter, DRIVE, CRUSH, ECHO and VERB sends, TONE and PAN knobs, MUTE and SOLO. **MIXDOWN** records the finished song to a stereo WAV. |
-| ![FX page, STUTTER](docs/images/fx-stutter.png) | **FX → PLAY**: CRUSH, SWEEP, STUTTER and TAPE STOP, played on an XY pad. HOLD lets them stack. |
+| ![FX page, STUTTER](docs/images/fx-stutter.png) | **FX → PLAY**: CRUSH, SWEEP, STUTTER and TAPE (a tape stop), played on an XY pad. HOLD lets them stack. |
 | ![FX page, PUNCH: SHUFFLE held](docs/images/punch.png) | **FX → PUNCH**: sixteen punch-in effects, each with its own little mascot. Hold a pad and it comes in on the next 16th: LOOP 1/4 to 1/32, TRIPLET, SHUFFLE (the last bar's 16ths in a new order), REVERSE, SCRATCH, OCTAVE UP / DOWN, RISER, LO-FI, GATE, KILL LO / HI, and DUB, an echo throw that rings on after you let go. Slide across them for rolls; HOLD stacks them. |
 | ![PUNCH-ins on steps](docs/images/punch-steps.png) | Put punch-ins on steps with the strip under the pads (or record them live): the pattern plays them, exactly on their 16ths, and they're saved with the song. |
 | ![FX automation playing a recorded sweep](docs/images/fx-auto.png) | Record your FX moves into a pattern and it plays them back: the strip along the pad shows which steps have one. |
@@ -73,7 +73,13 @@ at a time, from the keys to the mixdown (also the app playing itself, with
    - **3DS with custom firmware (Luma3DS):** either copy the `.3dsx` to
      `sdmc:/3ds/` and start it from the Homebrew Launcher, or install the
      `.cia` with **FBI** and start it from the HOME Menu like any other
-     app. For sound, run the **DSP1** homebrew once to dump your console's
+     app. No PC needed: in FBI choose **Remote Install → Scan QR Code**
+     and scan the code on the [website](https://noble1911.github.io/vibe-machine/#fbi)
+     (or this one), which fetches the latest `.cia`.
+
+     <img src="docs/images/install-cia.svg" width="160" alt="QR code that installs the latest Vibe Machine CIA with FBI">
+
+     For sound, run the **DSP1** homebrew once to dump your console's
      DSP firmware.
    - **Azahar emulator:** run `sh tools/azahar-sd-setup.sh` once (it gives
      Azahar's DSP emulation the file it expects), then File → Load File (the
