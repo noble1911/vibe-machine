@@ -2,14 +2,14 @@
 
 ## Status
 
-Working: both screens (portrait), touch, the button strip, gamepads and
+Working: both screens (portrait and landscape), touch, the button strip, gamepads and
 keyboards, sound (AAudio, 48 kHz, two-core AMY), the sequencer, tape,
 FX, saving and loading (autosave, songs; a save as the app goes into the
 background), every theme. Release APKs are signed with the project key.
 
 Not yet: the microphone (needs RECORD_AUDIO and AAudio input), typing a
-song's name (the shim's `swkbdInputText` takes the suggested name),
-landscape, and the 3D slider (one eye only).
+song's name (the shim's `swkbdInputText` takes the suggested name), and
+the 3D slider (one eye only).
 
 Latency: Android builds `audio_out.c` with 24 one-block (128-frame) wave
 buffers, and the shim hands a played buffer back only while the queue is
@@ -75,7 +75,17 @@ them. A phone too short for both screens shrinks the top one first.
 Touches on the bottom screen map back to its 320x240 coordinates. Unlike
 the 3DS, Android multi-touch lets you hold a button and touch the screen at
 once. (v0.2.0 had a full 3DS button pad instead; it took half the screen.)
-Landscape comes later.
+
+Portrait leaves about a third of a 20:9 phone empty: the screens are as
+wide as the phone already. Turned sideways (the app follows the phone,
+`fullUser`, so the rotation lock holds), the screens sit side by side: the
+top one, then the bottom one as tall as the phone (the same 3.375x as in
+portrait on a 1080x2400 phone; more on a wider one), the top one at least
+half its scale. The buttons go in a column at each edge: L, OCT+, OCT-,
+SELECT on the left, R, <SND, SND>, START on the right. Each button's touch
+area tiles its column, so there are no dead gaps. Rotating doesn't restart
+anything (the manifest's `configChanges`); `layout()` reads the window's
+size every frame.
 
 ## Audio
 
@@ -115,4 +125,4 @@ publishes both with the 3DS files.
 3. Sounds: AAudio out, sequencer plays.
 4. Storage: save/load, songs, WAV export to app storage.
 5. CI builds a signed APK; release with the 3DS artifacts.
-6. Later: mic via AAudio input, landscape, gamepad polish, performance.
+6. Later: mic via AAudio input, gamepad polish, performance.

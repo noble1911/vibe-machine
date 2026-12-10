@@ -87,9 +87,11 @@ at a time, from the keys to the mixdown (also the app playing itself, with
      `.3dsx`), or File → Install CIA.
    - **Android (8.0 or newer):** download `vibe-machine.apk` from the
      release onto the phone and open it (allow installs from your browser or
-     file manager when Android asks). Both screens sit one above the other
-     at the phone's full width. The bottom screen's own keys play the notes,
-     and one strip of buttons under it has the rest: **L**, **R**,
+     file manager when Android asks). Held upright, both screens sit one
+     above the other at the phone's full width; turned sideways, they sit
+     side by side with the bottom screen as tall as the phone. The bottom
+     screen's own keys play the notes, and the buttons (one strip under the
+     screens upright, a column at each edge sideways) have the rest: **L**, **R**,
      **OCT- OCT+** and **<SND SND>** (the circle pad's octave and sound
      steps; SELECT + <SND / SND> bends), **SELECT** and **START**. A gamepad
      or keyboard works too. Unlike on the 3DS, you can hold a button and
