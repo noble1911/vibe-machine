@@ -4066,7 +4066,9 @@ int main(void) {
     set_key(0, 0);
     set_arp(&(SeqArp){false, ARP_UP, ARP_16TH, 1});
     sampler_edit_default(&s_app.sample_edit);
+#ifndef __ANDROID__
     mkdir("sdmc:/3ds", 0777);
+#endif
     mkdir(STORAGE_DIR, 0777);
     {
         SaveState st;
@@ -4242,6 +4244,13 @@ int main(void) {
             update_song_dirty();  // first, so the autosave's "unsaved" is current
             autosave(false);
         }
+#ifdef __ANDROID__
+        if (vm_android_save_requested()) {  // going into the background, where Android may end the app unasked
+            update_song_dirty();
+            autosave(true);
+            save_tape();
+        }
+#endif
         if (s_app.page == PAGE_SONGS) {  // read tempo / patterns for visible rows, two a frame
             int filled = 0;
             for (int r = 0; r < SONG_ROWS && filled < 2; r++) {

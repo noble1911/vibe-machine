@@ -395,7 +395,11 @@ bool engine_load_drum_sample(int lane, const int16_t *data, int frames, int rate
 // AMY's Gamma9001 drum banks, read whole from romfs into memory it keeps
 // pointing at for good.
 static void load_drum_banks(void) {
+#ifdef __ANDROID__
+    FILE *f = fopen(vm_romfs_path("drums.bin"), "rb");  // (unpacked from the APK's assets)
+#else
     FILE *f = fopen("romfs:/drums.bin", "rb");
+#endif
     if (!f) return;
     fseek(f, 0, SEEK_END);
     const long n = ftell(f);

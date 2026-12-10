@@ -1,6 +1,7 @@
 # Vibe Machine
 
-**A loud, 90s-Memphis pocket synth and groovebox for the Nintendo 3DS** (homebrew).
+**A loud, 90s-Memphis pocket synth and groovebox for the Nintendo 3DS** (homebrew),
+**now on Android too.**
 
 **Website and manual: [noble1911.github.io/vibe-machine](https://noble1911.github.io/vibe-machine/)** ·
 **Questions, ideas, songs: [Discussions](https://github.com/noble1911/vibe-machine/discussions)**
@@ -84,6 +85,15 @@ at a time, from the keys to the mixdown (also the app playing itself, with
    - **Azahar emulator:** run `sh tools/azahar-sd-setup.sh` once (it gives
      Azahar's DSP emulation the file it expects), then File → Load File (the
      `.3dsx`), or File → Install CIA.
+   - **Android (8.0 or newer):** download `vibe-machine.apk` from the
+     release onto the phone and open it (allow installs from your browser or
+     file manager when Android asks). Both screens sit one above the other;
+     under them an on-screen pad has the 3DS's buttons (L, R, circle pad,
+     D-pad, A B X Y, SELECT, START), and a gamepad or keyboard works too.
+     Unlike on the 3DS, you can hold a button and touch the screen at the
+     same time. Not yet on Android: the microphone (MIC keeps its
+     placeholder; WAV import works) and typing song names (a new song takes
+     the suggested name). See [docs/ANDROID_PORT.md](docs/ANDROID_PORT.md).
 3. **Play:** D-pad and Y B A X are the keys. Press **START** and the
    starter beat plays. Then follow the [tutorial](docs/TUTORIAL.md).
 
@@ -120,6 +130,10 @@ The [tutorial](docs/TUTORIAL.md) explains every page in detail.
   `sdmc:/3ds/vibe-machine/presets/` as small `.vmp` files.
 - The WAVs are ordinary files: copy them off the SD card into any audio
   editor.
+- **On Android** the same folders are in the app's own folder,
+  `Android/data/io.github.noble1911.vibemachine/files/vibe-machine/`
+  (reach it from a computer over USB), and mixdowns are at 48 kHz. Going
+  to the home screen saves straight away.
 - Song, autosave and preset files are written safely: the new one goes to
   `<file>.new`, the old one steps aside as `<file>.bak`, and only then does
   the new one take its place. Losing power mid-save leaves a complete copy,
@@ -141,6 +155,24 @@ make DEMO=1     # a silent attract mode that tours every page (for screenshots)
 make STORY=1    # plays the zero-to-song story by itself (an end-to-end UI test)
 make STORY=1 TOUR=1  # the feature tour instead
 ```
+
+### Android
+
+The Android app is the same C code built against a small shim
+(`android/shim`) that stands in for libctru and citro2d: OpenGL ES for
+drawing, AAudio for sound, Android touch and input for hid. It needs JDK 17
+or newer, the Android SDK with NDK 28.2 and CMake 3.22.1, and the drum kits
+built first:
+
+```sh
+sh tools/make-drums.sh third_party/amy romfs/drums.bin
+cd android
+./gradlew assembleDebug    # -> app/build/outputs/apk/debug/app-debug.apk
+```
+
+(Point Gradle at the SDK with `ANDROID_HOME` or `android/local.properties`.)
+CI builds a release APK signed with the project's key, and tagged builds
+publish it alongside the 3DS files.
 
 The demo video is the story recording itself: `make STORY=1 RECORD=1`, run
 it in Azahar until `sdmc:/3ds/vibe-machine-story/record/done` appears, then

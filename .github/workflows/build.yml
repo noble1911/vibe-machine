@@ -60,7 +60,7 @@ jobs:
 
   # The CIA installer, packed on a plain Ubuntu runner (makerom's prebuilt
   # binary needs a newer glibc than the devkitPro image has), from the build
-  # job's ELF and romfs. Tagged builds publish the release from here.
+  # job's ELF and romfs.
   cia:
     needs: build
     runs-on: ubuntu-latest
@@ -100,13 +100,81 @@ jobs:
           path: vibe-machine.cia
           if-no-files-found: error
 
+  # The Android app (android/): the same C, through the shim in
+  # android/shim, as an APK. Signed with the release key from the repo's
+  # secrets (so every release can update the last); without them (a fork's
+  # pull request) with a debug key.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Drum kits
+        run: sh tools/make-drums.sh third_party/amy romfs/drums.bin
+
+      - name: NDK and CMake
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
+
+      - name: Release key
+        env:
+          VM_KEYSTORE_B64: ${{ secrets.VM_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$VM_KEYSTORE_B64" ]; then
+            echo "$VM_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "VM_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "No release key: the APK is signed with a debug key"
+          fi
+
+      - name: Build the APK
+        env:
+          VM_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-dev' }}
+          VM_KEYSTORE_PASSWORD: ${{ secrets.VM_KEYSTORE_PASSWORD }}
+          VM_KEY_ALIAS: ${{ secrets.VM_KEY_ALIAS }}
+          VM_KEY_PASSWORD: ${{ secrets.VM_KEY_PASSWORD }}
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          cd android
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../vibe-machine.apk
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: vibe-machine-apk-${{ github.sha }}
+          path: vibe-machine.apk
+          if-no-files-found: error
+
+  # Tagged builds: one release with the 3DS files and the APK.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, cia, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7  # LICENSE
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: vibe-machine-${{ github.sha }}
+          path: out
+      - uses: actions/download-artifact@v7
+        with:
+          name: vibe-machine-cia-${{ github.sha }}
+          path: out
+      - uses: actions/download-artifact@v7
+        with:
+          name: vibe-machine-apk-${{ github.sha }}
+          path: out
+
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            vibe-machine.3dsx
-            vibe-machine.cia
+            out/vibe-machine.3dsx
+            out/vibe-machine.cia
+            out/vibe-machine.apk
             LICENSE
-            LICENSE-AMY.txt
+            out/LICENSE-AMY.txt
           generate_release_notes: true

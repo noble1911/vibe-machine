@@ -16,3 +16,10 @@ packed at build time into `romfs/drums.bin` by AMY's own generator
 (`tools/make-drums.sh`). They come with AMY; AMY's `docs/gamma9001/` describes
 where they were gathered from (the Koblo Tokyo sample banks, an 808 SoundFont
 and others). No separate licence for the samples is stated there.
+
+## stb_truetype (Android build only)
+
+- Source: https://github.com/nothings/stb (`third_party/stb/stb_truetype.h`, v1.28)
+- Licence: public domain (Unlicense) or MIT, at your choice; the text is at
+  the end of the file.
+- Used for: drawing the Android app's text with the phone's own font.

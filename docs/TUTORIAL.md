@@ -9,6 +9,15 @@ recipes to get you making things. It takes about twenty minutes with the
 the [demo video](media/zero-to-song.mp4). The
 [feature tour](media/feature-tour.mp4) shows every feature, one at a time.
 
+**On Android:** everything here works the same way. The 3DS's two screens
+sit one above the other, the bottom one is the touchscreen, and the pad
+under them has every button this guide mentions (L and R on top, the
+circle pad and D-pad on the left, A B X Y on the right, SELECT and START in
+the middle). You can hold a button with one thumb while you touch the
+screen with the other. A gamepad or keyboard works too (keyboard: arrows,
+X A, Z B, S X, A Y, Q L, W R, Enter START, Backspace SELECT, I J K L the
+circle pad). The 3D slider and the microphone aren't there yet.
+
 **Contents:**
 [First sound](#1-your-first-sound) ·
 [The screens](#2-finding-your-way-around) ·
