@@ -20,8 +20,10 @@ void gfx_android_begin_overlay(void);  // draw in device pixels, over everything
 // Text width in units of the 3DS's font at this scale (for the overlay's labels).
 float gfx_android_text_width(const char *s, float scale);
 
-// platform.c: the on-screen pad, drawn after the app's screens each frame.
+// platform.c: the button strip, drawn after the app's screens each frame,
+// and the colour around the screens.
 void platform_draw_overlay(void);
+unsigned platform_background(void);  // citro2d colour
 
 // ndsp_aaudio.c
 void ndsp_android_service(void);

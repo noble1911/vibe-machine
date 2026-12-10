@@ -21,8 +21,16 @@
 _Static_assert(TAPE_SOURCES == MIX_STRIPS, "each MIX strip is a tape source");
 
 #define CHANNEL 0
+// The 3DS: 4 buffers of 4 x 128-frame AMY blocks (512 frames). Android
+// (android/app/CMakeLists.txt) uses many one-block buffers instead, and its
+// ndsp (android/shim/ndsp_aaudio.c) hands back only as many as the phone's
+// audio needs queued: a short queue, so a key sounds soon after the touch.
+#ifndef NUM_WAVEBUFS
 #define NUM_WAVEBUFS 4
-#define BLOCKS_PER_WAVEBUF 4  // 4 x 128-frame AMY blocks = 512 frames
+#endif
+#ifndef BLOCKS_PER_WAVEBUF
+#define BLOCKS_PER_WAVEBUF 4
+#endif
 #define AUDIO_STACK_SIZE (128 * 1024)
 
 static ndspWaveBuf s_wavebufs[NUM_WAVEBUFS];
@@ -217,7 +225,7 @@ static void audio_thread(void *arg) {
                 queued++;
             }
         }
-        s_diag.filled[filled]++;
+        s_diag.filled[filled < 4 ? filled : 4]++;
         {
             const uint32_t us = (uint32_t)((svcGetSystemTick() - tfill) * 1000000ULL / SYSCLOCK_ARM11);
             if (us > s_diag.fill_us) s_diag.fill_us = us;

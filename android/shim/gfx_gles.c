@@ -293,7 +293,8 @@ bool C3D_FrameBegin(u8 flags) {
     if (!gfx_android_ready()) return false;
     glViewport(0, 0, s_w, s_h);
     glDisable(GL_SCISSOR_TEST);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    const u32 bg = platform_background();
+    glClearColor((bg & 0xFF) / 255.0f, ((bg >> 8) & 0xFF) / 255.0f, ((bg >> 16) & 0xFF) / 255.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     s_n = 0;
     s_drawing = true;
