@@ -22,6 +22,7 @@
 #include <android_native_app_glue.h>
 #include <errno.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -295,6 +296,13 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
     }
     const int32_t action = AMotionEvent_getAction(ev);
     const int32_t masked = action & AMOTION_EVENT_ACTION_MASK;
+    {  // The "not responding" report, if it's up: a tap hides it.
+        const char *const *lines;
+        if (anr_report_lines(&lines) > 0) {
+            if (masked == AMOTION_EVENT_ACTION_DOWN) anr_report_dismiss();
+            return 1;
+        }
+    }
     const size_t idx = (size_t)((action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT);
     switch (masked) {
     case AMOTION_EVENT_ACTION_DOWN:
@@ -412,6 +420,24 @@ void platform_draw_overlay(void) {
         ui_text(x + w / 2 + d, y + h / 2 + d - 13.0f * ts, ts, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter, "%s",
                 s_strip[i].label);
     }
+    // Over everything: the last "not responding" report, once.
+    const char *const *lines;
+    const int n = anr_report_lines(&lines);
+    if (n > 0) {
+        int W, H;
+        gfx_android_size(&W, &H);
+        float widest = 1.0f;
+        for (int i = 0; i < n; i++) {
+            const float w = gfx_android_text_width(lines[i], 1.0f);
+            if (w > widest) widest = w;
+        }
+        float s = 0.96f * (float)W / widest;
+        if (s > ts) s = ts;
+        const float line = 32.0f * s, y0 = 0.06f * (float)H;
+        C2D_DrawRectSolid(0, 0, 0, (float)W, (float)H, rgba(t->bg_b, 0xFF));
+        for (int i = 0; i < n; i++)
+            ui_text(0.02f * (float)W, y0 + i * line, s, rgba(i == 0 ? t->pal[0] : ink_on(t, t->bg_b), 0xFF), 0, "%s", lines[i]);
+    }
 }
 
 // -------------------------------------------------------- the app's life
@@ -473,6 +499,8 @@ void android_main(struct android_app *app) {
     app->onAppCmd = on_cmd;
     app->onInputEvent = on_input;
     setup_files();
+    anr_report_check(app->activity);
+    pthread_setname_np(pthread_self(), "vm-ui");  // (in the system's thread dumps; after JNI, which names it too)
     // Wait for the first window, so the first frame has somewhere to go.
     while (!gfx_android_ready() && !app->destroyRequested) {
         int events;

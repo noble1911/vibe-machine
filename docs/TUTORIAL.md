@@ -18,7 +18,10 @@ same eight notes). The strip of buttons under the screens has the rest:
 and **START**. You can hold a button with one thumb while you touch the
 screen with the other. A gamepad or keyboard works too (keyboard: arrows,
 X A, Z B, S X, A Y, Q L, W R, Enter START, Backspace SELECT, I J K L the
-circle pad). The 3D slider and the microphone aren't there yet.
+circle pad). The 3D slider and the microphone aren't there yet. If
+Android ever says Vibe Machine isn't responding, choose **Close app**: the
+next time it starts it shows what went wrong (a tap hides it), and keeps a
+copy in its `vibe-machine` folder.
 
 **Contents:**
 [First sound](#1-your-first-sound) ·

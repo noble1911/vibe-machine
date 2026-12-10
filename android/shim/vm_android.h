@@ -28,3 +28,12 @@ unsigned platform_background(void);  // citro2d colour
 // ndsp_aaudio.c
 void ndsp_android_service(void);
 void ndsp_android_pause(bool paused);
+
+// anr_report.c: Android's report of the last "not responding", if any,
+// shown once over the screens (a tap hides it) and saved in vibe-machine/.
+#define VM_REPORT_LINES 48
+#define VM_REPORT_COLS 100
+struct ANativeActivity;
+void anr_report_check(struct ANativeActivity *act);
+int anr_report_lines(const char *const **lines);
+void anr_report_dismiss(void);

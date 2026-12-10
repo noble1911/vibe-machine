@@ -18,9 +18,20 @@ On a phone with 96 to 240-frame bursts that is 8 to 10 ms queued, plus
 AAudio's own two bursts. Underruns go to the log
 (`adb logcat -s VibeMachine`).
 
+"Not responding" reports, with no cable: after Android closes the app for
+an ANR, the next launch reads the system's record of it
+(`ApplicationExitInfo`, Android 11 and later, through JNI in
+`anr_report.c`), saves the whole thread dump as
+`vibe-machine/anr-<time>.txt` and shows the reason and the top frames of
+Android's `main` thread and of ours over the screens, once. Our threads are
+named for it: `vm-ui` (main.c's loop) and `vm-thread<n>`. Android only
+counts key events toward an input ANR here: a touch the loop is slow to
+take never raised one in testing, a key (a gamepad's, a keyboard's) did.
+
 Files: `android/shim/` (`3ds.h`, `citro2d.h`, and `sys.c` locks, threads
 and clock; `gfx_gles.c` drawing and text; `ndsp_aaudio.c` sound;
-`platform.c` lifecycle, layout, input and the button strip; `mic_android.c`),
+`platform.c` lifecycle, layout, input and the button strip; `anr_report.c`;
+`mic_android.c`),
 `android/app/` (Gradle, CMake, manifest, icons).
 
 ## The plan
