@@ -68,5 +68,12 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
 - `docs/TUTORIAL.md` is the user guide and `README.md` the overview: when
   a control, label or page changes, update them in the same commit.
   Screenshots in `docs/images/` come from `make DEMO=1` runs in Azahar.
+- Android (`android/`, see `docs/ANDROID_PORT.md`) builds the same
+  `source/` against `android/shim`, which provides `3ds.h` and `citro2d.h`
+  on Android's include path only. A new libctru or citro2d call in
+  `source/` needs a shim version too, or the Android build breaks (CI's
+  `android` job). Keep `#ifdef __ANDROID__` in `source/` to a minimum. The
+  release signing key is in the repo secrets (`VM_KEYSTORE_*`); never
+  commit a keystore.
 - Original visual design only: no copying another product's graphics,
   characters or names.

@@ -21,6 +21,8 @@
 
 #ifdef VM_STORY
 #define STORAGE_DIR "sdmc:/3ds/vibe-machine-story"  // the scripted demo never touches your files
+#elif defined(__ANDROID__)
+#define STORAGE_DIR "vibe-machine"  // in the app's own folder on the phone (the working directory: android/shim/platform.c)
 #else
 #define STORAGE_DIR "sdmc:/3ds/vibe-machine"
 #endif
