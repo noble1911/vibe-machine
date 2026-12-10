@@ -1,5 +1,8 @@
 # Android port
 
+Next: the phone UI. See [ANDROID_UI_PLAN.md](ANDROID_UI_PLAN.md), the step-by-step plan
+kept across sessions.
+
 ## Status
 
 Working: both screens (portrait and landscape), touch, the button strip, gamepads and
