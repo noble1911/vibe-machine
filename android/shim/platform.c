@@ -9,7 +9,8 @@
 //
 // Portrait layout: both screens across the phone's full width, stacked
 // low where thumbs reach, then one strip of buttons: L, R, OCT- OCT+,
-// <SND SND>, SELECT, START. The bottom screen's own keys stand in for the
+// <SND SND>, SELECT, START. Landscape: the screens side by side, the
+// buttons in a column at each edge. The bottom screen's own keys stand in for the
 // D-pad and A/B/X/Y (gamepads and keyboards still have them). Phones have
 // multi-touch, so a button can be held while the stylus (the finger on the
 // bottom screen) plays.
@@ -22,6 +23,7 @@
 #include <android_native_app_glue.h>
 #include <errno.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -93,46 +95,15 @@ static void setup_files(void) {
 
 // ----------------------------------------------------------------- layout
 
-// In units of the phone's width / 400 (the top screen's pixels).
+// Sizes in units of the phone's short side / 400 (in portrait, the top
+// screen's pixels).
 #define STRIP_H 46.0f
 #define GAP 5.0f
+#define COL_W 64.0f  // landscape: each column of buttons
 
 static VmScreenRect s_top, s_bot;
-static float s_strip_x, s_strip_y, s_strip_w, s_strip_h, s_u;
+static float s_u;
 static int s_w, s_h;
-
-// Both screens across the phone's full width (the bottom one, which you
-// play, gets the bigger scale), stacked at the bottom where thumbs reach,
-// with the button strip under them. Room left over goes above the top
-// screen. A phone too short for that shrinks the top screen first.
-static void layout(void) {
-    gfx_android_size(&s_w, &s_h);
-    if (s_w <= 0 || s_h <= 0) return;
-    const float top_m = s_h * 0.03f, bot_m = s_h * 0.025f;  // camera cutout; gesture bar
-    const float avail = s_h - top_m - bot_m;
-    const float u = s_w / 400.0f;
-    const float gap = GAP * u;
-    // Spare height (a tall phone) makes the strip's buttons taller, up to 1.5x.
-    const float spare = avail - 240.0f * (s_w / 400.0f) - 240.0f * (s_w / 320.0f) - 2 * gap;
-    const float strip_h = fminf(fmaxf(spare * 0.4f, STRIP_H * u), STRIP_H * 1.5f * u);
-    float sb = s_w / 320.0f, st = s_w / 400.0f;
-    const float rest = avail - 240.0f * sb - 2 * gap - strip_h;  // room for the top screen
-    if (240.0f * st > rest) st = fmaxf(rest / 240.0f, st * 0.5f);
-    const float need = 240.0f * st + 240.0f * sb + 2 * gap + strip_h;
-    if (need > avail) {  // still too tall (a wide window): everything smaller
-        const float k = avail / need;
-        sb *= k;
-        st *= k;
-    }
-    s_u = u;
-    s_strip_h = strip_h;
-    s_strip_x = 0.0f;
-    s_strip_w = (float)s_w;
-    s_strip_y = s_h - bot_m - strip_h;
-    s_bot = (VmScreenRect){(s_w - 320.0f * sb) * 0.5f, s_strip_y - gap - 240.0f * sb, sb};
-    s_top = (VmScreenRect){(s_w - 400.0f * st) * 0.5f, s_bot.y - gap - 240.0f * st, st};
-    gfx_android_set_screens(s_top, s_bot);
-}
 
 // ------------------------------------------------------------- the strip
 
@@ -158,24 +129,120 @@ static const StripButton s_strip[] = {
 #define STRIP_MARGIN 4.0f
 #define STRIP_SPACE 4.0f
 
+// Each button's face, and the area a finger on it counts in: the areas
+// tile the strip (or each column), so there are no dead gaps.
+typedef struct {
+    float x, y, w, h;
+    float hx0, hy0, hx1, hy1;
+} StripBox;
+static StripBox s_box[STRIP_N];
+
+// Landscape: L's column on the left, R's on the right, top to bottom.
+static const int s_left_col[4] = {0, 3, 2, 6};   // L, OCT+, OCT-, SELECT
+static const int s_right_col[4] = {1, 4, 5, 7};  // R, <SND, SND>, START
+
+static void column(const int *idx, float x, float w, float y0, float h, float hx0, float hx1) {
+    const float sp = STRIP_SPACE * s_u, shadow = 4.0f * s_u;
+    const float bh = (h - 3 * sp) / 4;
+    for (int k = 0; k < 4; k++) {
+        StripBox *b = &s_box[idx[k]];
+        b->x = x;
+        b->y = y0 + k * (bh + sp);
+        b->w = w - shadow;
+        b->h = bh - shadow;
+        b->hx0 = hx0;
+        b->hx1 = hx1;
+        b->hy0 = k == 0 ? 0.0f : b->y - sp / 2;
+        b->hy1 = k == 3 ? (float)s_h : b->y + bh + sp / 2;
+    }
+}
+
+// Portrait: both screens across the phone's full width (the bottom one,
+// which you play, gets the bigger scale), stacked at the bottom where
+// thumbs reach, with the button strip under them. Room left over goes
+// above the top screen. A phone too short for that shrinks the top screen
+// first.
+static void layout_portrait(void) {
+    const float top_m = s_h * 0.03f, bot_m = s_h * 0.025f;  // camera cutout; gesture bar
+    const float avail = s_h - top_m - bot_m;
+    const float u = s_u, gap = GAP * u;
+    // Spare height (a tall phone) makes the strip's buttons taller, up to 1.5x.
+    const float spare = avail - 240.0f * (s_w / 400.0f) - 240.0f * (s_w / 320.0f) - 2 * gap;
+    const float strip_h = fminf(fmaxf(spare * 0.4f, STRIP_H * u), STRIP_H * 1.5f * u);
+    float sb = s_w / 320.0f, st = s_w / 400.0f;
+    const float rest = avail - 240.0f * sb - 2 * gap - strip_h;  // room for the top screen
+    if (240.0f * st > rest) st = fmaxf(rest / 240.0f, st * 0.5f);
+    const float need = 240.0f * st + 240.0f * sb + 2 * gap + strip_h;
+    if (need > avail) {  // still too tall (a wide window): everything smaller
+        const float k = avail / need;
+        sb *= k;
+        st *= k;
+    }
+    const float strip_y = s_h - bot_m - strip_h;
+    s_bot = (VmScreenRect){(s_w - 320.0f * sb) * 0.5f, strip_y - gap - 240.0f * sb, sb};
+    s_top = (VmScreenRect){(s_w - 400.0f * st) * 0.5f, s_bot.y - gap - 240.0f * st, st};
+
+    const float m = STRIP_MARGIN * u, sp = STRIP_SPACE * u;
+    const float bw = (s_w - 2 * m - (STRIP_N - 1) * sp) / STRIP_N;
+    for (int i = 0; i < STRIP_N; i++) {
+        StripBox *b = &s_box[i];
+        b->x = m + i * (bw + sp);
+        b->y = strip_y;
+        b->w = bw;
+        b->h = strip_h - 4.0f * u;  // (room for the hard shadow)
+        b->hx0 = i == 0 ? 0.0f : b->x - sp / 2;
+        b->hx1 = i == STRIP_N - 1 ? (float)s_w : b->x + bw + sp / 2;
+        b->hy0 = strip_y - 6.0f * u;
+        b->hy1 = (float)s_h;
+    }
+}
+
+// Landscape: a column of buttons at each edge (L's side, R's side), and
+// between them the top screen and then the bottom one, side by side. The
+// bottom screen, the one you play, gets the height; the top one gets at
+// least half its scale, and whatever width is left.
+static void layout_landscape(void) {
+    const float u = s_u, gap = GAP * u;
+    const float side_m = s_w * 0.01f, top_m = s_h * 0.03f, bot_m = s_h * 0.045f;  // (gesture bar)
+    const float col_w = COL_W * u;
+    const float avail_h = s_h - top_m - bot_m;
+    const float avail_w = s_w - 2 * side_m - 2 * col_w - 3 * gap;
+    const float sb = fminf(avail_h / 240.0f, avail_w / (320.0f + 400.0f * 0.5f));
+    const float st = fminf(avail_h / 240.0f, (avail_w - 320.0f * sb) / 400.0f);
+    const float spare = avail_w - 320.0f * sb - 400.0f * st;
+    const float x0 = side_m + col_w + gap + spare * 0.5f;
+    s_top = (VmScreenRect){x0, top_m + (avail_h - 240.0f * st) * 0.5f, st};
+    s_bot = (VmScreenRect){x0 + 400.0f * st + gap, top_m + (avail_h - 240.0f * sb) * 0.5f, sb};
+    column(s_left_col, side_m, col_w, top_m, avail_h, 0.0f, side_m + col_w + gap / 2);
+    column(s_right_col, s_w - side_m - col_w, col_w, top_m, avail_h, s_w - side_m - col_w - gap / 2, (float)s_w);
+}
+
+static void layout(void) {
+    gfx_android_size(&s_w, &s_h);
+    if (s_w <= 0 || s_h <= 0) return;
+    s_u = (s_w < s_h ? s_w : s_h) / 400.0f;
+    if (s_w > s_h) layout_landscape();
+    else layout_portrait();
+    gfx_android_set_screens(s_top, s_bot);
+}
+
 static void strip_button_box(int i, float *x, float *y, float *w, float *h) {
-    const float m = STRIP_MARGIN * s_u, sp = STRIP_SPACE * s_u;
-    const float bw = (s_strip_w - 2 * m - (STRIP_N - 1) * sp) / STRIP_N;
-    *x = s_strip_x + m + i * (bw + sp);
-    *y = s_strip_y;
-    *w = bw;
-    *h = s_strip_h - 4.0f * s_u;  // (room for the hard shadow)
+    *x = s_box[i].x;
+    *y = s_box[i].y;
+    *w = s_box[i].w;
+    *h = s_box[i].h;
 }
 
-static bool in_strip(float x, float y) { return y >= s_strip_y - 6.0f * s_u && y < s_strip_y + s_strip_h + 30.0f * s_u; }
-
-// The key under a finger on the strip (the nearest button: no dead gaps).
-static u32 strip_key_at(float x) {
-    const float m = STRIP_MARGIN * s_u;
-    int i = (int)((x - s_strip_x - m) / ((s_strip_w - 2 * m) / STRIP_N));
-    i = i < 0 ? 0 : i >= STRIP_N ? STRIP_N - 1 : i;
-    return s_strip[i].key;
+// The button whose area a finger is in (0: none).
+static u32 strip_key_at(float x, float y) {
+    for (int i = 0; i < STRIP_N; i++) {
+        const StripBox *b = &s_box[i];
+        if (x >= b->hx0 && x < b->hx1 && y >= b->hy0 && y < b->hy1) return s_strip[i].key;
+    }
+    return 0;
 }
+
+static bool in_strip(float x, float y) { return strip_key_at(x, y) != 0; }
 
 // ----------------------------------------------------------------- input
 
@@ -295,6 +362,13 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
     }
     const int32_t action = AMotionEvent_getAction(ev);
     const int32_t masked = action & AMOTION_EVENT_ACTION_MASK;
+    {  // The "not responding" report, if it's up: a tap hides it.
+        const char *const *lines;
+        if (anr_report_lines(&lines) > 0) {
+            if (masked == AMOTION_EVENT_ACTION_DOWN) anr_report_dismiss();
+            return 1;
+        }
+    }
     const size_t idx = (size_t)((action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT);
     switch (masked) {
     case AMOTION_EVENT_ACTION_DOWN:
@@ -342,7 +416,7 @@ void hidScanInput(void) {
             s_touch.px = (u16)tx;
             s_touch.py = (u16)ty;
         } else if (p->role == ROLE_STRIP) {
-            held |= strip_key_at(p->x);
+            held |= strip_key_at(p->x, p->y);
         }
     }
     for (int i = s_nptr - 1; i >= 0; i--)  // taps lifted before this frame: counted once, now gone
@@ -412,6 +486,24 @@ void platform_draw_overlay(void) {
         ui_text(x + w / 2 + d, y + h / 2 + d - 13.0f * ts, ts, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter, "%s",
                 s_strip[i].label);
     }
+    // Over everything: the last "not responding" report, once.
+    const char *const *lines;
+    const int n = anr_report_lines(&lines);
+    if (n > 0) {
+        int W, H;
+        gfx_android_size(&W, &H);
+        float widest = 1.0f;
+        for (int i = 0; i < n; i++) {
+            const float w = gfx_android_text_width(lines[i], 1.0f);
+            if (w > widest) widest = w;
+        }
+        float s = 0.96f * (float)W / widest;
+        if (s > ts) s = ts;
+        const float line = 32.0f * s, y0 = 0.06f * (float)H;
+        C2D_DrawRectSolid(0, 0, 0, (float)W, (float)H, rgba(t->bg_b, 0xFF));
+        for (int i = 0; i < n; i++)
+            ui_text(0.02f * (float)W, y0 + i * line, s, rgba(i == 0 ? t->pal[0] : ink_on(t, t->bg_b), 0xFF), 0, "%s", lines[i]);
+    }
 }
 
 // -------------------------------------------------------- the app's life
@@ -473,6 +565,8 @@ void android_main(struct android_app *app) {
     app->onAppCmd = on_cmd;
     app->onInputEvent = on_input;
     setup_files();
+    anr_report_check(app->activity);
+    pthread_setname_np(pthread_self(), "vm-ui");  // (in the system's thread dumps; after JNI, which names it too)
     // Wait for the first window, so the first frame has somewhere to go.
     while (!gfx_android_ready() && !app->destroyRequested) {
         int events;

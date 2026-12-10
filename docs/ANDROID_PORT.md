@@ -2,14 +2,14 @@
 
 ## Status
 
-Working: both screens (portrait), touch, the button strip, gamepads and
+Working: both screens (portrait and landscape), touch, the button strip, gamepads and
 keyboards, sound (AAudio, 48 kHz, two-core AMY), the sequencer, tape,
 FX, saving and loading (autosave, songs; a save as the app goes into the
 background), every theme. Release APKs are signed with the project key.
 
 Not yet: the microphone (needs RECORD_AUDIO and AAudio input), typing a
-song's name (the shim's `swkbdInputText` takes the suggested name),
-landscape, and the 3D slider (one eye only).
+song's name (the shim's `swkbdInputText` takes the suggested name), and
+the 3D slider (one eye only).
 
 Latency: Android builds `audio_out.c` with 24 one-block (128-frame) wave
 buffers, and the shim hands a played buffer back only while the queue is
@@ -18,9 +18,20 @@ On a phone with 96 to 240-frame bursts that is 8 to 10 ms queued, plus
 AAudio's own two bursts. Underruns go to the log
 (`adb logcat -s VibeMachine`).
 
+"Not responding" reports, with no cable: after Android closes the app for
+an ANR, the next launch reads the system's record of it
+(`ApplicationExitInfo`, Android 11 and later, through JNI in
+`anr_report.c`), saves the whole thread dump as
+`vibe-machine/anr-<time>.txt` and shows the reason and the top frames of
+Android's `main` thread and of ours over the screens, once. Our threads are
+named for it: `vm-ui` (main.c's loop) and `vm-thread<n>`. Android only
+counts key events toward an input ANR here: a touch the loop is slow to
+take never raised one in testing, a key (a gamepad's, a keyboard's) did.
+
 Files: `android/shim/` (`3ds.h`, `citro2d.h`, and `sys.c` locks, threads
 and clock; `gfx_gles.c` drawing and text; `ndsp_aaudio.c` sound;
-`platform.c` lifecycle, layout, input and the button strip; `mic_android.c`),
+`platform.c` lifecycle, layout, input and the button strip; `anr_report.c`;
+`mic_android.c`),
 `android/app/` (Gradle, CMake, manifest, icons).
 
 ## The plan
@@ -64,7 +75,17 @@ them. A phone too short for both screens shrinks the top one first.
 Touches on the bottom screen map back to its 320x240 coordinates. Unlike
 the 3DS, Android multi-touch lets you hold a button and touch the screen at
 once. (v0.2.0 had a full 3DS button pad instead; it took half the screen.)
-Landscape comes later.
+
+Portrait leaves about a third of a 20:9 phone empty: the screens are as
+wide as the phone already. Turned sideways (the app follows the phone,
+`fullUser`, so the rotation lock holds), the screens sit side by side: the
+top one, then the bottom one as tall as the phone (the same 3.375x as in
+portrait on a 1080x2400 phone; more on a wider one), the top one at least
+half its scale. The buttons go in a column at each edge: L, OCT+, OCT-,
+SELECT on the left, R, <SND, SND>, START on the right. Each button's touch
+area tiles its column, so there are no dead gaps. Rotating doesn't restart
+anything (the manifest's `configChanges`); `layout()` reads the window's
+size every frame.
 
 ## Audio
 
@@ -104,4 +125,4 @@ publishes both with the 3DS files.
 3. Sounds: AAudio out, sequencer plays.
 4. Storage: save/load, songs, WAV export to app storage.
 5. CI builds a signed APK; release with the 3DS artifacts.
-6. Later: mic via AAudio input, landscape, gamepad polish, performance.
+6. Later: mic via AAudio input, gamepad polish, performance.

@@ -3,6 +3,7 @@
 #include <3ds.h>
 
 #include <errno.h>
+#include <stdio.h>
 #include <sys/resource.h>
 #include <time.h>
 #include <unistd.h>
@@ -93,6 +94,12 @@ static void *thread_main(void *p) {
     struct VmThread *th = p;
     // A thread the 3DS would run above the UI: Android's audio priority
     // (THREAD_PRIORITY_URGENT_AUDIO). Allowed for apps; ignored if not.
+    {  // a name for the system's thread dumps (anr_report.c)
+        static int s_n;
+        char name[16];
+        snprintf(name, sizeof(name), "vm-thread%d", __atomic_add_fetch(&s_n, 1, __ATOMIC_RELAXED));
+        pthread_setname_np(pthread_self(), name);
+    }
     if (th->urgent) setpriority(PRIO_PROCESS, (id_t)gettid(), -19);
     th->entry(th->arg);
     return NULL;
@@ -176,7 +183,6 @@ u8 *gfxGetFramebuffer(gfxScreen_t screen, gfx3dSide_t side, u16 *w, u16 *h) {
     return NULL;
 }
 
-#include <stdio.h>
 SwkbdButton swkbdInputText(SwkbdState *kb, char *buf, size_t size) {
     snprintf(buf, size, "%s", kb->initial ? kb->initial : "");
     return buf[0] ? SWKBD_BUTTON_CONFIRM : SWKBD_BUTTON_LEFT;
