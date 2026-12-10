@@ -2,20 +2,25 @@
 
 ## Status
 
-Working: both screens (portrait), touch, the on-screen pad, gamepads and
+Working: both screens (portrait), touch, the button strip, gamepads and
 keyboards, sound (AAudio, 48 kHz, two-core AMY), the sequencer, tape,
 FX, saving and loading (autosave, songs; a save as the app goes into the
 background), every theme. Release APKs are signed with the project key.
 
 Not yet: the microphone (needs RECORD_AUDIO and AAudio input), typing a
 song's name (the shim's `swkbdInputText` takes the suggested name),
-landscape, and the 3D slider (one eye only). Audio latency is about
-2048 frames of queue (`audio_out.c`'s four wave buffers) plus AAudio's
-two bursts; smaller buffers on Android are a later tuning step.
+landscape, and the 3D slider (one eye only).
+
+Latency: Android builds `audio_out.c` with 24 one-block (128-frame) wave
+buffers, and the shim hands a played buffer back only while the queue is
+under a target of one AAudio burst plus two blocks (at least 384 frames).
+On a phone with 96 to 240-frame bursts that is 8 to 10 ms queued, plus
+AAudio's own two bursts. Underruns go to the log
+(`adb logcat -s VibeMachine`).
 
 Files: `android/shim/` (`3ds.h`, `citro2d.h`, and `sys.c` locks, threads
 and clock; `gfx_gles.c` drawing and text; `ndsp_aaudio.c` sound;
-`platform.c` lifecycle, layout, input and the pad; `mic_android.c`),
+`platform.c` lifecycle, layout, input and the button strip; `mic_android.c`),
 `android/app/` (Gradle, CMake, manifest, icons).
 
 ## The plan
@@ -31,7 +36,7 @@ probes. What ties it to the 3DS is a small API surface:
 | citro2d: rectangle, triangle, line, text, scene/target | ~15 calls in `shapes.c`, `ui*.c`, `main.c` | GLES 2 batched triangle renderer, text through stb_truetype + a font atlas |
 | `LightLock`, `LightEvent`, `threadCreate`, `svcSleepThread`, `svcGetSystemTick` | engine, audio, seq | pthreads, `clock_gettime` (ticks scaled to `SYSCLOCK_ARM11`) |
 | ndsp (wave buffers + frame callback) | `audio_out.c` | a small ndsp emulation on AAudio: the AAudio callback consumes queued wave buffers and fires the ndsp callback, so `audio_out.c` keeps its design (callback signals, our thread refills) |
-| hid: keys, touch, circle pad | `main.c` | multi-touch: bottom-screen touches become the stylus; an on-screen pad gives D-pad, A/B/X/Y, L/R, START/SELECT; physical gamepads and keyboards map to the same keys |
+| hid: keys, touch, circle pad | `main.c` | multi-touch: bottom-screen touches become the stylus; a button strip gives L/R, the circle pad's four directions, SELECT/START; physical gamepads and keyboards map to every key |
 | `romfs:/drums.bin` | `engine.c` | packed as an APK asset, extracted to app storage on first run |
 | `sdmc:/3ds/vibe-machine` | `storage.h`, `main.c` | app-specific external storage (`/Android/data/<pkg>/files`), so songs and WAVs can be reached over USB |
 | mic | `mic.c` | stubbed in the first version (needs the RECORD_AUDIO runtime permission: later, AAudio input) |
@@ -49,11 +54,17 @@ while the app is in the background and returns false on destroy.
 
 ## Screen layout
 
-Portrait: the top screen (400x240) scaled to the phone's width, the
-bottom screen (320x240) under it at the same scale, then the button pad.
+Portrait, both screens at the phone's full width (so the bottom screen,
+the one you play, is 25% bigger than the top), stacked low where thumbs
+reach, then one strip of buttons: L, R, OCT- OCT+ and <SND SND> (the
+circle pad's directions: SELECT with <SND / SND> bends, as SELECT + circle
+pad does on the 3DS), SELECT, START. The bottom screen's own eight keys
+stand in for the D-pad and A/B/X/Y; gamepads and keyboards still have
+them. A phone too short for both screens shrinks the top one first.
 Touches on the bottom screen map back to its 320x240 coordinates. Unlike
 the 3DS, Android multi-touch lets you hold a button and touch the screen at
-once. Landscape (screens side by side, pad on the edges) comes later.
+once. (v0.2.0 had a full 3DS button pad instead; it took half the screen.)
+Landscape comes later.
 
 ## Audio
 

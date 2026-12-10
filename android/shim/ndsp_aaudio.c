@@ -6,6 +6,13 @@
 // runs, as the DSP fires it every frame. So audio_out.c keeps its design:
 // the callback only signals, our thread refills.
 //
+// Latency: audio_out.c refills every buffer it gets back, so what decides
+// how much sound waits in the queue is how many buffers we give back. A
+// played buffer is held (VM_WBUF_HELD) until the queue drops below the
+// target, a little more than the two bursts AAudio itself buffers; then it
+// goes back DONE and audio_out.c fills it with the newest sound. With
+// one-block (128-frame) buffers that is about 8-15 ms on a phone.
+//
 // The queue is single-producer (the audio thread) single-consumer (AAudio's
 // callback), lock-free. If the device goes away (headphones unplugged,
 // Bluetooth), AAudio reports an error on its own thread; the stream is
@@ -19,7 +26,8 @@
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "VibeMachine", __VA_ARGS__)
 
-#define QUEUE 16  // a power of two, more than audio_out.c ever queues
+#define QUEUE 64  // a power of two, more than audio_out.c's buffers (NUM_WAVEBUFS)
+#define VM_WBUF_HELD 4  // played, not yet handed back (not an ndsp status)
 
 static AAudioStream *s_stream;
 static float s_rate = 48000.0f;
@@ -32,6 +40,12 @@ static ndspWaveBuf *s_playing;
 static u32 s_pos;            // frames of s_playing already played
 static volatile u32 s_pos_pub;  // s_pos for ndspChnGetSamplePos
 static volatile bool s_lost;
+
+static ndspWaveBuf *s_held[QUEUE];  // played buffers waiting to go back (the callback's own)
+static u32 s_held_n;
+static u32 s_released;              // handed back, not yet queued again (both threads: atomic)
+static u32 s_buf_frames = 128;
+static u32 s_target = 384;          // frames to keep queued (set from the stream's burst)
 
 static aaudio_data_callback_result_t data_cb(AAudioStream *st, void *user, void *audio, int32_t frames) {
     (void)st;
@@ -53,12 +67,23 @@ static aaudio_data_callback_result_t data_cb(AAudioStream *st, void *user, void 
         frames -= (int32_t)n;
         s_pos += n;
         if (s_pos >= s_playing->nsamples) {
-            __atomic_store_n(&s_playing->status, NDSP_WBUF_DONE, __ATOMIC_RELEASE);
+            __atomic_store_n(&s_playing->status, VM_WBUF_HELD, __ATOMIC_RELEASE);
+            if (s_held_n < QUEUE) s_held[s_held_n++] = s_playing;
             s_playing = NULL;
             s_pos = 0;
         }
     }
     if (frames > 0) memset(out, 0, (size_t)frames * 2 * sizeof(int16_t));
+    // Hand back as many played buffers as the queue needs to reach the target.
+    {
+        const u32 queued = (__atomic_load_n(&s_head, __ATOMIC_ACQUIRE) - s_tail) * s_buf_frames +
+                           (s_playing ? s_playing->nsamples - s_pos : 0);
+        while (s_held_n > 0 && queued + __atomic_load_n(&s_released, __ATOMIC_ACQUIRE) * s_buf_frames < s_target) {
+            ndspWaveBuf *b = s_held[--s_held_n];
+            __atomic_add_fetch(&s_released, 1, __ATOMIC_ACQ_REL);
+            __atomic_store_n(&b->status, NDSP_WBUF_DONE, __ATOMIC_RELEASE);
+        }
+    }
     s_pos_pub = s_pos;
     if (s_cb) s_cb(s_cb_data);
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
@@ -92,6 +117,10 @@ static bool open_stream(void) {
     // Two bursts of buffering: low latency, and a little room.
     const int32_t burst = AAudioStream_getFramesPerBurst(s_stream);
     AAudioStream_setBufferSizeInFrames(s_stream, burst * 2);
+    // Our own queue: what one callback takes, and a block to spare.
+    s_target = (u32)(burst > 0 ? burst : 192) + 2 * 128;
+    if (s_target < 384) s_target = 384;
+    LOG("queue target %u frames", (unsigned)s_target);
     LOG("AAudio: %d Hz, burst %d, buffer %d, mode %d", AAudioStream_getSampleRate(s_stream), burst,
         AAudioStream_getBufferSizeInFrames(s_stream), AAudioStream_getPerformanceMode(s_stream));
     if (AAudioStream_requestStart(s_stream) != AAUDIO_OK) {
@@ -104,6 +133,8 @@ static bool open_stream(void) {
 
 Result ndspInit(void) {
     s_head = s_tail = 0;
+    s_held_n = 0;
+    s_released = 0;
     s_playing = NULL;
     s_lost = false;
     return open_stream() ? 0 : -1;
@@ -120,6 +151,12 @@ void ndspExit(void) {
 
 // Main loop, once a frame: reopen a stream the system took away.
 void ndsp_android_service(void) {
+    {  // underruns, in the log (adb logcat -s VibeMachine), as they happen
+        static int32_t s_xruns;
+        const int32_t x = s_stream ? AAudioStream_getXRunCount(s_stream) : 0;
+        if (x > s_xruns) LOG("audio underruns: %d", (int)x);
+        s_xruns = x;
+    }
     if (!s_lost || !s_stream) return;
     s_lost = false;
     AAudioStream_close(s_stream);  // (its callback has stopped)
@@ -127,8 +164,12 @@ void ndsp_android_service(void) {
     // What was queued is still queued (the new stream plays it). A buffer
     // cut off mid-play is finished, so audio_out.c refills it.
     if (s_playing) {
-        s_playing->status = NDSP_WBUF_DONE;
+        s_held[s_held_n++] = s_playing;
         s_playing = NULL;
+    }
+    while (s_held_n > 0) {
+        __atomic_add_fetch(&s_released, 1, __ATOMIC_ACQ_REL);
+        __atomic_store_n(&s_held[--s_held_n]->status, NDSP_WBUF_DONE, __ATOMIC_RELEASE);
     }
     open_stream();
 }
@@ -175,6 +216,11 @@ void ndspChnWaveBufAdd(int id, ndspWaveBuf *buf) {
     (void)id;
     const u32 head = s_head;
     if (head - __atomic_load_n(&s_tail, __ATOMIC_ACQUIRE) >= QUEUE) return;  // (can't happen: 4 buffers)
+    // One of ours coming back (not a fresh buffer): no longer outstanding.
+    u32 r = __atomic_load_n(&s_released, __ATOMIC_ACQUIRE);
+    while (r > 0 && !__atomic_compare_exchange_n(&s_released, &r, r - 1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+    }
+    s_buf_frames = buf->nsamples;
     buf->status = NDSP_WBUF_QUEUED;
     s_queue[head % QUEUE] = buf;
     __atomic_store_n(&s_head, head + 1, __ATOMIC_RELEASE);

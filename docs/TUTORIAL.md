@@ -10,10 +10,12 @@ the [demo video](media/zero-to-song.mp4). The
 [feature tour](media/feature-tour.mp4) shows every feature, one at a time.
 
 **On Android:** everything here works the same way. The 3DS's two screens
-sit one above the other, the bottom one is the touchscreen, and the pad
-under them has every button this guide mentions (L and R on top, the
-circle pad and D-pad on the left, A B X Y on the right, SELECT and START in
-the middle). You can hold a button with one thumb while you touch the
+sit one above the other, and the bottom one is the touchscreen. Where this
+guide says D-pad or Y B A X, play the bottom screen's keys (they're the
+same eight notes). The strip of buttons under the screens has the rest:
+**L**, **R**, **OCT- / OCT+** (circle pad up / down), **<SND / SND>**
+(circle pad left / right; hold **SELECT** with them to bend), **SELECT**
+and **START**. You can hold a button with one thumb while you touch the
 screen with the other. A gamepad or keyboard works too (keyboard: arrows,
 X A, Z B, S X, A Y, Q L, W R, Enter START, Backspace SELECT, I J K L the
 circle pad). The 3D slider and the microphone aren't there yet.

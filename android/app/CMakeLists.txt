@@ -41,7 +41,8 @@ target_include_directories(vibemachine PRIVATE
 
 # As the 3DS build (Makefile), at the phones' own rate: 48 kHz.
 target_compile_definitions(vibemachine PRIVATE
-    AMY_NO_MINIAUDIO AMY_WAVETABLE BLOCK_SIZE_BITS=7 VM_AMY_DUALCORE VM_AMY_SAMPLE_RATE=48000 GAMMA9001)
+    AMY_NO_MINIAUDIO AMY_WAVETABLE BLOCK_SIZE_BITS=7 VM_AMY_DUALCORE VM_AMY_SAMPLE_RATE=48000 GAMMA9001
+    NUM_WAVEBUFS=24 BLOCKS_PER_WAVEBUF=1)  # one-block buffers: the shim keeps the queue short
 target_compile_options(vibemachine PRIVATE -O2 -Wall -Wno-unused-function -ffunction-sections -fdata-sections)
 
 # The glue's entry point is only referenced by the system: keep it.

@@ -7,11 +7,12 @@
 // frame, waits while the app is in the background, and says stop when
 // Android closes the app.
 //
-// Portrait layout: the top screen across the phone's width, the bottom
-// screen under it at the same scale, then the pad: L and R, the circle pad
-// and the D-pad on the left, A/B/X/Y on the right, SELECT and START in the
-// middle. Phones have multi-touch, so a button can be held while the
-// stylus (the finger on the bottom screen) plays.
+// Portrait layout: both screens across the phone's full width, stacked
+// low where thumbs reach, then one strip of buttons: L, R, OCT- OCT+,
+// <SND SND>, SELECT, START. The bottom screen's own keys stand in for the
+// D-pad and A/B/X/Y (gamepads and keyboards still have them). Phones have
+// multi-touch, so a button can be held while the stylus (the finger on the
+// bottom screen) plays.
 
 #include <3ds.h>
 #include <citro2d.h>
@@ -92,102 +93,100 @@ static void setup_files(void) {
 
 // ----------------------------------------------------------------- layout
 
-#define PAD_W 400.0f  // the pad's design size (scaled like the screens)
-#define PAD_H 196.0f
-#define GAP 6.0f
+// In units of the phone's width / 400 (the top screen's pixels).
+#define STRIP_H 46.0f
+#define GAP 5.0f
 
 static VmScreenRect s_top, s_bot;
-static float s_pad_x, s_pad_y, s_pad_s;  // the pad's box: top left, scale
+static float s_strip_x, s_strip_y, s_strip_w, s_strip_h, s_u;
 static int s_w, s_h;
 
+// Both screens across the phone's full width (the bottom one, which you
+// play, gets the bigger scale), stacked at the bottom where thumbs reach,
+// with the button strip under them. Room left over goes above the top
+// screen. A phone too short for that shrinks the top screen first.
 static void layout(void) {
     gfx_android_size(&s_w, &s_h);
     if (s_w <= 0 || s_h <= 0) return;
-    // Margins for the camera cutout above and the gesture bar below.
-    const float top_m = s_h * 0.04f, bot_m = s_h * 0.03f;
+    const float top_m = s_h * 0.03f, bot_m = s_h * 0.025f;  // camera cutout; gesture bar
     const float avail = s_h - top_m - bot_m;
-    const float need_h = 240.0f + GAP + 240.0f + GAP + PAD_H;
-    float s = s_w / 400.0f;
-    if (s * need_h > avail) s = avail / need_h;  // (a wide window: fit the height)
-    const float x0 = (s_w - 400.0f * s) * 0.5f;
-    const float y0 = top_m;
-    s_top = (VmScreenRect){x0, y0, s};
-    s_bot = (VmScreenRect){x0 + 40.0f * s, y0 + (240.0f + GAP) * s, s};
-    // The pad takes the room left under the screens: bigger buttons for
-    // thumbs on a tall phone (up to 1.5x the screens' scale).
-    const float pad_top = y0 + (480.0f + 2 * GAP) * s, pad_room = s_h - bot_m - pad_top;
-    float ps = fminf(s_w / PAD_W, pad_room / PAD_H);
-    ps = fminf(fmaxf(ps, s), s * 1.5f);
-    s_pad_s = ps;
-    s_pad_x = (s_w - PAD_W * ps) * 0.5f;
-    s_pad_y = pad_top + fmaxf(0.0f, (pad_room - PAD_H * ps) * 0.5f);
+    const float u = s_w / 400.0f;
+    const float gap = GAP * u;
+    // Spare height (a tall phone) makes the strip's buttons taller, up to 1.5x.
+    const float spare = avail - 240.0f * (s_w / 400.0f) - 240.0f * (s_w / 320.0f) - 2 * gap;
+    const float strip_h = fminf(fmaxf(spare * 0.4f, STRIP_H * u), STRIP_H * 1.5f * u);
+    float sb = s_w / 320.0f, st = s_w / 400.0f;
+    const float rest = avail - 240.0f * sb - 2 * gap - strip_h;  // room for the top screen
+    if (240.0f * st > rest) st = fmaxf(rest / 240.0f, st * 0.5f);
+    const float need = 240.0f * st + 240.0f * sb + 2 * gap + strip_h;
+    if (need > avail) {  // still too tall (a wide window): everything smaller
+        const float k = avail / need;
+        sb *= k;
+        st *= k;
+    }
+    s_u = u;
+    s_strip_h = strip_h;
+    s_strip_x = 0.0f;
+    s_strip_w = (float)s_w;
+    s_strip_y = s_h - bot_m - strip_h;
+    s_bot = (VmScreenRect){(s_w - 320.0f * sb) * 0.5f, s_strip_y - gap - 240.0f * sb, sb};
+    s_top = (VmScreenRect){(s_w - 400.0f * st) * 0.5f, s_bot.y - gap - 240.0f * st, st};
     gfx_android_set_screens(s_top, s_bot);
 }
 
-// ------------------------------------------------------------------ the pad
+// ------------------------------------------------------------- the strip
 
+// The buttons the touchscreen can't stand in for: L and R (chords, drums
+// and their modifiers), the circle pad's octave and sound steps, SELECT and
+// START. (The eight note buttons are the bottom screen's own keys.)
 typedef struct {
     u32 key;
-    float x, y, w, h;  // pad units
     const char *label;
-    bool round;
-} PadButton;
+} StripButton;
 
-#define CPAD_X 66.0f
-#define CPAD_Y 82.0f
-#define CPAD_R 40.0f
-#define DPAD_X 66.0f
-#define DPAD_Y 160.0f
-#define DPAD_R 34.0f
-#define FACE_X 334.0f
-#define FACE_Y 118.0f
-#define FACE_D 38.0f  // centre to each face button
-#define FACE_R 19.0f
-
-static const PadButton s_buttons[] = {
-    {KEY_L, 6, 2, 104, 30, "L", false},
-    {KEY_R, 290, 2, 104, 30, "R", false},
-    {KEY_X, FACE_X - FACE_R, FACE_Y - FACE_D - FACE_R, 2 * FACE_R, 2 * FACE_R, "X", true},
-    {KEY_Y, FACE_X - FACE_D - FACE_R, FACE_Y - FACE_R, 2 * FACE_R, 2 * FACE_R, "Y", true},
-    {KEY_A, FACE_X + FACE_D - FACE_R, FACE_Y - FACE_R, 2 * FACE_R, 2 * FACE_R, "A", true},
-    {KEY_B, FACE_X - FACE_R, FACE_Y + FACE_D - FACE_R, 2 * FACE_R, 2 * FACE_R, "B", true},
-    {KEY_SELECT, 146, 158, 52, 22, "SELECT", false},
-    {KEY_START, 204, 158, 52, 22, "START", false},
+static const StripButton s_strip[] = {
+    {KEY_L, "L"},
+    {KEY_R, "R"},
+    {KEY_CPAD_DOWN, "OCT-"},
+    {KEY_CPAD_UP, "OCT+"},
+    {KEY_CPAD_LEFT, "<SND"},
+    {KEY_CPAD_RIGHT, "SND>"},
+    {KEY_SELECT, "SELECT"},
+    {KEY_START, "START"},
 };
-#define NUM_BUTTONS (int)(sizeof(s_buttons) / sizeof(s_buttons[0]))
+#define STRIP_N (int)(sizeof(s_strip) / sizeof(s_strip[0]))
+#define STRIP_MARGIN 4.0f
+#define STRIP_SPACE 4.0f
 
-static void to_pad(float px, float py, float *ux, float *uy) {
-    *ux = (px - s_pad_x) / s_pad_s;
-    *uy = (py - s_pad_y) / s_pad_s;
+static void strip_button_box(int i, float *x, float *y, float *w, float *h) {
+    const float m = STRIP_MARGIN * s_u, sp = STRIP_SPACE * s_u;
+    const float bw = (s_strip_w - 2 * m - (STRIP_N - 1) * sp) / STRIP_N;
+    *x = s_strip_x + m + i * (bw + sp);
+    *y = s_strip_y;
+    *w = bw;
+    *h = s_strip_h - 4.0f * s_u;  // (room for the hard shadow)
 }
 
-// The keys a finger at (ux, uy) presses (buttons a little bigger than drawn).
-static u32 pad_keys_at(float ux, float uy) {
-    u32 k = 0;
-    for (int i = 0; i < NUM_BUTTONS; i++) {
-        const PadButton *b = &s_buttons[i];
-        const float m = 6.0f;
-        if (ux >= b->x - m && ux < b->x + b->w + m && uy >= b->y - m && uy < b->y + b->h + m) k |= b->key;
-    }
-    const float dx = ux - DPAD_X, dy = uy - DPAD_Y;
-    if (fabsf(dx) < DPAD_R + 8 && fabsf(dy) < DPAD_R + 8) {
-        const float dead = DPAD_R * 0.3f;
-        if (dx < -dead) k |= KEY_DLEFT;
-        if (dx > dead) k |= KEY_DRIGHT;
-        if (dy < -dead) k |= KEY_DUP;
-        if (dy > dead) k |= KEY_DDOWN;
-    }
-    return k;
+static bool in_strip(float x, float y) { return y >= s_strip_y - 6.0f * s_u && y < s_strip_y + s_strip_h + 30.0f * s_u; }
+
+// The key under a finger on the strip (the nearest button: no dead gaps).
+static u32 strip_key_at(float x) {
+    const float m = STRIP_MARGIN * s_u;
+    int i = (int)((x - s_strip_x - m) / ((s_strip_w - 2 * m) / STRIP_N));
+    i = i < 0 ? 0 : i >= STRIP_N ? STRIP_N - 1 : i;
+    return s_strip[i].key;
 }
 
 // ----------------------------------------------------------------- input
 
-enum { ROLE_NONE, ROLE_STYLUS, ROLE_CPAD, ROLE_PAD };
+enum { ROLE_NONE, ROLE_STYLUS, ROLE_STRIP };
 #define MAX_POINTERS 10
 typedef struct {
     int32_t id;
     float x, y;
     int role;
+    bool seen;  // a frame has read it
+    bool gone;  // lifted before any frame read it: kept for one frame, so a quick tap still counts
 } Pointer;
 static Pointer s_ptr[MAX_POINTERS];
 static int s_nptr;
@@ -208,32 +207,41 @@ static bool in_bottom(float x, float y) {
 static int role_for(float x, float y) {
     if (in_bottom(x, y)) {
         for (int i = 0; i < s_nptr; i++)
-            if (s_ptr[i].role == ROLE_STYLUS) return ROLE_NONE;  // one stylus, like the 3DS's screen
+            if (s_ptr[i].role == ROLE_STYLUS && !s_ptr[i].gone) return ROLE_NONE;  // one stylus, like the 3DS's screen
         return ROLE_STYLUS;
     }
-    float ux, uy;
-    to_pad(x, y, &ux, &uy);
-    const float dx = ux - CPAD_X, dy = uy - CPAD_Y;
-    if (dx * dx + dy * dy < (CPAD_R * 1.3f) * (CPAD_R * 1.3f)) return ROLE_CPAD;
-    return ROLE_PAD;
+    if (in_strip(x, y)) return ROLE_STRIP;
+    return ROLE_NONE;  // (the top screen, the margins)
 }
+
+static void pointer_remove(int i) { s_ptr[i] = s_ptr[--s_nptr]; }
 
 static void pointer_down(int32_t id, float x, float y) {
     if (s_nptr >= MAX_POINTERS) return;
-    s_ptr[s_nptr++] = (Pointer){id, x, y, role_for(x, y)};
+    s_ptr[s_nptr++] = (Pointer){id, x, y, role_for(x, y), false, false};
+}
+
+static void pointer_up_at(int i) {
+    if (s_ptr[i].seen) pointer_remove(i);
+    else s_ptr[i].gone = true;
 }
 
 static void pointer_up(int32_t id) {
     for (int i = 0; i < s_nptr; i++)
-        if (s_ptr[i].id == id) {
-            s_ptr[i] = s_ptr[--s_nptr];
+        if (s_ptr[i].id == id && !s_ptr[i].gone) {
+            pointer_up_at(i);
             return;
         }
 }
 
+static void all_up(void) {
+    for (int i = s_nptr - 1; i >= 0; i--)
+        if (!s_ptr[i].gone) pointer_up_at(i);
+}
+
 static void pointer_move(int32_t id, float x, float y) {
     for (int i = 0; i < s_nptr; i++)
-        if (s_ptr[i].id == id) {
+        if (s_ptr[i].id == id && !s_ptr[i].gone) {
             s_ptr[i].x = x;
             s_ptr[i].y = y;
         }
@@ -290,7 +298,7 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
     const size_t idx = (size_t)((action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT);
     switch (masked) {
     case AMOTION_EVENT_ACTION_DOWN:
-        s_nptr = 0;  // (a fresh gesture: nothing else is down)
+        all_up();  // (a fresh gesture: nothing else is down)
         // fall through
     case AMOTION_EVENT_ACTION_POINTER_DOWN:
         pointer_down(AMotionEvent_getPointerId(ev, idx), AMotionEvent_getX(ev, idx), AMotionEvent_getY(ev, idx));
@@ -304,7 +312,7 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
         break;
     case AMOTION_EVENT_ACTION_UP:
     case AMOTION_EVENT_ACTION_CANCEL:
-        s_nptr = 0;
+        all_up();
         break;
     }
     return 1;
@@ -324,7 +332,8 @@ void hidScanInput(void) {
     float cdx = s_stick_x * 156.0f, cdy = s_stick_y * 156.0f;
     bool touching = false;
     for (int i = 0; i < s_nptr; i++) {
-        const Pointer *p = &s_ptr[i];
+        Pointer *p = &s_ptr[i];
+        p->seen = true;
         if (p->role == ROLE_STYLUS) {
             touching = true;
             float tx = (p->x - s_bot.x) / s_bot.s, ty = (p->y - s_bot.y) / s_bot.s;
@@ -332,23 +341,18 @@ void hidScanInput(void) {
             ty = ty < 0 ? 0 : ty > 239 ? 239 : ty;
             s_touch.px = (u16)tx;
             s_touch.py = (u16)ty;
-        } else if (p->role == ROLE_CPAD) {
-            float ux, uy;
-            to_pad(p->x, p->y, &ux, &uy);
-            float dx = (ux - CPAD_X) / CPAD_R, dy = -(uy - CPAD_Y) / CPAD_R;
-            const float len = sqrtf(dx * dx + dy * dy);
-            if (len > 1.0f) {
-                dx /= len;
-                dy /= len;
-            }
-            cdx = dx * 156.0f;
-            cdy = dy * 156.0f;
-        } else if (p->role == ROLE_PAD) {
-            float ux, uy;
-            to_pad(p->x, p->y, &ux, &uy);
-            held |= pad_keys_at(ux, uy);
+        } else if (p->role == ROLE_STRIP) {
+            held |= strip_key_at(p->x);
         }
     }
+    for (int i = s_nptr - 1; i >= 0; i--)  // taps lifted before this frame: counted once, now gone
+        if (s_ptr[i].gone) pointer_remove(i);
+    // The strip's circle-pad buttons push the circle pad all the way, so
+    // SELECT + <SND / SND> bends the pitch as on the 3DS.
+    if (held & KEY_CPAD_LEFT) cdx = -156.0f;
+    if (held & KEY_CPAD_RIGHT) cdx = 156.0f;
+    if (held & KEY_CPAD_UP) cdy = 156.0f;
+    if (held & KEY_CPAD_DOWN) cdy = -156.0f;
     if (touching) held |= KEY_TOUCH;
     else s_touch.px = s_touch.py = 0;
     s_circle.dx = (s16)cdx;
@@ -386,76 +390,28 @@ void hidSetRepeatParameters(u32 delay, u32 interval) {
     s_rep_interval = interval;
 }
 
-// ---------------------------------------------------------- drawing the pad
+// -------------------------------------------------------- drawing the strip
+
+// The phone's screen around the 3DS's: the theme's bottom-screen colour,
+// darkened (gfx_gles.c clears to it every frame).
+u32 platform_background(void) { return rgba(rgb_lerp(ui_theme()->bg_b, 0x000000, 0.6f), 0xFF); }
 
 void platform_draw_overlay(void) {
     gfx_android_begin_overlay();
     const Theme *t = ui_theme();
-    // The phone's screen around the 3DS's: the theme's bottom-screen
-    // colours, dimmed, so the pad sits in the same world.
-    {
-        const u32 a = rgba(rgb_lerp(t->bg_a, 0x000000, 0.55f), 0xFF), b = rgba(rgb_lerp(t->bg_b, 0x000000, 0.7f), 0xFF);
-        const float top = s_bot.y + 240.0f * s_bot.s;
-        C2D_DrawRectangle(0, 0, 0, (float)s_w, s_top.y, b, b, b, b);
-        C2D_DrawRectangle(0, top, 0, (float)s_w, (float)s_h - top, a, a, b, b);
-        C2D_DrawRectangle(0, s_bot.y, 0, s_bot.x, 240.0f * s_bot.s, b, b, b, b);
-        C2D_DrawRectangle(s_bot.x + 320.0f * s_bot.s, s_bot.y, 0, s_bot.x, 240.0f * s_bot.s, b, b, b, b);
+    const float u = s_u, ts = 12.0f * u / 30.0f;  // labels 12 units tall
+    const u32 ink = rgba(t->ink, 0xFF);
+    for (int i = 0; i < STRIP_N; i++) {
+        float x, y, w, h;
+        strip_button_box(i, &x, &y, &w, &h);
+        const bool on = (s_held & s_strip[i].key) != 0;
+        // Pairs share a colour: L R, OCT, SND, SELECT START.
+        const uint32_t face = t->pal[(i / 2) % THEME_PALETTE];
+        const float d = on ? 3.0f * u : 0.0f;  // a pressed sticker sinks onto its shadow
+        sh_card(x + d, y + d, w, h, rgba(on ? rgb_lerp(face, 0xFFFFFF, 0.35f) : face, 0xFF), ink, on ? 0.0f : 3.0f * u);
+        ui_text(x + w / 2 + d, y + h / 2 + d - 13.0f * ts, ts, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter, "%s",
+                s_strip[i].label);
     }
-    const float s = s_pad_s, ox = s_pad_x, oy = s_pad_y;
-#define PX(u) (ox + (u) * s)
-#define PY(u) (oy + (u) * s)
-    const u32 ink = rgba(t->ink, 0xFF), face = rgba(t->card, 0xFF), dim = rgba(t->ink, 0x60);
-    const float text_scale = 13.0f * s / 30.0f;
-
-    for (int i = 0; i < NUM_BUTTONS; i++) {
-        const PadButton *b = &s_buttons[i];
-        const bool on = (s_held & b->key) != 0;
-        const u32 col = on ? rgba(t->pal[i % THEME_PALETTE], 0xFF) : face;
-        const float d = on ? 2.0f * s : 0.0f;  // a pressed sticker sinks onto its shadow
-        if (b->round) {
-            const float cx = PX(b->x + b->w / 2), cy = PY(b->y + b->h / 2), r = b->w / 2 * s;
-            if (!on) sh_circle(cx + 3 * s, cy + 3 * s, r, ink);
-            sh_circle(cx + d, cy + d, r, ink);
-            sh_circle(cx + d, cy + d, r - 2.0f * s, col);
-            ui_text(cx + d, cy + d - 15.0f * text_scale - 1.0f * s, text_scale * 1.2f, ink, C2D_AlignCenter, "%s", b->label);
-        } else {
-            sh_card(PX(b->x) + d, PY(b->y) + d, b->w * s, b->h * s, col, ink, on ? 0.0f : 3.0f * s);
-            ui_text(PX(b->x + b->w / 2) + d, PY(b->y + b->h / 2) + d - 15.0f * text_scale, text_scale, ink, C2D_AlignCenter,
-                    "%s", b->label);
-        }
-    }
-
-    // D-pad: a plus of two bars, the pressed arm lit.
-    {
-        const float cx = PX(DPAD_X), cy = PY(DPAD_Y), r = DPAD_R * s, w = 22.0f * s;
-        sh_rect(cx - r + 3 * s, cy - w / 2 + 3 * s, 2 * r, w, ink);
-        sh_rect(cx - w / 2 + 3 * s, cy - r + 3 * s, w, 2 * r, ink);
-        sh_rect(cx - r, cy - w / 2, 2 * r, w, ink);
-        sh_rect(cx - w / 2, cy - r, w, 2 * r, ink);
-        const float in = 2.0f * s;
-        sh_rect(cx - r + in, cy - w / 2 + in, 2 * r - 2 * in, w - 2 * in, face);
-        sh_rect(cx - w / 2 + in, cy - r + in, w - 2 * in, 2 * r - 2 * in, face);
-        const u32 lit = rgba(t->pal[2], 0xFF);
-        const float a = r - w / 2;  // an arm's length beyond the centre square
-        if (s_held & KEY_DLEFT) sh_rect(cx - r + in, cy - w / 2 + in, a, w - 2 * in, lit);
-        if (s_held & KEY_DRIGHT) sh_rect(cx + w / 2 - in, cy - w / 2 + in, a, w - 2 * in, lit);
-        if (s_held & KEY_DUP) sh_rect(cx - w / 2 + in, cy - r + in, w - 2 * in, a, lit);
-        if (s_held & KEY_DDOWN) sh_rect(cx - w / 2 + in, cy + w / 2 - in, w - 2 * in, a, lit);
-    }
-
-    // Circle pad: a well and a knob that follows the thumb.
-    {
-        const float cx = PX(CPAD_X), cy = PY(CPAD_Y), r = CPAD_R * s;
-        sh_circle(cx, cy, r, dim);
-        sh_ring(cx, cy, r, 2.0f * s, ink);
-        const float kx = cx + s_circle.dx / 156.0f * r * 0.6f, ky = cy - s_circle.dy / 156.0f * r * 0.6f;
-        const bool moved = s_circle.dx || s_circle.dy;
-        sh_circle(kx + 2 * s, ky + 2 * s, r * 0.55f, ink);
-        sh_circle(kx, ky, r * 0.55f, ink);
-        sh_circle(kx, ky, r * 0.55f - 2.0f * s, moved ? rgba(t->pal[3], 0xFF) : face);
-    }
-#undef PX
-#undef PY
 }
 
 // -------------------------------------------------------- the app's life
