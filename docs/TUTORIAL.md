@@ -12,7 +12,8 @@ the [demo video](media/zero-to-song.mp4). The
 **On Android:** everything here works the same way. The 3DS's two screens
 sit one above the other, and the bottom one is the touchscreen. Where this
 guide says D-pad or Y B A X, play the bottom screen's keys (they're the
-same eight notes). Turn the phone sideways and the two screens sit side by
+same eight notes), with as many fingers as you like: touch several for
+a chord. Turn the phone sideways and the two screens sit side by
 side, the bottom one as tall as the phone, with the buttons in a column at
 each edge (L's side and R's side). Held upright, the strip of buttons
 under the screens has the rest:

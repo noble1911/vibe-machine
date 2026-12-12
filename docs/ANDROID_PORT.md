@@ -77,7 +77,11 @@ stand in for the D-pad and A/B/X/Y; gamepads and keyboards still have
 them. A phone too short for both screens shrinks the top one first.
 Touches on the bottom screen map back to its 320x240 coordinates. Unlike
 the 3DS, Android multi-touch lets you hold a button and touch the screen at
-once. (v0.2.0 had a full 3DS button pad instead; it took half the screen.)
+once. Every finger on a note key plays: the shim turns it into that key's
+button (`ROLE_KEY` in `platform.c`), and each button holds its own note in
+`main.c`. A second finger on a key that's already down strikes it again.
+Everywhere else on the bottom screen one finger at a time is the stylus, so
+a slider can be dragged while keys play. (v0.2.0 had a full 3DS button pad instead; it took half the screen.)
 
 Portrait leaves about a third of a 20:9 phone empty: the screens are as
 wide as the phone already. Turned sideways (the app follows the phone,

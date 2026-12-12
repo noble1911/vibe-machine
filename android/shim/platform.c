@@ -30,6 +30,7 @@
 #include <unistd.h>
 
 #include "shapes.h"
+#include "ui.h"
 #include "ui_style.h"
 #include "vm_android.h"
 
@@ -246,7 +247,7 @@ static bool in_strip(float x, float y) { return strip_key_at(x, y) != 0; }
 
 // ----------------------------------------------------------------- input
 
-enum { ROLE_NONE, ROLE_STYLUS, ROLE_STRIP };
+enum { ROLE_NONE, ROLE_STYLUS, ROLE_STRIP, ROLE_KEY };
 #define MAX_POINTERS 10
 typedef struct {
     int32_t id;
@@ -271,8 +272,31 @@ static bool in_bottom(float x, float y) {
     return x >= s_bot.x && x < s_bot.x + 320.0f * s_bot.s && y >= s_bot.y && y < s_bot.y + 240.0f * s_bot.s;
 }
 
+// A phone pixel as a bottom-screen one, held to the screen's edges.
+static void to_bottom(float x, float y, int *bx, int *by) {
+    const float tx = (x - s_bot.x) / s_bot.s, ty = (y - s_bot.y) / s_bot.s;
+    *bx = (int)(tx < 0 ? 0 : tx > 319 ? 319 : tx);
+    *by = (int)(ty < 0 ? 0 : ty > 239 ? 239 : ty);
+}
+
+// The bottom screen's note keys are the one place every finger counts: the
+// 3DS's touchscreen reads one point, but its eight note buttons each hold
+// their own note. So a finger on a key is that key's button (main.c's
+// kKeyButtons, in the same order), and the stylus stays free for the rest.
+static const u32 s_note_buttons[MUSIC_KEYS] = {
+    KEY_DLEFT, KEY_DDOWN, KEY_DRIGHT, KEY_DUP, KEY_Y, KEY_B, KEY_A, KEY_X,
+};
+
+static u32 note_button_at(float x, float y) {  // 0: not on a key
+    int bx, by;
+    to_bottom(x, y, &bx, &by);
+    const int k = ui_hit_key(bx, by);
+    return k >= 0 ? s_note_buttons[k] : 0;
+}
+
 static int role_for(float x, float y) {
     if (in_bottom(x, y)) {
+        if (note_button_at(x, y)) return ROLE_KEY;
         for (int i = 0; i < s_nptr; i++)
             if (s_ptr[i].role == ROLE_STYLUS && !s_ptr[i].gone) return ROLE_NONE;  // one stylus, like the 3DS's screen
         return ROLE_STYLUS;
@@ -405,22 +429,31 @@ void hidScanInput(void) {
     u32 held = s_key_bits | s_hat_bits;
     float cdx = s_stick_x * 156.0f, cdy = s_stick_y * 156.0f;
     bool touching = false;
+    u32 again = 0;  // keys struck again while still down
     for (int i = 0; i < s_nptr; i++) {
         Pointer *p = &s_ptr[i];
+        if (p->role == ROLE_KEY) {  // (slides from key to key; off them, silent)
+            const u32 b = note_button_at(p->x, p->y);
+            if (!p->seen && (s_prev & b)) {
+                again |= b;  // let the key up for this frame; this finger presses it on the next
+                continue;
+            }
+            held |= b;
+        }
         p->seen = true;
         if (p->role == ROLE_STYLUS) {
             touching = true;
-            float tx = (p->x - s_bot.x) / s_bot.s, ty = (p->y - s_bot.y) / s_bot.s;
-            tx = tx < 0 ? 0 : tx > 319 ? 319 : tx;
-            ty = ty < 0 ? 0 : ty > 239 ? 239 : ty;
-            s_touch.px = (u16)tx;
-            s_touch.py = (u16)ty;
+            int bx, by;
+            to_bottom(p->x, p->y, &bx, &by);
+            s_touch.px = (u16)bx;
+            s_touch.py = (u16)by;
         } else if (p->role == ROLE_STRIP) {
             held |= strip_key_at(p->x, p->y);
         }
     }
     for (int i = s_nptr - 1; i >= 0; i--)  // taps lifted before this frame: counted once, now gone
-        if (s_ptr[i].gone) pointer_remove(i);
+        if (s_ptr[i].gone && s_ptr[i].seen) pointer_remove(i);
+    held &= ~again;
     // The strip's circle-pad buttons push the circle pad all the way, so
     // SELECT + <SND / SND> bends the pitch as on the 3DS.
     if (held & KEY_CPAD_LEFT) cdx = -156.0f;
