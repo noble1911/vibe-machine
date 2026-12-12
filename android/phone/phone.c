@@ -26,7 +26,7 @@
 
 Phone g_phone;
 static bool s_on = true, s_loaded;
-static float s_w, s_h;  // the window, in dp
+static float s_w, s_h, s_top;  // the window, in dp, and what a camera takes off its top
 static R s_bar_extra;   // landscape: what's left of the top bar, for the tracks
 
 // -------------------------------------------------------------- settings
@@ -83,7 +83,7 @@ void go_tab(Tab tab) {
     static const Page kPage[TABS] = {PAGE_SOUND, PAGE_SEQ, PAGE_SYNTH, PAGE_FX, PAGE_MIX, PAGE_TAPE, PAGE_SONGS};
     if (tab != g_phone.tab) {
         release_all();  // (a finger still on a pad can't let go of it from another page)
-        if (g_phone.tab == TAB_FX) fx_pad_release(), punch_pad_up();
+        if (g_phone.tab == TAB_FX) fx_pad_release(), punch_lift(PUNCH_ALL);
         settings_save();
     }
     g_phone.tab = tab;
@@ -392,11 +392,13 @@ bool phone_back(void) {
         sheet_close();
         return true;
     }
-    if (g_phone.tab != TAB_PLAY) {
-        go_tab(TAB_PLAY);
-        return true;
-    }
-    return false;
+    // A finger sliding off a pad at the screen's edge is Android's back
+    // gesture too, so leaving takes two.
+    static unsigned last;
+    if (last && g_tick - last < 150) return false;
+    last = g_tick;
+    notice("BACK AGAIN TO LEAVE");
+    return true;
 }
 
 // ----------------------------------------------------------- the messages
@@ -406,7 +408,7 @@ static void toast(void) {
     if (g_app.notice_frames > 0) {
         const float a = fminf(1.0f, fminf(g_app.notice_frames / 12.0f, g_app.notice_age / 6.0f));
         const float w = fminf(gfx_android_text_width(g_app.notice, 14.0f / 27.6f) + 32, s_w - 24), h = 38;
-        const float x = (s_w - w) / 2, y = s_h - g_phone.bottom - (g_phone.wide ? 58 : 118) + (1 - a) * 20;
+        const float x = (s_w - w) / 2, y = s_top + 12 - (1 - a) * 20;  // (over the transport: it hides nothing you're working on)
         sh_rect(x + 4, y + 4, w, h, rgba(t->ink, (uint8_t)(0xFF * a)));
         sh_rect(x, y, w, h, rgba(t->ink, (uint8_t)(0xFF * a)));
         sh_rect(x + 2, y + 2, w - 4, h - 4, rgba(t->card, (uint8_t)(0xFF * a)));
@@ -482,6 +484,7 @@ void phone_frame(void) {
     s_h = ph / dp;
     g_phone.wide = s_w > s_h;
     g_phone.bottom = ib / dp;
+    s_top = it / dp;
     touch_frame_begin(dp);
     w_open_layer(s_sheet || g_app.busy ? 1 : 0);
     if (g_app.part != g_phone.track && g_phone.track < PARTS) g_phone.track = g_app.part;  // (a song loaded, MIX picked one)

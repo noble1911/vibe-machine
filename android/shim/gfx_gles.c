@@ -16,6 +16,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "vm_android.h"
 
@@ -354,6 +355,24 @@ void gfx_android_begin_overlay(void) {
     s_k = 1.0f;
 }
 
+// Everything in the app counts 60ths of a second by frames. Screens that
+// refresh faster (90, 120 Hz) wait for the time to come round.
+static void pace(void) {
+    static struct timespec next;
+    const long frame = 1000000000L / 60;
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    const long long ahead = (next.tv_sec - now.tv_sec) * 1000000000LL + (next.tv_nsec - now.tv_nsec);
+    if (ahead > 1500000 && ahead < 2 * frame) {  // (a 60 Hz screen's vsync keeps time by itself)
+        const struct timespec wait = {0, (long)ahead - 1000000};
+        nanosleep(&wait, NULL);
+    } else if (ahead < -frame || ahead >= 2 * frame) {
+        next = now;  // fell behind (or the first frame): start counting from here
+    }
+    next.tv_nsec += frame;
+    if (next.tv_nsec >= 1000000000L) next.tv_nsec -= 1000000000L, next.tv_sec++;
+}
+
 void C3D_FrameEnd(u8 flags) {
     (void)flags;
     if (!s_drawing) return;
@@ -362,6 +381,7 @@ void C3D_FrameEnd(u8 flags) {
     flush();
     s_drawing = false;
     eglSwapBuffers(s_dpy, s_surf);
+    pace();
 }
 
 // ------------------------------------------------------------- shapes

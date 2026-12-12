@@ -1600,9 +1600,10 @@ void fx_sticker(int hit) {
 // last pad you touched on steps of the bar; recording, the pad you hold goes
 // into the steps it plays on.
 static bool s_punch_was_latched;
+static uint16_t s_punch_fingers;  // pads held by punch_press()
 
 static uint16_t punch_live(void) {
-    uint16_t m = g_app.punch_latched;
+    uint16_t m = g_app.punch_latched | s_punch_fingers;
     if (g_app.punch_touch >= 0) m |= PUNCH_BIT(g_app.punch_touch);
     return m;
 }
@@ -1631,6 +1632,18 @@ void punch_pad_up(void) {
         else g_app.punch_latched |= PUNCH_BIT(k);
     }
     g_app.punch_touch = -1;
+    punch_set_live(punch_live());
+}
+
+// The same for fingers, which can hold several at once.
+void punch_press(int k) {
+    g_app.punch_sel = k;
+    if (g_app.punch_hold) g_app.punch_latched ^= PUNCH_BIT(k);
+    else s_punch_fingers |= PUNCH_BIT(k);
+    punch_set_live(punch_live());
+}
+void punch_lift(uint16_t mask) {
+    s_punch_fingers &= (uint16_t)~mask;
     punch_set_live(punch_live());
 }
 
@@ -1663,8 +1676,9 @@ static void punch_update(void) {
     punch_set_live(punch_live());
     g_app.punch = punch_state();
     const SeqStatus *st = &g_app.seq;
-    if (!st->playing || !st->recording || g_app.punch_touch < 0) return;
-    const uint16_t rec = PUNCH_BIT(g_app.punch_touch) & g_app.punch.active;
+    const uint16_t held = s_punch_fingers | (g_app.punch_touch >= 0 ? PUNCH_BIT(g_app.punch_touch) : 0);
+    if (!st->playing || !st->recording || !held) return;
+    const uint16_t rec = held & g_app.punch.active;
     const int step = g_app.punch.step;
     if (rec && step >= 0 && step < SEQ_STEPS_MAX && (g_app.pattern.punch[step] & rec) != rec) {
         seq_set_punch(step, g_app.pattern.punch[step] | rec);

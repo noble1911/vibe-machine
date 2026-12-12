@@ -539,3 +539,6 @@ void ui_synth_pad_pos(int x, int y, float *nx, float *ny);
 void ui_fx_pad_pos(int x, int y, float *nx, float *ny);
 // Slider value (0..1) for a touch at height y.
 float ui_slider_value(int y);
+
+// A PUNCH effect's creature, `s` its radius; `lit` = engaged, `t` = frames.
+void ui_punch_icon(int k, float cx, float cy, float s, uint32_t col, bool lit, float t, const AppState *app);

@@ -156,6 +156,8 @@ void fx_sticker(int hit);  // an FxKind, or FX_HIT_HOLD (ui.h)
 void punch_pad_down(int k);
 void punch_pad_move(int k);  // -1: off the grid
 void punch_pad_up(void);
+void punch_press(int k);          // the same for fingers: several pads at once
+void punch_lift(uint16_t mask);   // ...these let go (PUNCH_BIT)
 void punch_hold_toggle(void);
 void punch_step_toggle(int cell);
 void punch_mode(bool punch);
