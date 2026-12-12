@@ -370,10 +370,10 @@ int main(void) {
 
     // The options are the app's, not the song's.
     run(2);
-    update_song_dirty();
+    run(40);  // (it looks every half second)
     const bool dirty = g_app.song_dirty;
     theme_next();
-    update_song_dirty();
+    run(40);  // (it looks every half second)
     CHECK(s_theme == 1 && g_app.song_dirty == dirty, "the next theme; the song's as saved as it was");
     CHECK(song_load_selected(), "load the song again");
     run(4);
