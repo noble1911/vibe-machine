@@ -16,19 +16,26 @@
 static void wipe(void) { tape_wipe(g_app.tape.track); }
 
 static void track_head(R r, int k) {
-    static const char *const kSrc[TAPE_SOURCES] = {"PART 1", "PART 2", "PART 3", "DRUMS"};
     const Theme *t = ui_theme();
     const TapeStatus *tp = &g_app.tape;
-    const int src = tp->source[k];
-    const bool all = src == TAPE_SRC_ALL;
-    R top = g_phone.wide ? cut_left(&r, r.w * 0.55f, 3) : row(r, 2, 0, 3);
-    const R source = g_phone.wide ? r : row(r, 2, 1, 3);
-    char n[4];
+    const TapeLabel *l = &g_app.tape_on[k];
+    R top = g_phone.wide ? cut_left(&r, r.w * 0.5f, 3) : row(r, 2, 0, 3);
+    const R on = g_phone.wide ? r : row(r, 2, 1, 3);
+    char n[4], has[32], with[24] = "";
     snprintf(n, sizeof(n), "%d", k + 1);
     if (button_now(ID(k), cut_left(&top, top.w * 0.5f, 3), hue(k), tp->track == k, n)) tape_select(k);
-    if (button_now(ID(k), top, hue(0), tp->muted[k], "M")) tape_mute(k, !tp->muted[k]);
-    // What it records.
-    if (button(ID(k), source, all ? hue(4) : track_rgb(src), all ? OFF : ACT, all ? "ALL" : kSrc[src])) tape_source_next(k);
+    if (button_now(ID(k), top, hue(0), tp->muted[k], "M")) tape_mute_toggle(k);
+    // What's on it, and when it plays.
+    tape_label(k, has, sizeof(has));
+    if (tp->used[k] && l->slot != TAPE_ANY_SLOT) snprintf(with, sizeof(with), "PATTERN %c", 'A' + l->slot);
+    else if (tp->used[k]) snprintf(with, sizeof(with), "ALL PATTERNS");
+    if (claim(ID(k), on)) tape_select(k);
+    const uint32_t face = tp->used[k] ? t->card : rgb_lerp(t->card, t->bg_a, 0.6f);
+    flat(rect(on.x, on.y + 1, on.w - 3, on.h - 5), face, t->ink);
+    const u32 ink = rgba(ink_on(t, t->card), tp->used[k] ? 0xFF : 0x80);
+    const float x = on.x + 7, w = on.w - 16, y = on.y - 1.5f;
+    text(x, y + on.h * (with[0] ? 0.34f : 0.5f), 12, ink, LEFT, w, has);
+    if (with[0]) text(x, y + on.h * 0.7f, 9, ink, LEFT, w, with);
 }
 
 static void lanes(R r) {
@@ -150,46 +157,85 @@ static void speed(R r) {
     }
 }
 
-// --- BOUNCE: what to turn into audio, and what's on tape already
+// --- BOUNCE: what, onto which track, and what happens to what's on that
 
-static void bounce_row(R r, int i, int src) {
+static void label_at(R r, const char *s) { text(r.x + 2, r.y + r.h / 2, 12, opaque(ui_theme()->on_bg), LEFT, r.w, s); }
+
+static void bounce_going(R r) {
     const Theme *t = ui_theme();
-    int track;
-    const BounceState st = bounce_state(src, &track);
-    char name[32], what[40];
-    if (src < 0) snprintf(name, sizeof(name), "EVERYTHING");
-    else if (src == MIX_DRUMS) snprintf(name, sizeof(name), "DRUMS");
-    else snprintf(name, sizeof(name), "%d %s", src + 1, sound_get(g_app.parts[src].sound)->name);
-    switch (st) {
-        case BOUNCE_WAIT: snprintf(what, sizeof(what), "WAITING FOR THE TOP: TAP TO CANCEL"); break;
-        case BOUNCE_REC: snprintf(what, sizeof(what), "RECORDING ON TAPE %d: TAP TO CANCEL", track + 1); break;
-        case BOUNCE_ON_TAPE: snprintf(what, sizeof(what), "ON TAPE %d: TAP TO PLAY IT LIVE AGAIN", track + 1); break;
-        default: snprintf(what, sizeof(what), "LIVE: TAP TO BOUNCE IT"); break;
-    }
-    const uint32_t rgb = src < 0 ? hue(4) : track_rgb(src), face = st == BOUNCE_LIVE ? t->card : rgb;
-    if (button(ID(i), r, rgb, st != BOUNCE_LIVE, "")) {
-        bounce(src);
-        if (st == BOUNCE_LIVE) sheet_close();
-    }
-    const float d = st != BOUNCE_LIVE ? 2 : 0;
-    const u32 ink = opaque(ink_on(t, face));
-    text(r.x + 14 + d, r.y + r.h * 0.33f + d, 16, ink, LEFT, r.w - 28, name);
-    text(r.x + 14 + d, r.y + r.h * 0.69f + d, 10.5f, ink, LEFT, r.w - 28, what);
-}
-static void bounce_sheet(R r) {
-    const Theme *t = ui_theme();
-    const int bars = seq_bars(&g_app.pattern);
-    const R top = cut_top(&r, 40, 4);
-    char line[64];
-    snprintf(line, sizeof(line), bars > 1 ? "ONCE ROUND PATTERN %c (%d BARS), AS AUDIO ON A TAPE TRACK." : "ONCE ROUND PATTERN %c (%d BAR), AS AUDIO ON A TAPE TRACK.",
-             'A' + g_app.seq.slot, bars);
-    text(top.x + 4, top.y + 10, 12, opaque(t->on_bg), LEFT, top.w - 8, line);
-    text(top.x + 4, top.y + 28, 12, opaque(t->on_bg), LEFT, top.w - 8, "IT LOOPS THERE, AND THE LIVE ONE IS MUTED.");
-    if (g_phone.wide) {
-        for (int k = 0; k < TAPE_SOURCES + 1; k++) bounce_row(col(row(r, 3, k / 2, GAP), k == 4 ? 1 : 2, k & 1, GAP), k, k < TAPE_SOURCES ? k : TAPE_SRC_ALL);
+    float at;
+    const BounceState st = bounce_state(&at);
+    if (st == BOUNCE_OFF) {  // done: the page shows it
+        sheet_close();
         return;
     }
-    for (int k = 0; k < TAPE_SOURCES + 1; k++) bounce_row(row(r, TAPE_SOURCES + 1, k, GAP), k, k < TAPE_SOURCES ? k : TAPE_SRC_ALL);
+    const int src = g_app.bounce_src, bars = seq_bars(&g_app.pattern);
+    const uint32_t rgb = src < 0 ? hue(4) : track_rgb(src);
+    const u32 ink = opaque(t->on_bg);
+    char line[48];
+    snprintf(line, sizeof(line), "%s > TAPE %d", bounce_name(src), g_app.bounce_track + 1);
+    text(r.x + r.w / 2, cut_top(&r, 30, 8).y + 15, 22, ink, CENTER, r.w, line);
+    if (st == BOUNCE_READY) snprintf(line, sizeof(line), "WAITING FOR SILENCE...");
+    else if (st == BOUNCE_TAIL) snprintf(line, sizeof(line), "...AND WHAT RINGS ON AFTER IT");
+    else snprintf(line, sizeof(line), "RECORDING PATTERN %c: BAR %d OF %d", 'A' + g_app.seq.slot, (int)(fminf(at, 0.999f) * bars) + 1, bars);
+    text(r.x + r.w / 2, cut_top(&r, 18, 12).y + 9, 13, ink, CENTER, r.w, line);
+    const R b = cut_top(&r, 26, 16);
+    card(b, t->card, true);
+    const R in = {b.x + 4, b.y + 4, b.w - 8, b.h - 8};
+    sh_rect(in.x, in.y, in.w * at, in.h, opaque(st == BOUNCE_TAIL && ((g_tick / 10) & 1) ? rgb_lerp(rgb, t->ink, 0.3f) : rgb));
+    if (button(ID(0), cut_top(&r, 46, 0), t->card, ACT, "CANCEL")) bounce_cancel();
+}
+
+static void bounce_sheet(R r) {
+    const Theme *t = ui_theme();
+    const TapeStatus *tp = &g_app.tape;
+    const bool wide = r.w > 560;
+    const int src = g_app.bounce_src, track = g_app.bounce_track;
+    const R foot = cut_bottom(&r, 48, 10);
+    R what = wide ? cut_left(&r, r.w * 0.4f, 14) : cut_top(&r, 18 + 42 * 2 + 4, 12);
+    char line[64];
+    snprintf(line, sizeof(line), "1. RECORD FROM PATTERN %c", 'A' + g_app.seq.slot);
+    label_at(cut_top(&what, 14, 4), line);
+    for (int k = 0; k <= MIX_STRIPS; k++) {
+        const int s = k < MIX_STRIPS ? k : TAPE_SRC_ALL;
+        const R c = k < PARTS ? col(row(what, 2, 0, 4), PARTS, k, 4) : col(row(what, 2, 1, 4), 2, k - PARTS, 4);
+        const uint32_t rgb = s < 0 ? hue(4) : track_rgb(s);
+        if (button(ID(k), c, rgb, src == s, bounce_name(s))) g_app.bounce_src = s;
+        if (bounce_empty(s)) text(c.x + c.w / 2, c.y + c.h - 10, 8.5f, rgba(ink_on(t, src == s ? rgb : t->card), 0xB0), CENTER, c.w - 8, "EMPTY");
+    }
+    label_at(cut_top(&r, 14, 4), "2. ONTO");
+    const bool used = tp->used[track];
+    R how = cut_bottom(&r, used ? 58 : 18, 8);
+    for (int k = 0; k < TAPE_TRACKS; k++) {
+        const R c = row(r, TAPE_TRACKS, k, 4);
+        const bool on = track == k;
+        const uint32_t face = on ? hue(k) : t->card;
+        char has[32], label[56];
+        tape_label(k, has, sizeof(has));
+        if (!tp->used[k]) snprintf(label, sizeof(label), "EMPTY");
+        else if (g_app.tape_on[k].slot == TAPE_ANY_SLOT) snprintf(label, sizeof(label), "HAS %s", has);
+        else snprintf(label, sizeof(label), "HAS %s (PATTERN %c)", has, 'A' + g_app.tape_on[k].slot);
+        if (button(ID(k), c, hue(k), on, "")) g_app.bounce_track = k;
+        const float d = on ? 2 : 0;
+        const u32 ink = opaque(ink_on(t, face));
+        textf(c.x + 12 + d, c.y + c.h / 2 - 1.5f + d, 14, ink, LEFT, 60, "TAPE %d", k + 1);
+        text(c.x + 84 + d, c.y + c.h / 2 - 1.5f + d, 11, ink, LEFT, c.w - 96, label);
+    }
+    if (used) {
+        const R b = cut_top(&how, 40, 4);
+        if (button(ID(0), col(b, 2, 0, 4), hue(3), g_app.bounce_merge, "MERGE WITH IT")) g_app.bounce_merge = true;
+        if (button(ID(1), col(b, 2, 1, 4), hue(1), !g_app.bounce_merge, "REPLACE IT")) g_app.bounce_merge = false;
+        label_at(how, g_app.bounce_merge ? "BOTH WILL PLAY FROM THIS TRACK." : "WHAT'S THERE NOW IS GONE.");
+    } else {
+        label_at(how, "IT PLAYS FROM THERE, AND THE LIVE ONE IS OFF.");
+    }
+    const bool empty = bounce_empty(src);
+    if (empty) snprintf(line, sizeof(line), "PATTERN %c HAS NO %s", 'A' + g_app.seq.slot, src == MIX_DRUMS ? "DRUMS" : src < 0 ? "NOTES" : bounce_name(src));
+    else snprintf(line, sizeof(line), "%s %s %s TAPE %d", used ? g_app.bounce_merge ? "MERGE" : "PUT" : "RECORD", bounce_name(src), used && g_app.bounce_merge ? "WITH" : "ONTO", track + 1);
+    if (button(ID(2), foot, hue(0), empty ? OFF : ACT, line)) {
+        bounce_start();
+        if (bounce_state(NULL) != BOUNCE_OFF) sheet_open(bounce_going, 400, 168, "BOUNCING");
+    }
 }
 
 // --- a bar of it as a sample: saved; does a part want it?
@@ -219,19 +265,30 @@ static void tools(R r) {
     const bool wide = g_phone.wide;
     const R a = wide ? r : row(r, 2, 0, GAP), b = wide ? r : row(r, 2, 1, GAP);
     char label[24];
-    if (button(ID(0), wide ? col(a, 5, 0, GAP) : col(a, 2, 0, GAP), hue(0), g_app.tape.bounce ? ON : ACT, "BOUNCE..."))
-        sheet_open(bounce_sheet, g_phone.wide ? 620 : 380, g_phone.wide ? 220 : 360, "BOUNCE TO TAPE");
-    if (button(ID(1), wide ? col(a, 5, 1, GAP) : col(a, 2, 1, GAP), hue(1), ACT, "BAR TO SAMPLE") && tape_bar_to_sample())
+    if (button(ID(0), wide ? col(a, 6, 0, GAP) : col(a, 3, 0, GAP), hue(0), ACT, "BOUNCE...")) {
+        if (bounce_state(NULL) != BOUNCE_OFF) {
+            sheet_open(bounce_going, 400, 168, "BOUNCING");
+        } else {
+            bounce_defaults();
+            sheet_open(bounce_sheet, wide ? 760 : 400, wide ? 290 : 450, "BOUNCE TO TAPE");
+        }
+    }
+    if (button(ID(1), wide ? col(a, 6, 1, GAP) : col(a, 3, 1, GAP), hue(1), ACT, "BAR > SAMPLE") && tape_bar_to_sample())
         sheet_open(sample_sheet, 380, 150, "SAMPLE SAVED");
-    if (loop) snprintf(label, sizeof(label), "%d LOOPS %d BAR%s", k + 1, loop, loop > 1 ? "S" : "");
-    else snprintf(label, sizeof(label), "%d: NO LOOP", k + 1);
-    if (button(ID(2), wide ? col(b, 5, 2, GAP) : col(b, 3, 0, GAP), hue(k), loop > 0, label)) tape_loop_next(k);
-    if (button(ID(3), wide ? col(b, 5, 3, GAP) : col(b, 3, 1, GAP), hue(3), g_app.tape_link, "WITH THE BEAT")) {
+    if (button(ID(3), wide ? col(a, 6, 2, GAP) : col(a, 3, 2, GAP), hue(3), g_app.tape_link, "WITH THE BEAT")) {
         tape_button(TAPE_HIT_LINK);
         notice(g_app.tape_link ? "TAPE AND SEQUENCER RUN TOGETHER" : "THE TAPE RUNS ON ITS OWN");
     }
+    if (loop) snprintf(label, sizeof(label), "%d LOOPS %d BAR%s", k + 1, loop, loop > 1 ? "S" : "");
+    else snprintf(label, sizeof(label), "%d: NO LOOP", k + 1);
+    if (button(ID(2), wide ? col(b, 6, 3, GAP) : col(b, 3, 0, GAP), hue(k), loop > 0, label)) tape_loop_next(k);
+    const int slot = g_app.tape_on[k].slot;
+    const bool only = g_app.tape.used[k] && slot != TAPE_ANY_SLOT;
+    if (only) snprintf(label, sizeof(label), "%d: PATTERN %c ONLY", k + 1, 'A' + slot);
+    else snprintf(label, sizeof(label), g_app.tape.used[k] ? "%d: ALL PATTERNS" : "%d IS EMPTY", k + 1);
+    if (button(ID(5), wide ? col(b, 6, 4, GAP) : col(b, 3, 1, GAP), hue(only ? slot : k), only, label) && g_app.tape.used[k]) tape_slot_toggle(k);
     snprintf(label, sizeof(label), "WIPE %d", k + 1);
-    if (button(ID(4), wide ? col(b, 5, 4, GAP) : col(b, 3, 2, GAP), hue(0), ACT, label) && g_app.tape.used[k]) {
+    if (button(ID(4), wide ? col(b, 6, 5, GAP) : col(b, 3, 2, GAP), hue(0), ACT, label) && g_app.tape.used[k]) {
         char q[32];
         snprintf(q, sizeof(q), "WIPE TRACK %d?", k + 1);
         ask(q, "WIPE", wipe);

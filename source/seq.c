@@ -50,7 +50,9 @@ static uint32_t s_ends;
 static bool s_end_pending;  // the arrangement is over: stop at this bar line
 static float s_swing;
 static uint8_t s_muted;  // bit n = part n muted; bit PARTS = the drums
-static uint8_t s_mute_next;  // muted from the pattern's next step 0 on
+static SeqTaped s_taped;  // ...and what's on the tape is muted too, unless a song's rows say who plays
+static int s_once;       // playing the slot this many more times, only...
+static uint8_t s_once_parts;  // ...these parts of it
 
 // Hits recorded slightly early (into the coming step) already sounded live;
 // skip them once when that step fires so they are not heard twice.
@@ -175,12 +177,16 @@ static bool take_skip(int step, int pitch, int part, int late) {
     return false;
 }
 
-static bool arranging(void) { return s_song && s_arr.count > 0; }
+static bool arranging(void) { return s_song && s_arr.count > 0 && !s_once; }
+static uint8_t taped(void) { return arranging() ? 0 : s_taped.parts[s_cur]; }
+static uint8_t all_muted(void) { return s_muted | taped(); }
 
 static void arr_enter(int row) {
     s_arr_row = row;
     s_arr_rep = 0;
     s_cur = s_arr.rows[row].slot;
+    s_clock.row = true;
+    s_clock.top = row == 0;
 }
 
 // --- arpeggiator -----------------------------------------------------------
@@ -241,7 +247,7 @@ static int arp_tick(int step, bool half, Event *ev, int n) {
     s_arp_cur = pitch;
     s_arp_cur_part = s_arp_part;
     s_arp_off = arp_interval() * 0.6;  // a little gap between notes
-    if (step >= 0 && s_playing && s_recording && !((s_muted >> s_arp_part) & 1u)) {
+    if (step >= 0 && s_playing && s_recording && !((all_muted() >> s_arp_part) & 1u)) {
         SeqPattern *p = &s_pats[s_cur];
         add_locked(p, s_arp_part, step, pitch, s_arp.rate == ARP_8TH ? 2 : 1, (int)(vel * 255), half ? SEQ_NOTE_HALF : 0);
     }
@@ -252,6 +258,10 @@ static bool arp_active(void) { return s_arp.on && s_arp_n > 0; }
 
 // The bar is over: switch to the queued slot, or the next one in a song.
 static void bar_end(void) {
+    if (s_once) {
+        if (!--s_once) s_end_pending = true;
+        return;
+    }
     if (arranging()) {
         if (s_arr_row < 0 || s_arr_row >= s_arr.count) {
             arr_enter(0);
@@ -266,6 +276,7 @@ static void bar_end(void) {
         s_queued = -1;
         return;
     }
+    const int was = s_cur;
     if (s_queued >= 0) {
         s_cur = s_queued;
         s_queued = -1;
@@ -278,6 +289,7 @@ static void bar_end(void) {
             }
         }
     }
+    if (s_cur != was) s_clock.row = true;
 }
 
 static int start_note(int part, int pitch, float vel, double off, Event *ev, int n) {
@@ -302,12 +314,8 @@ static int fire_step(int step, Event *ev, int n) {
     const uint8_t skip = s_skip_drums[step];
     const uint32_t skip_at = s_skip_drums_at[step];
     s_skip_drums[step] = 0;
-    if (step == 0 && s_mute_next) {
-        s_muted |= s_mute_next;
-        s_mute_next = 0;
-    }
     // An arrangement row can drop parts out on top of the mixer's mutes.
-    const uint8_t muted = s_muted | (arranging() && s_arr_row >= 0 ? s_arr.rows[s_arr_row].mutes : 0);
+    const uint8_t muted = s_once ? (uint8_t)~s_once_parts : all_muted() | (arranging() && s_arr_row >= 0 ? s_arr.rows[s_arr_row].mutes : 0);
     if ((muted >> PARTS) & 1u) hits = 0;
     s_nlater = 0;
     for (int lane = 0; lane < SEQ_LANES; lane++) {
@@ -389,6 +397,8 @@ static void starter_locked(void) {
     p->accents = 1ull << 0 | 1ull << 8;
     for (int i = 0; i < SEQ_SLOTS; i++) s_pats[i].len = SEQ_STEPS;
     s_cur = 0;
+    s_once = 0;
+    memset(&s_taped, 0, sizeof(s_taped));
     s_queued = -1;
     s_song = false;
     s_swing = 0.0f;
@@ -415,7 +425,7 @@ void seq_advance(int frames, int rate) {
     LOCK(&s_lock);
     s_rate = rate;
     if (s_latency_known) s_since_latency += frames;  // rendering ahead of the last measurement
-    s_clock.fired = s_clock.counted = false;
+    s_clock.fired = s_clock.counted = s_clock.row = s_clock.top = s_clock.over = false;
     double over = 0.0;
     if (s_counting) {
         const double beat = s_rate * 60.0 / s_bpm;
@@ -451,6 +461,7 @@ void seq_advance(int frames, int rate) {
                 if (s_end_pending) {  // the arrangement played to its end
                     s_end_pending = false;
                     s_playing = false;
+                    s_clock.over = true;
                     s_ends++;
                     s_nlater = 0;
                     n = release_all(ev, n);
@@ -491,6 +502,7 @@ void seq_advance(int frames, int rate) {
     s_clock.bpm = s_bpm;
     s_clock.bars = seq_bars(&s_pats[s_cur]);
     if (!s_clock.playing) s_clock.punch = 0;
+    s_clock.tapes_off = s_playing && arranging() && s_arr_row >= 0 ? s_arr.rows[s_arr_row].mutes >> SEQ_ARR_TAPE : s_taped.off[s_cur];
     UNLOCK(&s_lock);
 
     // Talk to the engine outside our lock.
@@ -503,11 +515,12 @@ SeqClock seq_clock(void) { return s_clock; }
 void seq_toggle_play(void) {
     LOCK(&s_lock);
     s_playing = !s_playing;
+    s_once = 0;
+    s_end_pending = false;
     if (s_playing) s_start_pending = true;
     s_counting = s_playing && s_count_in && s_recording;
     s_count_pos = -1;
     s_clock.count = 0;
-    s_mute_next = 0;
     s_queued = -1;
     memset(s_skip_drums, 0, sizeof(s_skip_drums));
     s_nskip = 0;
@@ -578,9 +591,19 @@ void seq_set_part_mute(int part, bool muted) {
     UNLOCK(&s_lock);
 }
 
-void seq_mute_next(uint8_t parts) {
+void seq_set_taped(const SeqTaped *t) {
     LOCK(&s_lock);
-    s_mute_next = s_playing ? parts : 0;
+    s_taped = *t;
+    UNLOCK(&s_lock);
+}
+
+void seq_play_once(uint8_t parts, int times) {
+    seq_toggle_play();
+    LOCK(&s_lock);
+    s_playing = s_start_pending = true;
+    s_counting = false;
+    s_once = times > 0 ? times : 1;
+    s_once_parts = parts;
     UNLOCK(&s_lock);
 }
 
@@ -1136,7 +1159,7 @@ void seq_record_release(int part, const SeqNote *note) {
 
 SeqStatus seq_status(void) {
     LOCK(&s_lock);
-    SeqStatus st = {s_playing, s_recording, s_bpm, s_step, s_fired, s_cur, s_queued, s_song, s_swing, 0, s_muted,
+    SeqStatus st = {s_playing, s_recording, s_bpm, s_step, s_fired, s_cur, s_queued, s_song, s_swing, 0, all_muted(), s_muted, taped(),
                     arranging() && s_playing ? s_arr_row : -1, s_arr_rep, s_ends, {0}, 0};
     if (s_counting) st.count = s_clock.count ? s_clock.count : 4;
     for (int i = 0; i < SEQ_SLOTS; i++) {

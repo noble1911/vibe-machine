@@ -36,9 +36,12 @@ static void strip(R r, int k) {
         textf(val.x + val.w / 2 - 1.5f, val.y + val.h / 2 - 1.5f, 14, opaque(ink_on(t, t->card)), CENTER, val.w - 8, "%d%%", (int)lrintf(v * 100));
         return;
     }
+    const int tape = part_on_tape(k);  // (the live one's quiet, the tape plays it)
+    char on_tape[12];
+    snprintf(on_tape, sizeof(on_tape), "TAPE %c", (char)('1' + tape));
     const bool muted = (g_app.seq.muted >> k) & 1u, solo = (g_app.mix_solo >> k) & 1u;
     const R ms = cut_bottom(&r, g_phone.wide ? 40 : 84, 4);
-    if (button_now(ID(k), g_phone.wide ? col(ms, 2, 0, 4) : row(ms, 2, 0, 4), hue(0), muted, "MUTE")) mix_mute(k);
+    if (button_now(ID(k), g_phone.wide ? col(ms, 2, 0, 4) : row(ms, 2, 0, 4), hue(0), muted, tape >= 0 ? on_tape : "MUTE")) mix_mute(k);
     if (button_now(ID(k), g_phone.wide ? col(ms, 2, 1, 4) : row(ms, 2, 1, 4), hue(3), solo, "SOLO")) mix_solo(k);
     if (fader(ID(k), r, face, &g_app.mix[k].level, mix_default_value(k, MIX_GRAB_FADER), g_app.mix_meter[k], !mix_audible(k))) mix_apply(k);
 }

@@ -171,12 +171,14 @@ static bool status(char *out, size_t len) {
     const SeqStatus *st = &g_app.seq;
     const int secs = (int)g_app.mixdown_secs;
     const TapeStatus *tp = &g_app.tape;
+    SongPos pos;
     int bar, beat;
     tape_where(&bar, &beat);
     if (g_app.mixdown) snprintf(out, len, "%s %d:%02d", g_app.mixdown == 2 ? "TAIL" : "MIXDOWN", secs / 60, secs % 60);
-    else if (tp->bounce) snprintf(out, len, tp->bounce == TAPE_BOUNCE_REC ? "BOUNCING" : "BOUNCE NEXT");
+    else if (bounce_state(NULL) != BOUNCE_OFF) snprintf(out, len, "%s > TAPE %d", bounce_name(g_app.bounce_src), g_app.bounce_track + 1);
     else if (g_app.tape_armed) snprintf(out, len, "TAPE %d %s", tp->track + 1, tp->recording ? "REC" : "ARMED");
-    else if (st->song && st->arr_row >= 0 && g_app.arr.count > 0) snprintf(out, len, "SONG %d/%d", st->arr_row + 1, g_app.arr.count);
+    else if (song_pos(&pos)) snprintf(out, len, "SONG %d:%02d / %d:%02d", (int)pos.secs / 60, (int)pos.secs % 60, (int)(pos.total + 0.5f) / 60, (int)(pos.total + 0.5f) % 60);
+    else if (st->song) snprintf(out, len, "SONG MODE");
     else if (tp->playing && (tp->used[0] || tp->used[1] || tp->used[2] || tp->used[3])) snprintf(out, len, "TAPE BAR %d", bar);
     else return false;
     return true;
@@ -203,14 +205,27 @@ static void beats(R r) {
     const bool rec = st->recording, counting = st->count > 0;
     const R c = cut_left(&r, 92, 5);
     const uint32_t mark = bright(0), face = rec ? mark : t->card;
+    if (claim(ID(0), c)) song_open();
+    SongPos pos;
+    const bool going = song_pos(&pos);
+    if (going) {  // the song, as a line over it all: how far, and where each row starts
+        const R line = cut_top(&r, 5, 1);
+        sh_rect(line.x, line.y, line.w, line.h, opaque(rgb_lerp(t->card, t->ink, 0.35f)));
+        sh_rect(line.x, line.y, line.w * pos.at, line.h, opaque(mark));
+        for (int i = 0, bar0 = 0; i < pos.rows; i++) {
+            if (i) sh_rect(line.x + line.w * bar0 / pos.bars - 0.75f, line.y, 1.5f, line.h, opaque(t->ink));
+            bar0 += g_app.arr.rows[i].reps * st->slot_bars[g_app.arr.rows[i].slot];
+        }
+    }
     card(c, face, false);
     const u32 ink = opaque(ink_on(t, face));
     const float h = c.h - 3, cx = c.x + c.w / 2 - 1.5f;
     const bool low = h < 34;  // (sideways)
     if (counting) textf(cx, c.y + h * (bars > 1 ? 0.27f : 0.35f), low ? 13 : 15, ink, CENTER, c.w - 8, "IN %d...", st->count);
     else textf(cx, c.y + h * (bars > 1 ? 0.27f : 0.35f), low ? 13 : 15, ink, CENTER, c.w - 8, "BAR %d/%d", bar + 1, bars);
-    textf(cx, c.y + h * (bars > 1 ? 0.57f : 0.74f), low ? 8 : 9, ink, CENTER, c.w - 8, rec ? st->playing ? "RECORDING %c" : "REC: PRESS PLAY" : "PATTERN %c",
-          'A' + st->slot);
+    const float y2 = c.y + h * (bars > 1 ? 0.57f : 0.74f);
+    if (going && !rec) textf(cx, y2, low ? 8 : 9, ink, CENTER, c.w - 8, "SONG %d/%d: %c", pos.row + 1, pos.rows, 'A' + st->slot);
+    else textf(cx, y2, low ? 8 : 9, ink, CENTER, c.w - 8, rec ? st->playing ? "RECORDING %c" : "REC: PRESS PLAY" : st->song ? "SONG: %c" : "PATTERN %c", 'A' + st->slot);
     const R blocks = {c.x + 7, c.y + h * 0.74f, c.w - 17, h * 0.16f};
     for (int k = 0; bars > 1 && k < bars; k++) {  // one for each bar of the pattern
         const R q = col(blocks, bars, k, 3);

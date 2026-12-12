@@ -20,8 +20,6 @@
 #include "seq.h"
 #include "tape.h"
 
-_Static_assert(TAPE_SOURCES == MIX_STRIPS, "each MIX strip is a tape source");
-
 #define CHANNEL 0
 // The 3DS: 4 buffers of 4 x 128-frame AMY blocks (512 frames). Android
 // (android/app/CMakeLists.txt) uses many one-block buffers instead, and its
@@ -173,7 +171,6 @@ static void fill_wavebuf(ndspWaveBuf *wb) {
         const uint64_t t0 = svcGetSystemTick();
         // The sequencer's clock runs inside the engine's block, at its safe
         // point (block_safe_point, below).
-        mixer_keep_strips(tape_strip_sources());  // (only the strips a tape track records keep their own copy)
         const int16_t *block = engine_render_block(block_safe_point);
         // PUNCH and the FX pad's recorded moves follow the step whose notes
         // are in THIS block: the one the sequencer fired a block ago.
@@ -188,14 +185,16 @@ static void fill_wavebuf(ndspWaveBuf *wb) {
         // block later): so a take, which hears them a block late, plays back
         // in time with them.
         const bool counting = s_clk.count > 0;  // (the tape starts when the sequencer does)
-        if (!counting) tape_clock(s_clk.bpm, s_clk.playing, s_clk.fired, s_clk.step, s_clk.bars);
+        if (!counting) {
+            tape_clock(s_clk.bpm, s_clk.playing, s_clk.fired, s_clk.step, s_clk.bars);
+            if (s_clk.over) tape_song_over();
+            tape_row(s_clk.tapes_off, s_clk.top ? TAPE_ROW_TOP : s_clk.row ? TAPE_ROW_START : TAPE_ROW_SAME);
+        }
         memcpy(dst, block, (size_t)frames * 2 * sizeof(int16_t));
         if (!counting) tape_play_block(dst, frames, engine_sample_rate());  // the tape plays along...
         punch_process(dst, frames);                          // ...PUNCH-ins and the performance FX go
         fx_process(dst, frames);                             // over everything...
-        const float *strips[TAPE_SOURCES];  // (each MIX strip on its own, for tracks that record one)
-        for (int k = 0; k < TAPE_SOURCES; k++) strips[k] = mixer_strip_block(k);
-        if (!counting) tape_record_block(dst, strips, frames);              // ...and the armed track records
+        if (!counting) tape_record_block(dst, frames);       // ...(the armed track, and a bounce, record)
         capture_block(dst, frames);                          // the mixdown, if one is running
         mix_play_block(dst, frames, engine_sample_rate());   // a finished mix, played back
         click_block(dst, frames, engine_sample_rate(), &heard);  // the metronome: for your ears only
@@ -264,6 +263,7 @@ static void audio_thread(void *arg) {
 }
 
 bool audio_out_init(void) {
+    mixer_keep_strips(0);  // (nothing records a strip on its own)
     LightLock_Init(&s_stats_lock);
     LightEvent_Init(&s_event, RESET_ONESHOT);
     s_peak_window_start = svcGetSystemTick();

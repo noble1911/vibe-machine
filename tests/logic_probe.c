@@ -60,7 +60,7 @@ int main(void) {
         for (int i = 0; i < MIX_KNOBS; i++) a.mix[k].knob[i] = 0.1f * (k + 1) + 0.05f * i;
     }
     a.solo = 0x4;
-    const int8_t srcs[TAPE_TRACKS] = {TAPE_SRC_ALL, MIX_DRUMS, 0, 2};
+    const int8_t srcs[TAPE_TRACKS] = {-1, MIX_DRUMS, 0, 2};
     memcpy(a.tape_source, srcs, sizeof(srcs));
     a.sample_edit = (SampleEdit){0.125f, 0.875f, 8, {0}};
     sampler_edit_even(&a.sample_edit);
@@ -69,11 +69,12 @@ int main(void) {
     a.arr.loop = true;
     a.arr.rows[0] = (SeqArrRow){0, 4, 0};
     a.arr.rows[1] = (SeqArrRow){1, 2, 1u << PARTS};
-    a.arr.rows[2] = (SeqArrRow){7, 8, 0x5};
+    a.arr.rows[2] = (SeqArrRow){7, 8, 0xA5};  // (tape tracks too)
     a.tape_muted = 0x9;
     a.tape_bpm = 133;  // taped slower than it plays now
     const uint8_t loops[TAPE_TRACKS] = {0, 4, 16, 1};
     memcpy(a.tape_loop, loops, sizeof(loops));
+    for (int t = 0; t < TAPE_TRACKS; t++) a.tape_tail[t] = loops[t], a.tape_on[t] = (TapeLabel){(uint8_t)(1 + t), t == 2 ? TAPE_ANY_SLOT : (uint8_t)t, (uint8_t)(t & 1)};
     a.quantize = SEQ_Q_8T;
     a.key_root = 9;   // A
     a.key_scale = 6;  // minor pentatonic
@@ -116,7 +117,7 @@ int main(void) {
         fclose(v18);
         uint16_t head[2];
         memcpy(head, file + 4, 4);
-        const size_t tape_bytes = 2 + TAPE_TRACKS + 1 + 2 * (SEQ_SLOTS * 8 + (size_t)lates * 4), punch_bytes = SEQ_SLOTS * SEQ_STEPS_MAX * 2;
+        const size_t tape_bytes = 2 + TAPE_TRACKS + 1 + 2 * (SEQ_SLOTS * 8 + (size_t)lates * 4) + TAPE_TRACKS * 4, punch_bytes = SEQ_SLOTS * SEQ_STEPS_MAX * 2;
         {   // A version-18 song from before the tape had a tempo: just shorter.
             const size_t pay18 = head[1] - tape_bytes;
             uint16_t h18[2] = {18, (uint16_t)pay18};
@@ -133,6 +134,8 @@ int main(void) {
             want.quantize = SEQ_Q_16TH;
             for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].late, 0, sizeof(want.slots[i].late)), memset(want.slots[i].again, 0, sizeof(want.slots[i].again));
             memset(want.tape_loop, 0, sizeof(want.tape_loop));
+            memset(want.tape_tail, 0, sizeof(want.tape_tail));
+            for (int t = 0; t < TAPE_TRACKS; t++) want.tape_on[t] = (TapeLabel){0, TAPE_ANY_SLOT, 0};
             memset(&old, 0, sizeof(old));
             check(storage_load("build/v18.vms", &old) && memcmp(&old, &want, sizeof(old)) == 0,
                   "a song from before the tape had a tempo loads");
@@ -152,6 +155,8 @@ int main(void) {
         want.quantize = SEQ_Q_16TH;
         for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].late, 0, sizeof(want.slots[i].late)), memset(want.slots[i].again, 0, sizeof(want.slots[i].again));
         memset(want.tape_loop, 0, sizeof(want.tape_loop));
+        memset(want.tape_tail, 0, sizeof(want.tape_tail));
+        for (int t = 0; t < TAPE_TRACKS; t++) want.tape_on[t] = (TapeLabel){0, TAPE_ANY_SLOT, 0};
         for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].punch, 0, sizeof(want.slots[i].punch));
         memset(&old, 0, sizeof(old));
         check(got == 8 + (size_t)head[1] + punch_bytes + tape_bytes + 4 && storage_load("build/v17.vms", &old) &&

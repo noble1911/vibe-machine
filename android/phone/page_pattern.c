@@ -24,65 +24,170 @@ static int view_first(void) { return g_app.bar_page * SEQ_STEPS + (s_zoom ? s_ha
 
 // ------------------------------------------------------- the song (arranging)
 
-static void arrange_sheet(R r) {
+// Where it is: the row, what comes next, the time, and the song as a line
+// with a piece for each row.
+static void song_line(R r) {
+    const Theme *t = ui_theme();
+    const SeqArrangement *a = &g_app.arr;
+    SongPos pos;
+    const bool going = song_pos(&pos);
+    card(r, t->card, false);
+    const R in = {r.x + 8, r.y, r.w - 19, r.h - 3};
+    const u32 ink = opaque(ink_on(t, t->card));
+    char line[48], next[24] = "THEN IT STOPS";
+    if (!pos.rows) snprintf(line, sizeof(line), g_app.seq.song && g_app.seq.playing ? "PATTERN %c" : "NO ROWS YET", 'A' + g_app.seq.slot);
+    else if (!going) snprintf(line, sizeof(line), "%d ROW%s, %d BARS", pos.rows, pos.rows > 1 ? "S" : "", pos.bars);
+    else if (a->rows[pos.row].reps > 1) snprintf(line, sizeof(line), "ROW %d: %c, %d OF %d", pos.row + 1, 'A' + a->rows[pos.row].slot, g_app.seq.arr_rep + 1, a->rows[pos.row].reps);
+    else snprintf(line, sizeof(line), "ROW %d: %c", pos.row + 1, 'A' + a->rows[pos.row].slot);
+    if (pos.next >= 0) snprintf(next, sizeof(next), "NEXT: %c", 'A' + a->rows[pos.next].slot);
+    text(in.x, in.y + in.h * 0.3f, 14, ink, LEFT, in.w * 0.62f, line);
+    char secs[24];
+    if (going) snprintf(secs, sizeof(secs), "%d:%02d / %d:%02d", (int)pos.secs / 60, (int)pos.secs % 60, (int)(pos.total + 0.5f) / 60, (int)(pos.total + 0.5f) % 60);
+    else snprintf(secs, sizeof(secs), "%d:%02d", (int)(pos.total + 0.5f) / 60, (int)(pos.total + 0.5f) % 60);
+    if (pos.rows) text(in.x + in.w, in.y + in.h * 0.3f, 12, ink, RIGHT, in.w * 0.36f, secs);
+    if (going) text(in.x + in.w, in.y + in.h * 0.62f, 9.5f, ink, RIGHT, in.w * 0.4f, next);
+    float x = in.x;
+    const float y = in.y + in.h * 0.78f, h = in.h * 0.14f;
+    for (int i = 0, bar = 0; i < pos.rows; i++) {
+        const int bars = a->rows[i].reps * g_app.seq.slot_bars[a->rows[i].slot];
+        const float w = in.w * bars / pos.bars;
+        const uint32_t c = hue(a->rows[i].slot);
+        sh_rect(x, y, w - 1.5f, h, rgba(c, 0x50));
+        const float done = !going ? 0 : i < pos.row ? 1 : i == pos.row ? pos.row_at : 0;
+        sh_rect(x, y, (w - 1.5f) * done, h, opaque(c));
+        if (going && i == pos.row) sh_rect(x + (w - 1.5f) * done - 1, y - 3, 2.5f, h + 6, ink);
+        x += w;
+        bar += bars;
+    }
+}
+
+static void arrange_row(R r, int i) {
+    const Theme *t = ui_theme();
+    const SeqArrangement *a = &g_app.arr;
+    const SeqArrRow *w = &a->rows[i];
+    const uint32_t pal = hue(w->slot);
+    const bool on = i == g_app.arr_sel, going = g_app.seq.song && g_app.seq.playing && g_app.seq.arr_row >= 0, now = going && g_app.seq.arr_row == i;
+    const uint32_t face = going && !now ? rgb_lerp(pal, t->card, 0.5f) : pal;  // the playing one stands out
+    if (button(ID(i), r, face, ACT, "")) g_app.arr_sel = on ? -1 : i;
+    const u32 ink = opaque(ink_on(t, face));
+    const float cx = r.x + r.w / 2 + 0.5f;
+    char what[8];
+    snprintf(what, sizeof(what), w->reps > 1 ? "%c x%d" : "%c", 'A' + w->slot, w->reps & 15);
+    text(cx, r.y + r.h * 0.36f, r.h > 36 ? 15 : 13, ink, CENTER, r.w - 6, what);
+    // Who plays: the parts and the drums, then the tape's tracks.
+    int dots = PARTS + 1;
+    for (int k = 0; k < TAPE_TRACKS; k++) dots += g_app.tape.used[k];
+    const float pitch = fminf(6, (r.w - 10) / dots);
+    float x = cx - pitch * dots / 2;
+    for (int k = 0; k < SEQ_ARR_TAPE + TAPE_TRACKS; k++) {
+        const bool tape = k >= SEQ_ARR_TAPE;
+        if (tape && !g_app.tape.used[k - SEQ_ARR_TAPE]) continue;
+        const bool plays = !((w->mutes >> k) & 1u);
+        if (tape) sh_rect(x, r.y + r.h * 0.66f + 1, pitch - 1.5f, 2, rgba(ink_on(t, face), plays ? 0xFF : 0x30));
+        else sh_rect(x, r.y + r.h * 0.66f, pitch - 1.5f, 4, rgba(ink_on(t, face), plays ? 0xFF : 0x30));
+        x += pitch;
+    }
+    if (now) {  // fills as it goes round
+        SongPos pos;
+        song_pos(&pos);
+        sh_rect(r.x + 2, r.y + r.h - 7, (r.w - 7) * pos.row_at, 4, ink);
+    }
+    if (on) {
+        const R o = inset(r, -2.5f);
+        const u32 c = opaque(t->on_bg);
+        sh_rect(o.x, o.y, o.w, 2.5f, c), sh_rect(o.x, o.y + o.h - 2.5f, o.w, 2.5f, c);
+        sh_rect(o.x, o.y, 2.5f, o.h, c), sh_rect(o.x + o.w - 2.5f, o.y, 2.5f, o.h, c);
+    }
+}
+
+// The picked row: its pattern, who plays in it, how often, its place.
+static void arrange_edit(R edit) {
     const Theme *t = ui_theme();
     const u32 on_bg = opaque(t->on_bg);
     const SeqArrangement *a = &g_app.arr;
-    const bool sel = g_app.arr_sel >= 0 && g_app.arr_sel < a->count;
-    R top = cut_top(&r, 40, 14);
-    if (button(ID(0), col(top, 2, 0, GAP), hue(1), g_app.seq.song, g_app.seq.song ? "SONG: ON" : "SONG: OFF")) seq_set_song(!g_app.seq.song);
-    if (button(ID(1), col(top, 2, 1, GAP), hue(3), a->loop, a->loop ? "THEN: FROM THE TOP" : "THEN: STOP")) arr_hit(ARR_HIT_END);
-    // The picked row's settings along the bottom, the rows in between.
-    R edit = cut_bottom(&r, 3 * 40 + 2 * GAP, 14);
-    const int rows = SEQ_ARR_ROWS / 8;
-    const R grid = {r.x, r.y, r.w, fminf(r.h, rows * 48)};
-    for (int i = 0; i <= a->count && i < SEQ_ARR_ROWS; i++) {
-        const R c = col(row(grid, rows, i / 8, 4), 8, i % 8, 4);
-        if (i == a->count) {
-            if (icon_button(ID(i), c, hue(0), ACT, IC_PLUS)) {
-                if (a->count == 0) seq_set_song(true);
-                arr_hit(ARR_HIT_CELL + i);
-            }
-            break;
-        }
-        const SeqArrRow *w = &a->rows[i];
-        const uint32_t pal = hue(w->slot);
-        const bool on = i == g_app.arr_sel;
-        if (button(ID(i), c, pal, ACT, "") && !on) g_app.arr_sel = i;
-        const u32 ink = opaque(ink_on(t, pal));
-        const float cx = c.x + c.w / 2 + 0.5f;
-        if (c.h > 36) {
-            textf(cx, c.y + c.h * 0.36f, 16, ink, CENTER, c.w - 6, "%c", 'A' + w->slot);
-            textf(cx, c.y + c.h * 0.74f, 10, ink, CENTER, c.w - 6, w->mutes ? "x%d -" : "x%d", w->reps);
-        } else {
-            textf(cx, c.y + c.h * 0.46f, 13, ink, CENTER, c.w - 8, "%c x%d", 'A' + w->slot, w->reps);
-        }
-        if (on) sh_rect(c.x + 4, c.y + c.h - 6, c.w - 8, 3, ink);
-        if (g_app.seq.playing && g_app.seq.song && g_app.seq.arr_row == i) sh_tri(c.x + 9, c.y + 10, 5, 0, ink);
-    }
-    if (!sel) {
-        text(edit.x + 2, edit.y + 12, 13, on_bg, LEFT, edit.w, a->count ? "TAP A ROW TO CHANGE IT" : "+ ADDS THE PATTERN YOU'RE ON TO THE SONG.");
-        if (!a->count) text(edit.x + 2, edit.y + 32, 13, on_bg, LEFT, edit.w, "WITHOUT ANY, SONG PLAYS YOUR PATTERNS IN ORDER.");
+    if (g_app.arr_sel < 0 || g_app.arr_sel >= a->count) {
+        static const char *const kHelp[3] = {"A SONG IS A LIST OF PATTERNS.", "+ ADDS THE PATTERN YOU'RE ON TO IT.", "WITHOUT ANY, IT GOES THROUGH THEM ALL."};
+        if (a->count) text(edit.x + 2, edit.y + 12, 13, on_bg, LEFT, edit.w, "TAP A ROW TO CHANGE IT, + TO ADD ONE.");
+        for (int i = 0; i < 3 && !a->count; i++) text(edit.x + 2, edit.y + 12 + i * 20, 13, on_bg, LEFT, edit.w, kHelp[i]);
         return;
     }
     const SeqArrRow *w = &a->rows[g_app.arr_sel];
-    const R slots = cut_top(&edit, 40, GAP);
+    const float h = (edit.h - 14 - 3 * GAP) / 4;
+    char title[32];
+    snprintf(title, sizeof(title), "ROW %d PLAYS", g_app.arr_sel + 1);
+    text(edit.x + 2, cut_top(&edit, 14, 0).y + 5, 12, on_bg, LEFT, edit.w, title);
+    const R slots = cut_top(&edit, h, GAP);
     for (int k = 0; k < SEQ_SLOTS; k++) {
         const char label[2] = {(char)('A' + k), 0};
         if (button(ID(k), col(slots, SEQ_SLOTS, k, 4), hue(k), w->slot == k, label)) arr_set_slot(k);
     }
-    const R parts = cut_top(&edit, 40, GAP);  // who plays in it
-    static const char *const kPart[PARTS + 1] = {"PART 1", "PART 2", "PART 3", "DRUMS"};
+    const R parts = cut_top(&edit, h, GAP);
     for (int k = 0; k <= PARTS; k++)
-        if (button(ID(k), col(parts, PARTS + 1, k, 4), track_rgb(k), !((w->mutes >> k) & 1u), kPart[k])) arr_hit(ARR_HIT_MUTE + k);
-    if (button(ID(0), cut_right(&edit, 84, GAP), hue(0), ACT, "REMOVE")) arr_hit(ARR_HIT_DEL);
-    if (icon_button(ID(1), cut_left(&edit, 42, 2), hue(2), ACT, IC_LEFT)) arr_move(-1);
-    if (icon_button(ID(2), cut_left(&edit, 42, GAP), hue(2), ACT, IC_RIGHT)) arr_move(1);
-    if (icon_button_now(ID(3), cut_left(&edit, 42, 2), hue(3), ACT, IC_MINUS)) arr_set_reps(w->reps - 1);
-    if (icon_button_now(ID(4), cut_right(&edit, 42, 2), hue(3), ACT, IC_PLUS)) arr_set_reps(w->reps + 1);
+        if (button(ID(k), col(parts, PARTS + 1, k, 4), track_rgb(k), !((w->mutes >> k) & 1u), bounce_name(k))) arr_hit(ARR_HIT_MUTE + k);
+    const R tapes = cut_top(&edit, h, GAP);  // ...and from the tape
+    for (int k = 0; k < TAPE_TRACKS; k++) {
+        const R c = col(tapes, TAPE_TRACKS, k, 4);
+        const bool used = g_app.tape.used[k], on = used && !((w->mutes >> (SEQ_ARR_TAPE + k)) & 1u);
+        char has[32], label[40];
+        tape_label(k, has, sizeof(has));
+        snprintf(label, sizeof(label), "TAPE %d", k + 1);
+        if (!used) {
+            flat(inset(c, 2), rgb_lerp(t->card, t->bg_a, 0.6f), t->ink);
+            text(c.x + c.w / 2, c.y + c.h / 2, 10, rgba(ink_on(t, t->card), 0x80), CENTER, c.w - 8, label);
+            continue;
+        }
+        if (button(ID(k), c, hue(k), on, "")) arr_hit(ARR_HIT_MUTE + SEQ_ARR_TAPE + k);
+        const float d = on ? 2 : 0;
+        const u32 ink = opaque(ink_on(t, on ? hue(k) : t->card));
+        text(c.x + c.w / 2 - 1 + d, c.y + c.h * 0.3f + d, 11, ink, CENTER, c.w - 10, label);
+        text(c.x + c.w / 2 - 1 + d, c.y + c.h * 0.66f + d, 9, ink, CENTER, c.w - 10, has);
+    }
+    if (button(ID(0), cut_right(&edit, 76, GAP), hue(0), ACT, "REMOVE")) arr_hit(ARR_HIT_DEL);
+    if (icon_button(ID(1), cut_left(&edit, 40, 2), hue(2), ACT, IC_LEFT)) arr_move(-1);
+    if (icon_button(ID(2), cut_left(&edit, 40, GAP), hue(2), ACT, IC_RIGHT)) arr_move(1);
+    if (icon_button_now(ID(3), cut_left(&edit, 40, 2), hue(3), ACT, IC_MINUS)) arr_set_reps(w->reps - 1);
+    if (icon_button_now(ID(4), cut_right(&edit, 40, 2), hue(3), ACT, IC_PLUS)) arr_set_reps(w->reps + 1);
     card(edit, t->card, false);
-    textf(edit.x + edit.w / 2 - 1.5f, edit.y + edit.h / 2 - 1.5f, 14, opaque(ink_on(t, t->card)), CENTER, edit.w - 8, "x%d", w->reps);
+    textf(edit.x + edit.w / 2 - 1.5f, edit.y + edit.h / 2 - 1.5f, 13, opaque(ink_on(t, t->card)), CENTER, edit.w - 8, w->reps > 1 ? "%d TIMES" : "ONCE", w->reps);
 }
+
+static void arrange_sheet(R r) {
+    const SeqArrangement *a = &g_app.arr;
+    const bool wide = r.w > 600, song = g_app.seq.song;
+    R left = wide ? cut_left(&r, r.w * 0.5f, 14) : r;
+    const float bh = wide ? 34 : 40;
+    // What PLAY plays: the way into the song, and back out of it.
+    R modes = cut_top(&left, bh, 8);
+    char pat[16];
+    snprintf(pat, sizeof(pat), "PATTERN %c", 'A' + g_app.seq.slot);
+    text(modes.x + 2, modes.y + modes.h / 2, 12, opaque(ui_theme()->on_bg), LEFT, 74, "PLAY PLAYS");
+    cut_left(&modes, 80, 0);
+    if (button(ID(0), col(modes, 2, 0, GAP), hue(g_app.seq.slot), !song, pat)) song_mode(false);
+    if (button(ID(1), col(modes, 2, 1, GAP), hue(1), song, "THE SONG")) song_mode(true);
+    R now = cut_top(&left, wide ? 42 : 48, 8);
+    const bool going = song && g_app.seq.playing;
+    if (icon_button_now(ID(2), cut_left(&now, 54, GAP), hue(1), going ? ON : ACT, going ? IC_STOP : IC_PLAY)) song_play();
+    song_line(now);
+    R end = cut_top(&left, wide ? 30 : 34, 12);
+    text(end.x + 2, end.y + end.h / 2, 12, opaque(ui_theme()->on_bg), LEFT, 70, "AT THE END");
+    cut_left(&end, 80, 0);
+    if (button(ID(3), col(end, 2, 0, GAP), hue(0), !a->loop, "STOP") && a->loop) arr_hit(ARR_HIT_END);
+    if (button(ID(4), col(end, 2, 1, GAP), hue(3), a->loop, "START AGAIN") && !a->loop) arr_hit(ARR_HIT_END);
+    if (!wide) r = cut_bottom(&left, 14 + 4 * 40 + 3 * GAP, 12);
+    const int rows = SEQ_ARR_ROWS / 8;
+    const R grid = {left.x, left.y, left.w, fminf(left.h, rows * 50)};
+    for (int i = 0; i <= a->count && i < SEQ_ARR_ROWS; i++) {
+        const R c = col(row(grid, rows, i / 8, 5), 8, i % 8, 5);
+        if (i < a->count) arrange_row(c, i);
+        else if (icon_button(ID(i), c, hue(0), ACT, IC_PLUS)) {
+            if (a->count == 0) seq_set_song(true);
+            arr_hit(ARR_HIT_CELL + i);
+            break;
+        }
+    }
+    arrange_edit(r);
+}
+void song_open(void) { sheet_open(arrange_sheet, g_phone.wide ? 800 : 430, g_phone.wide ? 300 : 560, "SONG"); }
 
 // ------------------------------------------------------------ the controls
 
@@ -156,10 +261,34 @@ static void length_button(R r) {
     if (button(ID(0), r, hue(2), ACT, label)) pattern_length_next();
 }
 static void song_button(R r) {
-    if (button(ID(0), r, hue(g_app.seq.song ? 0 : 1), g_app.seq.song ? ON : ACT, "SONG...")) sheet_open(arrange_sheet, 430, 400, "SONG");
+    if (button(ID(0), r, hue(g_app.seq.song ? 0 : 1), g_app.seq.song ? ON : ACT, g_app.seq.song ? "SONG ON" : "SONG...")) song_open();
 }
 
 // ------------------------------------------------------- ready-made patterns
+
+// Three of a kind. Lit: that's what `target` (a part, or the drums) has in
+// this pattern now; one that another part has says so.
+static void groove_row(R line, int kind, int target) {
+    const Theme *t = ui_theme();
+    const int genre = g_app.groove_genre;
+    text(line.x, line.y + line.h / 2, 12, opaque(t->on_bg), LEFT, 54, groove_kind_name(kind));
+    cut_left(&line, 58, 0);
+    for (int k = 0; k < GROOVES_PER_KIND; k++) {
+        const int i = kind * GROOVES_PER_KIND + k;
+        const R c = col(line, GROOVES_PER_KIND, k, 4);
+        const bool tapped = button(ID(i), c, hue(kind), groove_here(target) == genre * GROOVES + i, groove_name(genre, i));
+        for (int p = 0; p < PARTS && kind != GROOVE_DRUMS; p++)
+            if (p != target && groove_here(p) == genre * GROOVES + i) {
+                const R tag = {c.x + 2, c.y + 2, 13, 11};
+                sh_rect(tag.x, tag.y, tag.w, tag.h, opaque(track_rgb(p)));
+                textf(tag.x + tag.w / 2, tag.y + tag.h / 2, 9, opaque(ink_on(t, track_rgb(p))), CENTER, 0, "%d", p + 1);
+            }
+        if (!tapped) continue;
+        if (kind == GROOVE_DRUMS) g_phone.track = DRUMS;
+        else if (g_phone.track == DRUMS) g_phone.track = g_app.part;
+        groove_pick(genre, i);
+    }
+}
 
 // Tap one and it's in the pattern, so you can go through them as it plays.
 static void groove_sheet(R r) {
@@ -177,26 +306,25 @@ static void groove_sheet(R r) {
     snprintf(bpm, sizeof(bpm), "%d BPM", groove_bpm(genre));
     if (button(ID(2), col(foot, 2, 0, GAP), hue(2), g_app.seq.bpm == groove_bpm(genre) ? ON : ACT, bpm)) groove_tempo(genre);
     if (button(ID(3), col(foot, 2, 1, GAP), hue(4), g_app.groove_sounds, g_app.groove_sounds ? "AND ITS SOUND" : "KEEP MY SOUND")) g_app.groove_sounds = !g_app.groove_sounds;
-    R parts = cut_top(&r, wide ? 30 : 34, 10);  // whose notes
-    text(parts.x, parts.y + parts.h / 2, 12, opaque(t->on_bg), LEFT, 54, "NOTES TO");
+    // The drums; then what goes to a part, and which part that is.
+    const float lh = (r.h - 2 * 10 - 4 * 3 - 18) / 5;
+    R line = cut_top(&r, lh, 10);
+    groove_row(line, GROOVE_DRUMS, PARTS);
+    char has[64];
+    const int on = groove_here(g_app.part);
+    if (on >= 0) snprintf(has, sizeof(has), "PART %d HAS %s %s", g_app.part + 1, groove_genre_name(on / GROOVES), groove_name(on / GROOVES, on % GROOVES));
+    else snprintf(has, sizeof(has), "PART %d HAS %s", g_app.part + 1, bounce_empty(g_app.part) ? "NOTHING YET: PICK ONE" : "ITS OWN NOTES: A PICK REPLACES THEM");
+    const R says = cut_top(&r, 14, 4);
+    text(says.x, says.y + 7, 12, opaque(t->on_bg), LEFT, says.w, has);
+    R parts = cut_top(&r, lh, 4);  // whose notes
+    text(parts.x, parts.y + parts.h / 2, 12, opaque(t->on_bg), LEFT, 54, "FOR");
     cut_left(&parts, 58, 0);
     for (int k = 0; k < PARTS; k++) {
         char name[24];
-        snprintf(name, sizeof(name), "%d %s", k + 1, sound_get(k == g_app.part ? g_app.sound : g_app.parts[k].sound)->name);
+        snprintf(name, sizeof(name), "PART %d", k + 1);
         if (button_now(ID(k), col(parts, PARTS, k, 4), track_rgb(k), g_app.part == k, name)) pick_track(k);
     }
-    for (int kind = 0; kind < GROOVE_KINDS; kind++) {
-        R line = row(r, GROOVE_KINDS, kind, 4);
-        text(line.x, line.y + line.h / 2, 12, opaque(t->on_bg), LEFT, 54, groove_kind_name(kind));
-        cut_left(&line, 58, 0);
-        for (int k = 0; k < GROOVES_PER_KIND; k++) {
-            const int i = kind * GROOVES_PER_KIND + k;
-            if (!button(ID(i), col(line, GROOVES_PER_KIND, k, 4), hue(kind), g_app.groove_sel[kind] == genre * GROOVES + i, groove_name(genre, i))) continue;
-            if (kind == GROOVE_DRUMS) g_phone.track = DRUMS;
-            else if (g_phone.track == DRUMS) g_phone.track = g_app.part;
-            groove_pick(genre, i);
-        }
-    }
+    for (int kind = GROOVE_BASS; kind < GROOVE_KINDS; kind++) groove_row(cut_top(&r, lh, 4), kind, g_app.part);
 }
 static void groove_open(void) { sheet_open(groove_sheet, 640, 480, "READY-MADE PATTERNS"); }
 
@@ -463,7 +591,7 @@ void page_pattern(R r) {
         R side = cut_left(&r, 204, 14);
         const int edits = rec ? 1 : drums ? 2 : 3;
         const float h = fminf(40, (side.h - 2 * 19 - 8 - 4 * 4) / (3 + (rec ? 1 : 3)));
-        R a = section(&side, h * 3 + 4, "PATTERN");
+        R a = section(&side, h * 3 + 4, g_app.seq.song ? "SONG - TAP A PATTERN: BACK TO IT" : "PATTERN");
         slots(cut_top(&a, h * 2, 4), 4);
         length_button(col(a, 2, 0, 4));
         song_button(col(a, 2, 1, 4));
@@ -481,7 +609,7 @@ void page_pattern(R r) {
         overview(ID(0), cut_top(&r, 30, 4));
     } else {
         pads_strip(&r);  // play along, or record, with the grid in view
-        R a = section(&r, 38 * 2 + 5, "PATTERN");
+        R a = section(&r, 38 * 2 + 5, g_app.seq.song ? "SONG MODE - TAP A PATTERN TO GO BACK TO IT" : "PATTERN");
         slots(cut_top(&a, 38, 5), SEQ_SLOTS);
         song_button(cut_right(&a, 72, GAP));
         length_button(cut_right(&a, 72, GAP));

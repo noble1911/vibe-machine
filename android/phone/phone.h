@@ -30,6 +30,7 @@ typedef struct {
 } Phone;
 extern Phone g_phone;
 void pick_track(int track);
+void song_open(void);  // the SONG sheet (page_pattern.c)
 void go_tab(Tab tab);
 
 void page_play(R r);

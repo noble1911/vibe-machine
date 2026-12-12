@@ -68,7 +68,7 @@ this tutorial that explains it in depth.
    part of pattern B. Turn ● off. ([Recording FX moves](#recording-fx-moves-automation))
 8. **Arrange.** **Hold SONG**. Tap **+**, pick **A**, tap it again for ×2
    and drop the drums with **D** (an intro); then A×2, B×4, A×2, B×2. Leave
-   the end on **STOP**. ([The SONG sheet](#the-song-sheet-arranging))
+   the end on **ENDS**. ([The SONG sheet](#the-song-sheet-arranging))
 9. **Save.** SOUND → SONGS → **SAVE AS**, and give it a name.
    ([Songs](#12-songs-saving-your-work))
 10. **Mix it down.** MIX → **MIXDOWN**. The song plays from the top and is
@@ -304,6 +304,8 @@ Along the bottom:
 - **SONG**: **tap** to turn song mode on. With no arrangement, it plays
   every filled slot in order (A, B, C, …), one bar each, and loops.
   **Hold** it to open the **SONG sheet** (below) and arrange a real song.
+  The top screen says **SONG MODE** while it's on. **To go back to your
+  patterns, tap one of A–H**, or tap **SONG** again.
 - **ROLL**: switches the grid to the piano roll (below).
 - **BAR** (`1/2`): patterns can be **1, 2 or 4 bars** long. **Hold** BAR to
   change the current pattern's length: 1 → 2 → 4 → 1. Growing a pattern
@@ -327,21 +329,28 @@ bottom. Each sticker is a pattern slot and how many bars it plays.
   repeat it: ×1 → ×2 → ×4 → ×8 bars.
 - With a sticker picked, **tap a slot A–H** along the bottom to make it
   play that pattern.
-- The chips **1 2 3 D** in the header drop a part (or the drums) out of the
-  picked sticker: for an intro without drums, or a breakdown with just the
-  bass. Dropped parts show as dots on the sticker.
+- With a sticker picked, the chips in the header are **who plays in it**:
+  parts **1 2 3**, the drums **D**, and each [tape track](#11-the-tape-page-recording-tracks)
+  with something on it, **T1** to **T4**. Tap one to take it out (it's struck
+  through) or put it back: for an intro without drums, or a breakdown with
+  just the bass from the tape. On the stickers, a dot is a part that's out and
+  a line is a tape track that's in.
 - **DEL** removes the picked sticker.
-- **STOP / LOOP** (top left): what happens at the end. **STOP** ends the
-  song there, which is what you want for a finished song (and a mixdown).
+- **ENDS / LOOPS** (top left): what happens after the last one. **ENDS** stops
+  there, the tape too, and lets the last notes ring: what you want for a
+  finished song (and a mixdown).
 - The header shows the song's length in bars and minutes.
 
-Press **START** and the song plays from the first sticker; the playing one
-fills up as it goes, and the top screen shows **ROW 3/8**. Tap **ROLL** or
-hold **SONG** again to go back to editing patterns. Up to 32 stickers × 8
-bars: 256 bars.
+Press **START** and the song plays from the first sticker. The playing one
+stands out and fills up as it goes, and the top screen shows **ROW 3/8**, the
+time, and how far through the song you are.
+
+**Back to your patterns:** **X** (or hold **SONG** again) closes the sheet and
+leaves the song on; then tap any of **A–H** and you're on that pattern, with
+play playing just that. Up to 32 stickers × 8 bars: 256 bars.
 
 A typical pop shape with three patterns (A verse, B chorus, C a variation):
-`A×4 (drums dropped)`, `A×4`, `B×4`, `A×4`, `B×4`, `C×2`, `B×4`, with STOP.
+`A×4 (drums dropped)`, `A×4`, `B×4`, `A×4`, `B×4`, `C×2`, `B×4`, with ENDS.
 
 ### The piano roll
 
@@ -394,7 +403,8 @@ to go together:
 DISCO+FUNK, REGGAE+LATIN, SYNTHWAVE** and **CHILL**.
 
 Leave the sequencer playing and tap through them: each one goes straight into
-the pattern.
+the pattern. The ones that are lit are what the pattern has now: nothing is lit
+until you pick one, and once you change its notes it's yours, so it goes out.
 
 - **DRUMS** replace the drums and leave the notes alone.
 - **BASS**, **KEYS** and **SYNTH** replace the notes of the **part you're
@@ -701,7 +711,7 @@ stereo WAV file, at full quality:
    LINK is on) and everything you hear is recorded: the parts, the mixer,
    the tape, and anything you play or do on the FX page while it runs. The
    sticker and the top screen show **MIXDOWN 0:12** as it goes.
-2. With a **STOP** arrangement (the [SONG sheet](#the-song-sheet-arranging)),
+2. With an arrangement that **ENDS** (the [SONG sheet](#the-song-sheet-arranging)),
    it ends by itself when the song does, plus three seconds so the echo
    and reverb ring out (**TAIL**). Otherwise press **START** or tap the
    sticker to stop; tap again during TAIL to finish at once.
@@ -820,71 +830,79 @@ the song. ✕ on SEQ clears them along with the rest of the pattern.
 
 ![TAPE page](images/tape.png)
 
-A four-track tape, 60 seconds long, measured in **bars**. Think of it as a
-multitrack recorder for **performances**: you play a pass, it goes on
-tape, and the tape plays it back while you play the next one. (For
-recording a sound to play on the keys, use the **MIC** sound:
+A four-track tape, 60 seconds long, measured in **bars**. There are two ways
+to put something on it:
+
+- **[Bounce](#bounce-turn-a-part-into-audio)** a part: the pattern plays once
+  by itself and comes back as audio, in the same place.
+- **[Record](#recording-a-track)** yourself playing, on top of whatever's
+  going.
+
+(For recording a sound to play on the keys, use the **MIC** sound:
 [section 8](#8-the-sampler-mic).)
 
-Each track has a **source**, the chip next to its number. Pick the track,
-then tap its chip to change the source:
+Next to each track's number is **what's on it**: **EMPTY**, **PART 1**, **D+2**
+(the drums and part 2), **ALL** or **TAKE** (something you played).
 
-- **ALL**: everything you hear: what you're playing live, the other tape
-  tracks, and the FX page on top, so a stutter or tape-stop performance goes
-  onto tape exactly as you heard it. Recording ALL while other tracks play
-  **bounces** them together onto this one (mute the ones you bounced
-  afterwards, or you'll hear them twice).
-- **DRUMS**, **PART 1**, **PART 2**, **PART 3**: just that strip of the
-  [MIX page](#9-the-mix-page-balancing-the-parts), with its level and strip
-  effects, but without the master echo, reverb or the FX page. Tape tracks
-  are mono, so pan isn't kept.
+### Bounce: turn a part into audio
+
+It frees the part to do something else, saves CPU, and gives you audio to
+scratch, reverse and sample.
+
+1. Tap **TOOLS**, then **A PART ONTO THE TAPE...**
+2. **WHAT**: part **1**, **2**, **3**, the **DRUM**s, or **ALL** of it.
+3. **ONTO**: the tape track. A bar under **T1** to **T4** means there's
+   something on it already (the tracks on the left say what). Pick one of those
+   and you can choose: **MERGE** adds the new part to it, and **REPLACE** puts
+   the new part there instead.
+4. Tap **RECORD ONTO TAPE 2** (or **REC**).
+
+Everything stops and goes quiet, the pattern plays **once**, only what you're
+bouncing, and then it stops and waits for the last note, its echo and its
+reverb to die away: that **tail** is recorded too, and rings on over the loop as
+it would have live. A bar shows how far it's got. Tap it to cancel, and the tape
+is as it was.
+
+From then on, press **START** and the part comes **from the tape**, looping with
+its pattern, and the live part is off. It goes with the pattern it came
+from: play pattern B and that track is silent, and B's own part is live. (**WITH
+PATTERN A** in TOOLS is that; tap it for **WITH ALL PATTERNS**.) If your song has
+rows, the ones with that pattern change over to the tape by themselves.
+
+To hear the part live again, **M**ute the track, or wipe it. Nothing in the
+pattern was changed.
+
+**ALL** takes everything you hear, the other tape tracks and the FX page
+included, and mutes the other tracks, since they're in it now. The tape is mono,
+so pan isn't kept.
 
 ### Recording a track
 
 1. **Tap a track sticker** (1–4) to choose which track records. It turns
-   coloured. Tap its chip again to change the source.
+   coloured.
 2. Tap **●** to arm recording.
 3. Tap **▶**. With **SEQ LINK** on (the default), the sequencer starts at
    the same moment, so your take lines up with the beat.
-4. Play. The other tracks play back while you record, so you can layer.
+4. Play. The other tracks play back while you record, so you can layer. What's
+   recorded is everything that's live: your playing and the pattern's live
+   parts, but not the other tape tracks and not the FX page. To get just your
+   playing, mute the rest on [MIX](#9-the-mix-page-balancing-the-parts).
 5. Tap **■** to stop. The tape is saved when it stops (in the background:
    you can carry on playing while it writes). A take that reaches
-   the end of the tape (60 seconds) stops there by itself; one on a track
-   that [loops](#a-track-can-loop) stops once it has been round, and plays.
-
-If the source was one strip, that strip is **muted live** when the take
-ends, so you hear it once, from the tape, instead of twice. A notice says
-so, and the strip's sticker on MIX gets a little cassette. Unmute it on MIX
-to hear both, or to record it again. (A take of a strip that's muted would
-be silent, so you get a warning when one starts.)
+   the end of the tape (60 seconds) stops there by itself, as does one when the
+   song ends (after its tail); one on a track that [loops](#a-track-can-loop)
+   stops once it has been round, and plays.
 
 The window shows all four tracks scrolling past the playhead (red while
 recording), with a numbered line at each bar and a tick at each beat. The
 counter reads bar and beat: **5.2** is the second beat of bar 5.
 
-### Bounce: turn a part into audio
+### The tape in a song
 
-The quickest way to get a synth part onto tape. It frees the part to do
-something else, saves CPU, and gives you audio to scratch, reverse and sample.
-
-1. Tap **TOOLS**. The top row is **BOUNCE**: parts **1**, **2**, **3**, the
-   **DRUM**s, or **ALL** of it.
-2. Tap one. If nothing was playing, the pattern starts. It's recorded onto an
-   empty tape track for exactly one time round the pattern, starting on its
-   first beat (the chip blinks slowly while it waits, and quickly while it
-   records).
-3. That's it. As the pattern comes round, the tape track takes over, looping,
-   and the live part is muted. The chip stays lit.
-
-Tap a lit chip and the part is **live again** (the tape track is muted); tap it
-once more to bounce it afresh, after changing the pattern, say. Tap a blinking
-one, or stop, and the bounce is cancelled. Wiping the track also brings the part
-back.
-
-A single part or the drums are recorded as the MIX page's strip plays them, so
-without the master echo and reverb: they come back a little drier. **ALL** has
-everything in it, the other tape tracks included, and mutes them as it takes
-over.
+On the [SONG sheet](#the-song-sheet-arranging), each row says which tape tracks
+play in it, with its chips **T1** to **T4**, the same as it does for the parts.
+Each row starts its loops from their first bar. When the song is over the tape
+stops with it.
 
 ### A track can loop
 
@@ -900,27 +918,29 @@ goes round once from where you came in, then plays.
 ### A bar as a sample
 
 **TOOLS** → **SAVE BAR** saves the bar under the playhead on the picked track to
-your samples, named after where it came from. The third row then puts it on
-part **1**, **2** or **3**: its sound becomes SAMPLE, playing that bar from any key.
+your samples, named after where it came from. **>1**, **>2** and **>3** next to
+it then put it on that part: its sound becomes SAMPLE, playing that bar from any
+key.
 
 ### Changing the tempo
 
 The tape remembers the tempo it was recorded at. With **SEQ LINK** on, it
 speeds up and slows down with the song and stays on the beat. It works like a
 record: faster is also **higher**, slower is **lower**. A few BPM either way is
-hardly heard; for a big change, go live again, change the tempo and bounce again.
+hardly heard; for a big change, change the tempo and bounce again, with
+**REPLACE**.
 Wipe all four tracks and the tape takes the song's tempo afresh.
 
 ### Building a song layer by layer
 
-1. **TOOLS** → bounce the **DRUM**s. They loop from the tape now, on track 1.
-2. Track **2**, source **PART 1**: record a bass line over the taped drums.
-3. Track **3**, source **PART 2**: chords. Now every layer is on tape, and
-   you're free to change the patterns, sounds or effects without losing
-   what you recorded, or to scratch, reverse and slow the tape.
-4. Use **ALL** for a final pass with the FX page: a stutter or a tape stop
-   over the whole thing (live and taped) onto track 4. Then mute tracks 1–3
-   and track 4 is your performance.
+1. **TOOLS** → bounce the **DRUM**s onto track 1. They loop from the tape now.
+2. Bounce part **1**, the bass, onto track 2, or **MERGE** it with the drums on
+   track 1 to save a track.
+3. Record yourself playing a melody over them onto track 3. Now you're free to
+   change the patterns and sounds without losing what you made, or to scratch,
+   reverse and slow the tape.
+4. On the SONG sheet, pick which of those tracks play in each row: just **T1**
+   for the intro, all of them for the chorus.
 
 ### Playing with the tape
 
@@ -991,13 +1011,13 @@ fly out at you.
 1. Make pattern **A**. Hold **B** to copy A into it, then change B a little:
    drop the kick, add a crash.
 2. Hold **C**, roll the dice for a fill, and keep what you like.
-3. Turn **SONG** on: A → B → C → A …
+3. Turn **SONG** on: A → B → C → A … Tap a slot to go back to one of them.
 
 **Tape a performance**
-1. TAPE → track 1 → ● → ▶ (the beat starts with it).
-2. Switch to FX and play STUTTER and SWEEP over the beat, or PUNCH in a
-   few loops and a GATE. It all goes onto tape.
-3. ■, then pick track 2 and record a melody over it.
+1. TAPE → TOOLS → bounce the drums onto track 1.
+2. Pick track 2 → ● → ▶ (the beat starts with it) and play a melody over it.
+3. ■, then play it all back and go to FX: STUTTER and SWEEP work on the tape
+   too. MIXDOWN keeps that as a WAV.
 4. Drag the speed strip to **REV** and listen to it backwards.
 
 **Your voice as an instrument**
@@ -1094,7 +1114,12 @@ play / stop and close for a moment. Back closes it too.
   to **AND ITS SOUND** to take each one's sound (or kit) too. **GRID 1/16** is
   [QUANTIZE](#quantize): the grid that what you record and draw lands on, down
   to 1/32 and triplets, and a button to tidy what's there already.
-  **SONG...** arranges the patterns into a song.
+  What's lit is what the pattern has; nothing is until you pick one.
+  **SONG...** arranges the patterns into a song: **+** adds a row; tap a row to
+  choose its pattern, how many times it plays, and which parts **and tape
+  tracks** play in it. **PLAY PLAYS** says whether play plays the song or the
+  pattern you're on. While it's the song, the button reads **SONG ON**, and a
+  tap on any of **A** to **H** takes you back to that pattern.
 - **SOUND**: pick a sound and drag on its pad (or scroll its patches, or
   draw its wave), with a row of keys under it to hear what you're doing.
   **SHAPE**, **FILTER**, **LFO** and **VOICE** are the 3DS's
@@ -1108,10 +1133,13 @@ play / stop and close for a moment. Back closes it too.
   MIXDOWN is at the top, and the WAV lands in the phone's **Music/Vibe
   Machine**.
 - **TAPE**: the [four-track](#11-the-tape-page-recording-tracks). Drag the tape
-  to scrub. **BOUNCE...** turns a part, the drums or everything into audio that
-  loops in its place, and shows what's on tape; **BAR TO SAMPLE** saves the bar
-  under the playhead and offers it to a part; **1: NO LOOP** sets how many bars
-  the picked track loops. **WITH THE BEAT** is the 3DS's SEQ LINK.
+  to scrub. Under each track's number is what's on it, and which pattern it goes
+  with. **BOUNCE...** records a part, the drums or everything: pick what, pick the
+  tape track, and if there's something on it already, **MERGE** or **REPLACE**. It
+  plays the pattern once, waits for the tail, and stops.
+  **BAR > SAMPLE** saves the bar under the playhead and offers it to a part; **1:
+  NO LOOP** sets how many bars the picked track loops, and **1: PATTERN A ONLY**
+  whether it plays with every pattern. **WITH THE BEAT** is the 3DS's SEQ LINK.
 - **SONGS**: save, load, start another, and delete. Names are typed on the
   keyboard that appears. Your samples and saved sounds are here too, and
   **MAIN MENU** goes back to the menu.

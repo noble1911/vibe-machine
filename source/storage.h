@@ -48,12 +48,14 @@ typedef struct {
     uint8_t muted;   // bit n = part n muted; bit PARTS = the drums
     MixStrip mix[MIX_STRIPS];  // the MIX page (older files: defaults)
     uint8_t solo;    // bit n = strip n soloed
-    int8_t tape_source[TAPE_TRACKS];  // TAPE_SRC_ALL or a MIX strip
+    int8_t tape_source[TAPE_TRACKS];  // older builds: what a track records (-1 all, or a strip)
     SampleEdit sample_edit;  // the MIC sound's START / END / CHOP
     SeqArrangement arr;      // the SONG sheet
     uint8_t tape_muted;      // bit t = tape track t muted
     int tape_bpm;                    // the tempo the tape was recorded at (0: nothing on it, or an older song)
     uint8_t tape_loop[TAPE_TRACKS];  // bars each track loops, 0 = the whole tape
+    uint8_t tape_tail[TAPE_TRACKS];  // the loop its tail comes after (tape_set_tail)
+    TapeLabel tape_on[TAPE_TRACKS];  // what's on it
     int quantize;                    // a SeqQuantize
     uint8_t key_root, key_scale;  // the song's key
     SeqArp arp;

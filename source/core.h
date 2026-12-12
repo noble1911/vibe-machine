@@ -115,15 +115,26 @@ void start_pressed(void);   // play / stop (with SEQ LINK, the tape too)
 void tape_button(int hit);  // TAPE_HIT_REW / PLAY / REC / LINK (ui.h)
 void tape_speed(float speed);
 float tape_speed_now(void);
-void tape_source_next(int track);
 void tape_wipe(int track);       // (a part that was bounced there plays live again)
+void tape_mute_toggle(int track);  // (the same, for as long as it's muted)
+void tape_slot_toggle(int track);  // plays with the pattern it came from <-> with every one
+void tape_label(int track, char *out, size_t len);  // what's on it: "EMPTY", "DRUMS + PART 2"...
 void tape_loop_next(int track);  // whole tape -> the pattern's length -> twice that... -> whole tape
-// Turn a part, the drums (MIX_DRUMS) or everything (TAPE_SRC_ALL) into audio:
-// one pass of the pattern onto a tape track, which then loops it in place of
-// the live one. Again while it's at it: cancel. Again after: live again.
-typedef enum { BOUNCE_LIVE, BOUNCE_WAIT, BOUNCE_REC, BOUNCE_ON_TAPE } BounceState;
-void bounce(int src);
-BounceState bounce_state(int src, int *track);  // track (may be NULL): where it's going, or is
+// BOUNCE: the pattern once, from the top, recorded with what rings on after
+// it: just the part g_app.bounce_src (you hear only that), or everything.
+// Then it stops, and tape track g_app.bounce_track loops it: instead of what
+// was there, or (g_app.bounce_merge) with it. From then on that plays in the
+// pattern, not the live part. The tape is as it was until it's done.
+void bounce_start(void);
+void bounce_cancel(void);
+// What it's doing; `at` (may be NULL) 0..1 how far through the pattern.
+typedef enum { BOUNCE_OFF, BOUNCE_READY, BOUNCE_REC, BOUNCE_TAIL } BounceState;
+BounceState bounce_state(float *at);
+bool bounce_empty(int src);       // there's nothing of it in this pattern
+void bounce_defaults(void);       // opening the sheet: the current part, onto the first free track
+const char *bounce_name(int src);  // "PART 1".. "DRUMS", "EVERYTHING"
+// The tape track that plays part `k` (or MIX_DRUMS) in this pattern, or -1.
+int part_on_tape(int k);
 void tape_where(int *bar, int *beat);     // the playhead, both from 1
 bool tape_bar_to_sample(void);  // the bar under it on the picked track -> the SAMPLES library
 void tape_bar_use(int part);    // ...and from there onto a part's SAMPLE sound
@@ -147,6 +158,7 @@ void clear_pattern(void);                     // the roll: this part's notes; th
 void dice_pattern(void);
 void clear_track(int track);  // a part's notes, or (PARTS) the drums and accents
 void dice_track(int track);   // ...new ones
+int groove_here(int target);  // the ready-made pattern (genre * GROOVES + i) that a part (or PARTS: the drums) has in this pattern, or -1
 void groove_pick(int genre, int i);  // a ready-made pattern (grooves.h): the drums, or this part's notes
 void groove_tempo(int genre);        // ...and that genre's usual tempo and swing
 void record_toggle(void);
@@ -155,7 +167,19 @@ void quantize_track(int track);    // a part's notes, or (PARTS) the drums, onto
 void pattern_length_next(void);  // 1 -> 2 -> 4 bars
 void pattern_copy_to(int slot);
 void pattern_slot(int slot);  // play / edit this one (and give it to the picked arrangement row)
-void song_toggle(void);       // SONG mode
+void song_mode(bool on);      // PLAY plays the song, or the pattern you're on
+void song_toggle(void);
+void song_play(void);         // the song from its first row, or stop
+// Where the song is. False (and `row` -1) when it isn't playing; its length
+// is there anyway.
+typedef struct {
+    int row, rows;
+    int next;         // the row after this one, or -1: it ends
+    int bar, bars;    // of the whole song (from 0)
+    float secs, total;
+    float at, row_at;  // 0..1 through the song, and through this row
+} SongPos;
+bool song_pos(SongPos *out);
 void arr_hit(int hit);        // an ArrHit (ui.h) on the SONG sheet
 void arr_set_slot(int slot);  // the picked arrangement row: its pattern...
 void arr_set_reps(int reps);  // ...how many times...

@@ -317,13 +317,26 @@ int ui_hit_fx_sticker(int x, int y) {
     return -1;
 }
 
-int ui_hit_tape_tools(int x, int y) {
+static int tool_row(int x, int y, int *k) {
     const int row = y < TAPE_TOOL_Y - 2 ? -1 : (y - TAPE_TOOL_Y + 2) / TAPE_TOOL_ROW;
-    if (x < TAPE_TOOL_X - 1 || row < 0 || row > 2) return TAPE_TOOL_NONE;
-    const int k = (x - TAPE_TOOL_X + 1) / TAPE_TOOL_PITCH;
-    if (row == 0) return k <= TAPE_SOURCES ? TAPE_TOOL_BOUNCE + k : TAPE_TOOL_NONE;
-    if (row == 1) return k < 2 ? TAPE_TOOL_LOOP : TAPE_TOOL_SAMPLE;
-    return k < PARTS ? TAPE_TOOL_USE + k : TAPE_TOOL_NONE;
+    *k = (x - TAPE_TOOL_X + 1) / TAPE_TOOL_PITCH;
+    return x < TAPE_TOOL_X - 1 || row > 2 ? -1 : row;
+}
+int ui_hit_tape_tools(int x, int y) {
+    int k;
+    const int row = tool_row(x, y, &k);
+    if (row < 0) return TAPE_TOOL_NONE;
+    if (row == 0) return TAPE_TOOL_BOUNCE;
+    if (row == 1) return k < 2 ? TAPE_TOOL_LOOP : TAPE_TOOL_SLOT;
+    return k < 2 ? TAPE_TOOL_SAMPLE : k < 2 + PARTS ? TAPE_TOOL_USE + k - 2 : TAPE_TOOL_NONE;
+}
+int ui_hit_bounce(int x, int y) {
+    int k;
+    const int row = tool_row(x, y, &k);
+    if (row == 0) return k <= MIX_STRIPS ? BNC_HIT_WHAT + k : BNC_HIT_NONE;
+    if (row == 1) return k < TAPE_TRACKS ? BNC_HIT_ONTO + k : BNC_HIT_NONE;
+    if (row != 2) return BNC_HIT_NONE;
+    return x >= BNC_GO_X - 1 ? BNC_HIT_GO : x >= BNC_REPLACE_X - 1 ? BNC_HIT_REPLACE : BNC_HIT_MERGE;
 }
 
 int ui_hit_tape(int x, int y) {
@@ -331,7 +344,6 @@ int ui_hit_tape(int x, int y) {
         int ty = TAPE_TRK_Y0 + t * TAPE_TRK_PITCH;
         if (in_box(x, y, TAPE_TRK_X + TAPE_TRK_W - TAPE_MUTE_W, ty - 1, TAPE_MUTE_W + 3, TAPE_TRK_H + 2))
             return TAPE_HIT_MUTE + t;
-        if (in_box(x, y, TAPE_TRK_X + TAPE_SRC_DX - 1, ty - 1, TAPE_SRC_W + 2, TAPE_TRK_H + 2)) return TAPE_HIT_SOURCE + t;
         if (in_box(x, y, TAPE_TRK_X - 2, ty - 1, TAPE_TRK_W - TAPE_MUTE_W + 2, TAPE_TRK_H + 2)) return TAPE_HIT_TRACK + t;
     }
     if (in_box(x, y, TAPE_TRK_X - 2, TAPE_LINK_Y - 1, TAPE_TRK_W + 4, TAPE_LINK_H + 4)) return TAPE_HIT_LINK;
@@ -380,8 +392,9 @@ int ui_hit_arr(int x, int y) {
     if (y >= ARR_HEAD_Y - 2 && y < ARR_HEAD_Y + ARR_HEAD_H + 2) {
         if (in_box(x, y, ARR_END_X - 2, ARR_HEAD_Y - 2, ARR_END_W + 4, ARR_HEAD_H + 4)) return ARR_HIT_END;
         if (in_box(x, y, ARR_DEL_X - 2, ARR_HEAD_Y - 2, ARR_DEL_W + 4, ARR_HEAD_H + 4)) return ARR_HIT_DEL;
-        for (int k = 0; k <= PARTS; k++)
-            if (in_box(x, y, ARR_MUTE_X0 + k * ARR_MUTE_PITCH - 1, ARR_HEAD_Y - 2, ARR_MUTE_W + 2, ARR_HEAD_H + 4))
+        if (in_box(x, y, GRV_CLOSE_X - 2, ARR_HEAD_Y - 2, GRV_CLOSE_W + 4, ARR_HEAD_H + 4)) return ARR_HIT_CLOSE;
+        for (int k = 0; k < ARR_WHO; k++)
+            if (in_box(x, y, ARR_MUTE_X0 + k * ARR_MUTE_PITCH - 1, ARR_HEAD_Y - 2, ARR_MUTE_PITCH, ARR_HEAD_H + 4))
                 return ARR_HIT_MUTE + k;
         return ARR_HIT_NONE;
     }

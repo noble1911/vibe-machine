@@ -26,7 +26,6 @@ static volatile bool s_playing, s_rec_armed, s_scrubbing;
 static volatile int s_armed_track;
 static volatile float s_speed = 1.0f, s_scrub_speed;
 static volatile bool s_muted[TAPE_TRACKS];
-static volatile int s_source[TAPE_TRACKS] = {TAPE_SRC_ALL, TAPE_SRC_ALL, TAPE_SRC_ALL, TAPE_SRC_ALL};
 static volatile bool s_rewind;
 static volatile uint32_t s_ends;  // bumps when a recording reaches the end of the tape
 
@@ -44,14 +43,56 @@ static volatile int s_bpm = 120;             // the sequencer's, now
 static volatile int s_pat_bars = 1;          // the pattern's length
 static volatile int s_loop[TAPE_TRACKS];     // bars, 0 = the whole tape
 static volatile uint32_t s_takes;
-static volatile int s_bounce;                // 0, TAPE_BOUNCE_*
-static int s_bounce_track, s_bounce_bars, s_bounce_skip;
-static bool s_bounce_alone;
+static volatile int s_tail[TAPE_TRACKS];     // what follows its first `s_tail` bars is their tail
+static double s_org[TAPE_TRACKS];  // where on the tape its loop last started from the top
+static int s_last[TAPE_TRACKS];    // the round of it last heard
+static volatile uint8_t s_row_off;  // tracks silent in this row of the song
+static bool s_over;                // the song has ended: just the take, until it's quiet
+static int32_t s_over_n;
+static volatile uint32_t s_overs;
+static volatile int32_t s_quiet;   // frames since anything live was heard
 static bool s_astray = true;  // moved by hand since it was last on a bar line
 static int32_t s_take_n;      // frames this loop take has recorded
 #define SEAM 64               // frames (3 ms) a loop's end and start are blended over
 #define JUMP 128              // output frames to blend over when the head jumps
 static int s_jump_n, s_jump_d;  // blending: frames left, and how far back the old head is
+#define NEAR 1000             // tape frames (45 ms): on a loop's end, give or take a few blocks
+#define MAX_BLOCK 1024
+
+// Sounds that outlast the track playing them: a loop's tail, over its next
+// round or after its last; or a few milliseconds' fade out.
+#define RINGS 8
+typedef struct {
+    volatile bool on;
+    bool fade;
+    int t;
+    double pos;
+    int32_t end;
+} Ring;
+static Ring s_ring[RINGS];
+static int s_ring_next;
+static bool s_ringing;        // some are
+
+// The bounce: one pass of a pattern and its tail, not on the tape yet.
+#define TAKE_FRAMES (TAPE_RATE * TAPE_BOUNCE_SECONDS)
+#define TAIL_QUIET 0.0015f    // about -56 dB
+static int16_t *s_take;
+static struct {
+    volatile int state;       // 0, TAPE_BOUNCE_*
+    bool mix;
+    int bars, bpm;
+    double pos;               // where it is, in tape frames
+    int32_t body, len;        // the pass; and that with its tail
+    int32_t loud;             // the last frame of it you could hear
+    int32_t w;                // the frame being averaged into
+    float acc;
+    int n;
+} s_cap;
+
+static void drop_rings(int t) {
+    for (int i = 0; i < RINGS; i++)
+        if (s_ring[i].t == t) s_ring[i].on = false;
+}
 
 static double bar_frames(void) { return TAPE_RATE * 240.0 / s_bpm0; }
 // The frames a track loops (0: it doesn't).
@@ -80,6 +121,11 @@ bool tape_init(void) {
             return false;
         }
     }
+    s_take = malloc(TAKE_FRAMES * sizeof(int16_t));
+    if (!s_take) {
+        tape_exit();
+        return false;
+    }
     memset(s_peaks, 0, sizeof(s_peaks));
     s_head = 0.0;
     s_ok = true;
@@ -92,12 +138,14 @@ void tape_exit(void) {
         free(s_track[t]);
         s_track[t] = NULL;
     }
+    free(s_take);
+    s_take = NULL;
 }
 
 void tape_play(bool on) { s_playing = on; }
 void tape_record(bool on) { s_rec_armed = on; }
 void tape_select(int track) {
-    if (track >= 0 && track < TAPE_TRACKS && s_bounce != TAPE_BOUNCE_REC) s_armed_track = track;
+    if (track >= 0 && track < TAPE_TRACKS) s_armed_track = track;
 }
 void tape_rewind(void) { s_rewind = true; }
 void tape_set_speed(float speed) { s_speed = speed < -2.0f ? -2.0f : speed > 2.0f ? 2.0f : speed; }
@@ -109,18 +157,14 @@ void tape_mute(int track, bool muted) {
     if (track >= 0 && track < TAPE_TRACKS) s_muted[track] = muted;
 }
 
-void tape_set_source(int track, int source) {
-    if (track < 0 || track >= TAPE_TRACKS) return;
-    s_source[track] = source >= 0 && source < TAPE_SOURCES ? source : TAPE_SRC_ALL;
-}
-
 void tape_clear(int track) {
     if (!s_ok || track < 0 || track >= TAPE_TRACKS) return;
+    drop_rings(track);
     memset(s_track[track], 0, TAPE_FRAMES * sizeof(int16_t));
     memset(s_peaks[track], 0, TAPE_PEAKS);
     s_used[track] = false;
     s_len[track] = 0;
-    s_loop[track] = 0;
+    s_loop[track] = s_tail[track] = 0;
     s_gen++;
     s_track_gen[track]++;
 }
@@ -136,19 +180,97 @@ void tape_set_loop(int track, int bars) {
         for (b = 1; b * 2 <= bars && b < TAPE_LOOP_MAX; b *= 2) {}
     s_loop[track] = b;
 }
-
-void tape_bounce(int track, int bars, int skip, bool alone) {
-    if (!s_ok || track < 0 || track >= TAPE_TRACKS) return;
-    s_bounce = 0;
-    s_bounce_track = track;
-    s_bounce_bars = bars;
-    s_bounce_skip = skip;
-    s_bounce_alone = alone;
-    __atomic_store_n(&s_bounce, TAPE_BOUNCE_WAIT, __ATOMIC_RELEASE);
+void tape_set_tail(int track, int bars) {
+    if (track >= 0 && track < TAPE_TRACKS) s_tail[track] = bars > 0 && bars <= TAPE_LOOP_MAX ? bars : 0;
 }
-void tape_bounce_cancel(void) {
-    if (s_bounce == TAPE_BOUNCE_REC) s_rec_armed = false;
-    s_bounce = 0;
+
+void tape_bounce(int bars, bool mix, int bpm) {
+    if (!s_ok) return;
+    s_cap.state = 0;
+    s_cap.bars = bars > 0 ? bars : 1;
+    s_cap.mix = mix;
+    s_cap.bpm = bpm > 0 ? bpm : 120;
+    s_cap.body = (int32_t)(s_cap.bars * TAPE_RATE * 240.0 / s_cap.bpm + 0.5);
+    if (s_cap.body > TAKE_FRAMES - SEAM) return;
+    __atomic_store_n(&s_cap.state, TAPE_BOUNCE_WAIT, __ATOMIC_RELEASE);
+}
+void tape_bounce_cancel(void) { s_cap.state = 0; }
+
+static float soft(float v);
+static uint8_t peak_of(float v) { return (uint8_t)fminf(255.0f, sqrtf(fabsf(v)) * 255.0f); }  // (so quiet takes still read on screen)
+static void redo_peaks(int t) {
+    memset(s_peaks[t], 0, TAPE_PEAKS);
+    for (int32_t i = 0; i < s_len[t];) {
+        int m = 0;
+        const int b = i / TAPE_PEAK_BLOCK;
+        for (const int32_t end = (b + 1) * TAPE_PEAK_BLOCK; i < end && i < s_len[t]; i++) {
+            const int a = abs(s_track[t][i]);
+            if (a > m) m = a;
+        }
+        if (b < TAPE_PEAKS) s_peaks[t][b] = peak_of(m / 32768.0f);
+    }
+}
+// `n` frames of `src` every `round` frames along `dst`, up to `len` of them:
+// what hangs over a round (its tail) sounds over the next one.
+static void lay(int16_t *dst, int32_t len, int32_t max, const int16_t *src, int32_t n, double round) {
+    for (int k = 0; (int32_t)(k * round + 0.5) < len - SEAM; k++) {
+        const int32_t at = (int32_t)(k * round + 0.5);
+        for (int32_t i = 0; i < n && at + i < max; i++)
+            dst[at + i] = (int16_t)(soft((dst[at + i] + src[i]) * (1.0f / 32768.0f)) * 32767.0f);
+    }
+}
+
+bool tape_bounce_keep(int track, bool merge) {
+    if (!s_ok || track < 0 || track >= TAPE_TRACKS || __atomic_load_n(&s_cap.state, __ATOMIC_ACQUIRE) != TAPE_BOUNCE_DONE) return false;
+    merge = merge && s_used[track];
+    bool others = false;
+    for (int t = 0; t < TAPE_TRACKS; t++) others |= t != track && s_used[t];
+    int16_t *d = s_track[track];
+    if (!merge) {
+        s_used[track] = false;
+        drop_rings(track);
+        if (!others) s_bpm0 = s_cap.bpm;
+        memset(d, 0, TAPE_FRAMES * sizeof(int16_t));
+        memcpy(d, s_take, (size_t)s_cap.len * sizeof(int16_t));
+        s_len[track] = s_cap.len;
+        s_loop[track] = s_tail[track] = s_cap.bars;
+    } else {
+        const double bar = bar_frames();
+        const int was = loop_frames(track) > 0.0 ? s_loop[track] : 0;
+        if (!was) {  // along the whole tape
+            drop_rings(track);
+            lay(d, TAPE_FRAMES, TAPE_FRAMES, s_take, s_cap.len, s_cap.bars * bar);
+            s_len[track] = TAPE_FRAMES;
+        } else {
+            int bars = was > s_cap.bars ? was : s_cap.bars;
+            if (bars * bar > TAPE_FRAMES) bars = was;  // (can't be: a pass fits the tape)
+            const double loop = bars * bar;
+            const int32_t body = (int32_t)(was * bar + 0.5);
+            int32_t n = s_tail[track] == was ? s_len[track] : s_len[track] < body ? s_len[track] : body;  // with its tail
+            if (n > TAPE_FRAMES) n = TAPE_FRAMES;
+            int16_t *old = malloc((size_t)(n > 0 ? n : 1) * sizeof(int16_t));
+            if (!old) return false;
+            s_used[track] = false;
+            drop_rings(track);
+            memcpy(old, d, (size_t)n * sizeof(int16_t));
+            memset(d, 0, TAPE_FRAMES * sizeof(int16_t));
+            lay(d, (int32_t)(loop + 0.5), TAPE_FRAMES, old, n, was * bar);
+            lay(d, (int32_t)(loop + 0.5), TAPE_FRAMES, s_take, s_cap.len, s_cap.bars * bar);
+            free(old);
+            int32_t len = (int32_t)(loop + 0.5);
+            const int32_t a = (int32_t)((bars - was) * bar + 0.5) + n, b = (int32_t)((bars - s_cap.bars) * bar + 0.5) + s_cap.len;
+            len = a > len ? a : len;
+            len = b > len ? b : len;
+            s_len[track] = len < TAPE_FRAMES ? len : TAPE_FRAMES;
+            s_loop[track] = s_tail[track] = bars;
+        }
+    }
+    redo_peaks(track);
+    s_used[track] = true;
+    s_gen++;
+    s_track_gen[track]++;
+    s_cap.state = 0;
+    return true;
 }
 
 bool tape_dirty(int track) {
@@ -176,16 +298,12 @@ void tape_mark_saved_at(int track, uint32_t generation) {
 void tape_load_track(int track, const int16_t *data, int frames) {
     if (!s_ok || track < 0 || track >= TAPE_TRACKS) return;
     if (frames > TAPE_FRAMES) frames = TAPE_FRAMES;
+    drop_rings(track);
     memset(s_track[track], 0, TAPE_FRAMES * sizeof(int16_t));
     memcpy(s_track[track], data, (size_t)frames * sizeof(int16_t));
-    memset(s_peaks[track], 0, TAPE_PEAKS);
-    for (int i = 0; i < frames; i++) {
-        float a = sqrtf(fabsf(data[i] / 32768.0f));
-        uint8_t pk = (uint8_t)fminf(255.0f, a * 255.0f);
-        int b = i / TAPE_PEAK_BLOCK;
-        if (pk > s_peaks[track][b]) s_peaks[track][b] = pk;
-    }
     s_len[track] = frames;
+    s_tail[track] = 0;
+    redo_peaks(track);
     s_used[track] = frames > 0;
     s_gen++;
     s_track_gen[track]++;
@@ -206,15 +324,17 @@ TapeStatus tape_status(void) {
         st.muted[t] = s_muted[t];
         st.level[t] = s_level[t];
         st.used[t] = s_used[t];
-        st.source[t] = s_source[t];
     }
     st.ends = s_ends;
     st.bpm = s_bpm0;
     st.bar = (float)(bar_frames() / TAPE_RATE);
     st.length = (float)(tape_length() / TAPE_RATE);
-    for (int t = 0; t < TAPE_TRACKS; t++) st.loop[t] = s_loop[t];
+    for (int t = 0; t < TAPE_TRACKS; t++) st.loop[t] = s_loop[t], st.tail[t] = s_tail[t];
     st.takes = s_takes;
-    st.bounce = s_bounce;
+    st.overs = s_overs;
+    st.bounce = s_cap.state;
+    if (st.bounce >= TAPE_BOUNCE_REC) st.bounce_at = fminf((float)(s_cap.pos / s_cap.body), 1.0f);
+    st.quiet = s_quiet > TAPE_RATE / 5;
     return st;
 }
 
@@ -223,14 +343,21 @@ float tape_peak(int track, int block) {
     block %= TAPE_PEAKS;
     if (block < 0) block += TAPE_PEAKS;
     const double l = loop_frames(track);
-    if (l > 0.0) block = (int)(fmod(block * (double)TAPE_PEAK_BLOCK, l) / TAPE_PEAK_BLOCK);
+    if (l > 0.0) {
+        double f = fmod(block * (double)TAPE_PEAK_BLOCK - s_org[track], l);
+        if (f < 0.0) f += l;
+        block = (int)(f / TAPE_PEAK_BLOCK);
+    }
     return s_peaks[track][block] / 255.0f;
 }
 
 int tape_track_frame(int track, float seconds) {
     double f = seconds * (double)TAPE_RATE;
     const double l = track >= 0 && track < TAPE_TRACKS ? loop_frames(track) : 0.0;
-    if (l > 0.0) f = fmod(f, l);
+    if (l > 0.0) {
+        f = fmod(f - s_org[track], l);
+        if (f < 0.0) f += l;
+    }
     return f < 0.0 ? 0 : f >= TAPE_FRAMES ? TAPE_FRAMES - 1 : (int)f;
 }
 
@@ -249,6 +376,7 @@ static float soft(float v) {
 typedef struct {
     double len;         // of a loop, 0 = none
     int32_t n;          // the same in whole frames
+    double org;         // where round 0 starts
     int32_t round, off, next;  // this round of it starts at `off`, the next at `next`
     bool seam;          // there's something past its end to blend into its start
 } Fold;
@@ -256,20 +384,21 @@ static Fold s_fold[TAPE_TRACKS];
 
 static void fold_round(Fold *f, int round) {
     f->round = round;
-    f->off = (int32_t)(round * f->len + 0.5);
-    f->next = (int32_t)((round + 1) * f->len + 0.5);
+    f->off = (int32_t)floor(f->org + round * f->len + 0.5);
+    f->next = (int32_t)floor(f->org + (round + 1) * f->len + 0.5);
 }
 static void fold_at(int t, int32_t i) {
     Fold *f = &s_fold[t];
     f->len = loop_frames(t);
     f->n = (int32_t)(f->len + 0.5);
-    f->seam = f->len > 0.0 && f->n + SEAM < TAPE_FRAMES && s_len[t] >= f->n + SEAM;
+    f->org = s_org[t];
+    f->seam = f->len > 0.0 && s_tail[t] != s_loop[t] && f->n + SEAM < TAPE_FRAMES && s_len[t] >= f->n + SEAM;
     if (f->len <= 0.0) {
         f->round = f->off = 0;
         f->next = INT32_MAX;
         return;
     }
-    fold_round(f, (int)(i / f->len));
+    fold_round(f, (int)floor((i - f->org) / f->len));
     if (i < f->off) fold_round(f, f->round - 1);
     else if (i >= f->next) fold_round(f, f->round + 1);
 }
@@ -292,6 +421,98 @@ static float read_track(int t, int32_t i, float frac) {
     return v * a + frame_at(s_track[t], p + f->n, frac) * (1.0f - a);
 }
 
+static void ring(int t, double from, int32_t end, bool fade) {
+    if (end > TAPE_FRAMES - 1) end = TAPE_FRAMES - 1;
+    if (from < 0.0 || from >= end) return;
+    Ring *r = &s_ring[s_ring_next];  // (the oldest: it has rung the longest)
+    s_ring_next = (s_ring_next + 1) % RINGS;
+    r->t = t;
+    r->pos = from;
+    r->end = end;
+    r->fade = fade;
+    r->on = s_ringing = true;
+}
+static float ring_mix(double step, float *lvl) {
+    float mix = 0.0f;
+    for (int i = 0; i < RINGS; i++) {
+        Ring *r = &s_ring[i];
+        if (!r->on) continue;
+        const int32_t p = (int32_t)r->pos;
+        if (p >= r->end) {
+            r->on = false;
+            continue;
+        }
+        float v = frame_at(s_track[r->t], p, (float)(r->pos - p));
+        if (r->fade) v *= (float)((r->end - r->pos) * (1.0 / JUMP));
+        if (s_muted[r->t]) v = 0.0f;
+        const float a = fabsf(v);
+        if (a > lvl[r->t]) lvl[r->t] = a;
+        mix += v * 0.8f;
+        r->pos += step;
+    }
+    return mix;
+}
+static void ring_tail(int t, double late) {  // the loop has come to its end, `late` frames ago
+    const int32_t n = (int32_t)(loop_frames(t) + 0.5);
+    if (s_tail[t] == s_loop[t] && s_len[t] > n) ring(t, n + late, s_len[t], false);
+}
+// The round of its loop that track t is in has changed.
+static void new_round(int t, int32_t i) {
+    const Fold *f = &s_fold[t];
+    if (f->round == s_last[t] + 1 && s_cur_speed > 0.0f) ring_tail(t, i - f->off);
+    if (f->round > s_last[t] || f->round < s_last[t] - 1) s_last[t] = f->round;  // (put back a little: it has rung)
+}
+static bool heard(int t) { return s_used[t] && !s_muted[t] && !((s_row_off >> t) & 1u) && !s_over; }
+// Track t stops where the head is: its tail rings out, or there's a quick fade.
+static void ring_out(int t) {
+    const double l = loop_frames(t);
+    if (l <= 0.0) {  // the end of a take may have been left to ring: let it
+        const bool end = s_len[t] - s_head < (TAPE_TAIL_SECONDS + 2) * TAPE_RATE;
+        ring(t, s_head, end ? s_len[t] : (int32_t)s_head + JUMP, !end);
+        return;
+    }
+    const double rel = s_head - s_org[t], round = floor(rel / l), into = rel - round * l;
+    if (rel > NEAR && l - into < NEAR) ring_tail(t, 0.0);  // not quite round yet
+    else if (rel > NEAR && into < NEAR) {
+        if ((int)round > s_last[t]) ring_tail(t, into);  // (else it's ringing already)
+    } else if (rel > 0.0) ring(t, into, (int32_t)into + JUMP, true);
+}
+static void from_the_top(double head) {
+    s_head = head;
+    s_jump_n = 0;
+    for (int t = 0; t < TAPE_TRACKS; t++) s_org[t] = head, s_last[t] = 0;
+}
+
+void tape_row(uint8_t silent, int start) {
+    if (!s_ok) return;
+    if (start && s_follow && s_playing && !s_scrubbing && s_head >= 0.0) {
+        const bool top = start == TAPE_ROW_TOP && !s_rec_armed;  // (a take is never cut)
+        for (int t = 0; t < TAPE_TRACKS; t++)
+            if (heard(t) && s_head > 0.0 && (top || s_loop[t] || ((silent >> t) & 1u))) ring_out(t);
+        from_the_top(top ? 0.0 : s_head);
+    }
+    s_row_off = silent;
+}
+
+static void tape_halt(void) {
+    s_playing = false;
+    s_cur_speed = 0.0f;
+    s_over = false;
+    s_astray = true;
+    from_the_top(0.0);
+}
+void tape_song_over(void) {
+    if (!s_ok || !s_follow || !s_playing || s_scrubbing) return;
+    for (int t = 0; t < TAPE_TRACKS; t++)
+        if (heard(t) && (!s_rec_armed || t != s_armed_track)) ring_out(t);
+    if (!s_rec_armed) {
+        tape_halt();
+        return;
+    }
+    s_over = true;
+    s_over_n = 0;
+}
+
 // The head goes somewhere else while the tape plays: blend across.
 static void jump_to(double head) {
     s_jump_d = (int)(s_head - head);
@@ -307,33 +528,20 @@ void tape_clock(int bpm, bool playing, bool fired, int step, int bars) {
     const bool on_beat = s_follow && s_playing && playing && !s_scrubbing && s_speed == 1.0f;
     if (s_rewind) {  // (so a tape started together with the sequencer is at its start now)
         s_rewind = false;
-        s_head = 0.0;
-        s_jump_n = 0;
+        from_the_top(0.0);
+    }
+    const int cap = __atomic_load_n(&s_cap.state, __ATOMIC_ACQUIRE);
+    if (cap == TAPE_BOUNCE_WAIT && playing && fired && step == 0) {
+        s_cap.pos = 0.0;
+        s_cap.len = s_cap.loud = s_cap.w = 0;
+        s_cap.n = 0;
+        s_cap.state = TAPE_BOUNCE_REC;
+    } else if (cap == TAPE_BOUNCE_REC && !playing) {  // the pattern is over (give or take a block), or you stopped it
+        s_cap.state = s_cap.pos > s_cap.body - NEAR ? TAPE_BOUNCE_TAIL : 0;
     }
     if (!on_beat) s_astray = true;
     if (!on_beat || !fired || step % 16) return;
     const double bar = bar_frames();
-    if (step == 0 && __atomic_load_n(&s_bounce, __ATOMIC_ACQUIRE) == TAPE_BOUNCE_WAIT) {
-        if (s_bounce_skip > 0) {
-            s_bounce_skip--;
-        } else {
-            // The top of the pattern: the head goes to the start of a round
-            // of the new loop (it's there already, give or take a block).
-            const int t = s_bounce_track;
-            tape_set_loop(t, s_bounce_bars);
-            const double l = s_bounce_bars * bar;
-            double head = floor(s_head / l + 0.5) * l;
-            if (head >= tape_length() - 1.0) head = 0.0;
-            jump_to(head);
-            s_armed_track = t;
-            s_take_n = 0;
-            s_rec_n = 0;
-            s_rec_armed = true;
-            s_astray = false;
-            s_bounce = TAPE_BOUNCE_REC;
-            return;
-        }
-    }
     if (s_rec_armed) return;  // a take is never cut
     // A bar line: the tape should be on one too. Moved by hand, it also goes
     // back to the same bar of the pattern, so loops line up with it.
@@ -353,11 +561,50 @@ void tape_clock(int bpm, bool playing, bool fired, int step, int bars) {
 }
 
 // Per block: what the playback half decided, for the recording half.
-#define MAX_BLOCK 1024
+static float s_live[MAX_BLOCK];    // the live sound, before the tape is added
+static double s_step_out;          // tape frames per output frame, at the sequencer's tempo over 1
 static int32_t s_wpos[MAX_BLOCK];  // tape frame each output frame lands on (recording)
 static bool s_block_rec;
 static int s_block_rt, s_block_frames;
 static int32_t s_block_loop;  // the recording track's loop in frames, or 0
+
+// The bounce gets a block of what it's recording.
+static void cap_put(int32_t w, float v) {
+    if (w < 0 || w >= TAKE_FRAMES) return;
+    if (w >= TAKE_FRAMES - SEAM) v *= (TAKE_FRAMES - w) * (1.0f / SEAM);
+    s_take[w] = (int16_t)(soft(v) * 32767.0f);
+    if (fabsf(v) > TAIL_QUIET) s_cap.loud = w;
+    s_cap.len = w + 1;
+}
+static void cap_block(const float *in, const int16_t *io, int frames) {
+    const double step = s_step_out * s_bpm / s_cap.bpm;
+    for (int n = 0; n < frames; n++) {
+        const int32_t w = (int32_t)s_cap.pos;
+        if (s_cap.n > 0 && w != s_cap.w) {  // (as tape_record_block does)
+            const float v = s_cap.acc / s_cap.n;
+            for (int32_t k = s_cap.w; k < w; k++) cap_put(k, v);
+            s_cap.acc = 0.0f;
+            s_cap.n = 0;
+        }
+        s_cap.w = w;
+        // Tracks play back at 0.8: a part comes back as loud as it went.
+        s_cap.acc += in ? in[n] * 1.25f : (io[2 * n] + io[2 * n + 1]) * 0.5f / 32768.0f;
+        s_cap.n++;
+        s_cap.pos += step;
+    }
+    const int32_t w = s_cap.w, end = s_cap.body + TAPE_TAIL_SECONDS * TAPE_RATE;
+    if (w < s_cap.body) return;
+    const int32_t most = end < TAKE_FRAMES ? end : TAKE_FRAMES;
+    if (w < most && w - (s_cap.loud > s_cap.body ? s_cap.loud : s_cap.body) < TAPE_RATE / 3) return;
+    // It has died away (or that's long enough: it fades).
+    int32_t len = s_cap.loud < s_cap.body ? s_cap.body : s_cap.loud + SEAM;
+    if (len > s_cap.len) len = s_cap.len;
+    const int32_t fade = w >= most ? TAPE_RATE / 4 : SEAM;
+    for (int32_t i = 0; i < fade && len - 1 - i >= s_cap.body; i++) s_take[len - 1 - i] = (int16_t)(s_take[len - 1 - i] * ((float)i / fade));
+    s_cap.len = len;
+    __atomic_store_n(&s_cap.state, TAPE_BOUNCE_DONE, __ATOMIC_RELEASE);
+}
+static bool capturing(void) { return s_cap.state == TAPE_BOUNCE_REC || s_cap.state == TAPE_BOUNCE_TAIL; }
 
 void tape_play_block(int16_t *io, int frames, int rate) {
     s_block_rec = false;
@@ -366,11 +613,30 @@ void tape_play_block(int16_t *io, int frames, int rate) {
     if (!s_ok || frames > MAX_BLOCK) return;
     if (s_rewind) {
         s_rewind = false;
-        s_head = 0.0;
-        s_jump_n = 0;
+        from_the_top(0.0);
+    }
+    s_step_out = (double)TAPE_RATE / rate;
+    int loud = 0;
+    for (int n = 0; n < frames; n++) {
+        const int v = io[2 * n] + io[2 * n + 1], a = v < 0 ? -v : v;
+        s_live[n] = v * (0.5f / 32768.0f);
+        if (a > loud) loud = a;
+    }
+    s_ringing = false;
+    for (int r = 0; r < RINGS; r++) s_ringing |= s_ring[r].on;
+    if (loud > 160 || s_ringing) s_quiet = 0;
+    else if (s_quiet < TAPE_RATE) s_quiet += (int32_t)(frames * s_step_out) + 1;
+    if (capturing() && !s_cap.mix) cap_block(s_live, NULL, frames);
+    if (s_over) {  // only a take is left, until what it's recording has died away
+        s_over_n += frames;
+        if (!s_playing || !s_rec_armed || s_quiet > TAPE_RATE / 3 || s_over_n > (TAPE_TAIL_SECONDS + 2) * rate) {
+            if (s_rec_armed) s_overs++;
+            s_rec_armed = false;
+            tape_halt();
+        }
     }
     // Idle tape: the live sound passes through untouched.
-    if (!s_playing && !s_scrubbing && fabsf(s_cur_speed) < 0.001f) {
+    if (!s_playing && !s_scrubbing && !s_ringing && fabsf(s_cur_speed) < 0.001f) {
         s_cur_speed = 0.0f;
         for (int t = 0; t < TAPE_TRACKS; t++) s_level[t] *= 0.9f;
         return;
@@ -381,7 +647,7 @@ void tape_play_block(int16_t *io, int frames, int rate) {
     // Following the sequencer from the top: on the beat at once, no run-up.
     if (s_playing && !s_scrubbing && s_follow && s_cur_speed == 0.0f && s_head < 1.0) s_cur_speed = target;
     // Tape frames per output frame at speed 1: faster or slower with the tempo.
-    double step = (double)TAPE_RATE / rate;
+    double step = s_step_out;
     if (s_follow && !s_scrubbing && s_bpm != s_bpm0) {
         const double r = (double)s_bpm / s_bpm0;
         step *= r < 0.25 ? 0.25 : r > 4.0 ? 4.0 : r;
@@ -396,7 +662,9 @@ void tape_play_block(int16_t *io, int frames, int rate) {
     s_block_loop = loop_take ? s_fold[rt].n : 0;
     bool hear[TAPE_TRACKS];  // (a loop that has been once round plays as its seam is made)
     for (int t = 0; t < TAPE_TRACKS; t++)
-        hear[t] = !s_muted[t] && s_used[t] && (!recording || t != rt || (loop_take && s_take_n >= s_fold[rt].n));
+        hear[t] = heard(t) && (!recording || t != rt || (loop_take && s_take_n >= s_fold[rt].n));
+    for (int t = 0; t < TAPE_TRACKS; t++)  // (no tail for a round you didn't hear)
+        if (s_fold[t].n && !hear[t]) s_last[t] = s_fold[t].round;
 
     for (int n = 0; n < frames; n++) {
         // Speed eases towards its target: starts and stops sound like a
@@ -412,10 +680,16 @@ void tape_play_block(int16_t *io, int frames, int rate) {
             for (int t = 0; t < TAPE_TRACKS; t++) {
                 if (!hear[t]) continue;
                 float v = read_track(t, i, frac);
+                if (s_fold[t].n && s_fold[t].round != s_last[t]) new_round(t, i);
                 if (s_jump_n > 0) {
-                    const int32_t was = i + s_jump_d, l = s_fold[t].n;
+                    const int32_t l = s_fold[t].n;
+                    int32_t was = i + s_jump_d;
+                    if (l) {
+                        was = (was - (int32_t)s_org[t]) % l;
+                        if (was < 0) was += l;
+                    }
                     const float a = (float)s_jump_n * (1.0f / JUMP);
-                    if (was >= 0 && was < TAPE_FRAMES) v = v * (1.0f - a) + frame_at(s_track[t], l ? was % l : was, frac) * a;
+                    if (was >= 0 && was < TAPE_FRAMES) v = v * (1.0f - a) + frame_at(s_track[t], was, frac) * a;
                 }
                 mix += v * 0.8f;
                 float a = fabsf(v);
@@ -426,6 +700,7 @@ void tape_play_block(int16_t *io, int frames, int rate) {
             if (sp < 0.25f) mix *= sp / 0.25f;
         }
         if (s_jump_n > 0) s_jump_n--;
+        if (s_ringing) mix += ring_mix(step, lvl);
         for (int c = 0; c < 2; c++) {
             float v = io[2 * n + c] / 32768.0f + mix;
             io[2 * n + c] = (int16_t)(soft(v) * 32767.0f);
@@ -442,33 +717,25 @@ void tape_play_block(int16_t *io, int frames, int rate) {
                 recording = false;
                 s_ends++;
             } else {
-                s_head -= length;
-                if (s_head >= length) s_head = 0.0;  // (it was past where it starts again now)
+                const double back = s_head - length >= length ? s_head : length;  // (it was past where it starts again now)
+                s_head -= back;
+                for (int t = 0; t < TAPE_TRACKS; t++) s_org[t] -= back;  // (its loop carries on)
                 for (int t = 0; t < TAPE_TRACKS; t++) fold_at(t, (int32_t)s_head);
             }
         }
         if (s_head < 0.0) {
             s_head += length;
+            for (int t = 0; t < TAPE_TRACKS; t++) s_org[t] += length;
             for (int t = 0; t < TAPE_TRACKS; t++) fold_at(t, (int32_t)s_head);
         }
     }
     for (int t = 0; t < TAPE_TRACKS; t++) s_level[t] = lvl[t] > s_level[t] ? lvl[t] : s_level[t] * 0.9f;
 }
 
-unsigned tape_strip_sources(void) {
-    unsigned mask = 0;
-    for (int t = 0; t < TAPE_TRACKS; t++) {
-        const int src = s_source[t];
-        if (src >= 0 && src < TAPE_SOURCES) mask |= 1u << src;
-    }
-    return mask;
-}
-
 static void put_frame(int t, int32_t w, float v) {
     s_track[t][w] = (int16_t)(soft(v) * 32767.0f);
     const uint32_t uw = (uint32_t)w, b = uw / TAPE_PEAK_BLOCK;  // (a power of two: a shift)
-    // Square-root scale, so quiet takes still read on screen.
-    uint8_t pk = (uint8_t)fminf(255.0f, sqrtf(fabsf(v)) * 255.0f);
+    const uint8_t pk = peak_of(v);
     if (b < TAPE_PEAKS) {
         if (uw % TAPE_PEAK_BLOCK == 0) s_peaks[t][b] = pk;  // first write of a block resets it
         else if (pk > s_peaks[t][b]) s_peaks[t][b] = pk;
@@ -494,20 +761,16 @@ static bool loop_frame(int t, int32_t w, float v, int32_t loop) {
         if (s_len[t] < loop + SEAM) s_len[t] = loop + SEAM;
     }
     s_rec_armed = false;
-    if (s_bounce == TAPE_BOUNCE_REC) {
-        for (int o = 0; s_bounce_alone && o < TAPE_TRACKS; o++)
-            if (o != t) s_muted[o] = true;
-        s_bounce = 0;
-    }
     s_takes++;
     return true;
 }
 
-void tape_record_block(const int16_t *io, const float *const *strips, int frames) {
+void tape_record_block(const int16_t *io, int frames) {
+    if (s_ok && frames <= MAX_BLOCK && capturing() && s_cap.mix) cap_block(NULL, io, frames);
     if (!s_block_rec || frames != s_block_frames) return;
-    const int rt = s_block_rt, src = s_source[rt];
+    const int rt = s_block_rt;
     const int32_t loop = s_block_loop;
-    const float *strip = src >= 0 && strips ? strips[src] : NULL;  // NULL: record everything
+    s_tail[rt] = 0;
     for (int n = 0; n < frames; n++) {
         const int32_t w0 = s_wpos[n];
         if (w0 < 0 || w0 >= TAPE_FRAMES) continue;
@@ -528,14 +791,14 @@ void tape_record_block(const int16_t *io, const float *const *strips, int frames
             if (done) break;
         }
         s_rec_w = w0;
-        s_rec_acc += strip ? strip[n] : (io[2 * n] + io[2 * n + 1]) * 0.5f / 32768.0f;
+        s_rec_acc += s_live[n];
         s_rec_n++;
     }
     s_gen++;
     s_track_gen[rt]++;
 }
 
-void tape_process(int16_t *io, const float *const *strips, int frames, int rate) {
+void tape_process(int16_t *io, int frames, int rate) {
     tape_play_block(io, frames, rate);
-    tape_record_block(io, strips, frames);
+    tape_record_block(io, frames);
 }

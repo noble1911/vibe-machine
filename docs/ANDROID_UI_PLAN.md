@@ -135,6 +135,13 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 
 ## Log
 
+- 2026-12-12: from the user's test of v0.3.1-beta, on both front ends: a riff is
+  lit only if it's what the pattern has (`groove_here`); a bounce plays the
+  pattern once, records the tail and stops, onto a track you pick, MERGE or
+  REPLACE (no per-track source any more); a tape track goes with its pattern
+  (`TapeLabel`), and a song's rows pick the tape tracks like the parts; the tape
+  stops when the song ends (`SeqClock.over`); the song has a sheet of its own with
+  its progress, and tapping a pattern goes back to it.
 - 2026-12-12: HOME (`page_home.c`; the 3DS's is `ui_home.c`): continue, new,
   load, your mixes, options, about. The theme and the layout moved there from
   SONGS; metronome, count-in, calm backgrounds and keep screen on are new.

@@ -245,8 +245,7 @@ static void draw_mix_page(const AppState *app) {
         // Name sticker: the part and its sound (tap to play that part).
         sticker(x, MIX_HEAD_Y, MIX_W, MIX_HEAD_H, col, false, 0);
         const u32 on_col = rgba(ink_on(t, col), 0xFF);
-        bool on_tape = false;
-        for (int tr = 0; tr < TAPE_TRACKS; tr++) on_tape |= app->tape.used[tr] && app->tape.source[tr] == k;
+        const bool on_tape = part_on_tape(k) >= 0;
         const float tx = x + MIX_W / 2.0f - (on_tape ? 6 : 0);  // make room for the cassette
         if (k < PARTS) {
             const bool cur = k == app->part;
@@ -751,29 +750,38 @@ static void draw_arr(const AppState *app) {
     const SeqArrangement *a = &app->arr;
     const u32 ink = rgba(t->ink, 0xFF);
     const bool sel_ok = app->arr_sel >= 0 && app->arr_sel < a->count;
-    // Header: END, length, the picked row's mutes and DEL.
+    // Header: what happens at the end, where it is (or how long it is), who
+    // plays in the picked row, DEL, and the way back.
     sticker(ARR_END_X, ARR_HEAD_Y, ARR_END_W, ARR_HEAD_H, a->loop ? t->pal[1] : t->pal[0], false,
-            a->loop ? "LOOP" : "STOP");
-    int bars = 0;
-    for (int i = 0; i < a->count; i++) bars += a->rows[i].reps * app->seq.slot_bars[a->rows[i].slot];
-    const int secs = (int)(bars * 240.0f / (app->seq.bpm > 0 ? app->seq.bpm : 120) + 0.5f);
-    ui_text(ARR_END_X + ARR_END_W + 6, ARR_HEAD_Y + 1, 0.36f, rgba(ink_on(t, t->bg_b), 0xFF), 0, "%d BARS %d:%02d", bars,
-            secs / 60, secs % 60);
+            a->loop ? "LOOPS" : "ENDS");
+    SongPos pos;
+    const bool going = song_pos(&pos);
+    const int now = (int)pos.secs, all = (int)(pos.total + 0.5f);
+    const u32 on_bg = rgba(t->on_bg, 0xFF);
+    const float tx = ARR_END_X + ARR_END_W + 5;
+    if (going) ui_text(tx, ARR_HEAD_Y + 1, 0.36f, on_bg, 0, "%d:%02d/%d:%02d", now / 60, now % 60, all / 60, all % 60);
+    else if (sel_ok) ui_text(tx, ARR_HEAD_Y + 1, 0.36f, on_bg, 0, "%d:%02d", all / 60, all % 60);
+    else if (a->count) ui_text(tx, ARR_HEAD_Y + 1, 0.36f, on_bg, 0, "%d BARS, %d:%02d. tap a row to change it", pos.bars, all / 60, all % 60);
     if (sel_ok) {
         const uint8_t m = a->rows[app->arr_sel].mutes;
-        for (int k = 0; k <= PARTS; k++) {
+        for (int k = 0; k < ARR_WHO; k++) {
+            const int tape = k - SEQ_ARR_TAPE;
+            if (tape >= 0 && !app->tape.used[tape]) continue;
             const bool off = (m >> k) & 1u;
-            const uint32_t f = off ? t->card : part_rgb(t, k);
-            char lab[2] = {k < PARTS ? (char)('1' + k) : 'D', 0};
+            const uint32_t f = off ? t->card : tape >= 0 ? t->pal[tape % THEME_PALETTE] : part_rgb(t, k);
+            const char part[2] = {k < PARTS ? (char)('1' + k) : 'D', 0}, track[3] = {'T', (char)('1' + tape), 0};
             const float mx = ARR_MUTE_X0 + k * ARR_MUTE_PITCH;
-            sticker(mx, ARR_HEAD_Y, ARR_MUTE_W, ARR_HEAD_H, f, off, lab);
-            if (off) sh_rect(mx + 5, ARR_HEAD_Y + ARR_HEAD_H / 2.0f + 2, ARR_MUTE_W - 10, 1.5f, ink);  // struck out
+            sticker(mx, ARR_HEAD_Y, ARR_MUTE_W, ARR_HEAD_H, f, off, 0);
+            ui_text(mx + ARR_MUTE_W / 2.0f + (off ? 2 : 0), ARR_HEAD_Y + (off ? 3 : 1), tape >= 0 ? 0.33f : 0.4f, rgba(ink_on(t, f), 0xFF), C2D_AlignCenter, "%s",
+                    tape >= 0 ? track : part);
+            if (off) sh_rect(mx + 4, ARR_HEAD_Y + ARR_HEAD_H / 2.0f + 2, ARR_MUTE_W - 5, 1.5f, ink);  // struck out
         }
         sticker(ARR_DEL_X, ARR_HEAD_Y, ARR_DEL_W, ARR_HEAD_H, t->card, false, "DEL");
     } else if (a->count == 0) {
-        ui_text(ARR_MUTE_X0 + 70, ARR_HEAD_Y + 1, 0.34f, rgba(ink_on(t, t->bg_b), 0xC0), C2D_AlignCenter,
+        ui_text(ARR_MUTE_X0 + 70, ARR_HEAD_Y + 1, 0.34f, on_bg, C2D_AlignCenter,
                 "tap + to add a row");
     }
+    sticker(GRV_CLOSE_X, ARR_HEAD_Y, GRV_CLOSE_W, ARR_HEAD_H, t->pal[0], false, "X");
     // The rows.
     for (int i = 0; i <= a->count && i < SEQ_ARR_ROWS; i++) {
         const float x = ARR_X0 + (i % ARR_COLS) * ARR_PITCH_X, y = ARR_Y0 + (i / ARR_COLS) * ARR_PITCH_Y;
@@ -785,16 +793,19 @@ static void draw_arr(const AppState *app) {
         const SeqArrRow *r = &a->rows[i];
         const uint32_t face = t->pal[r->slot % THEME_PALETTE];
         const bool sel = i == app->arr_sel, playing = i == app->seq.arr_row;
-        sticker(x, y, ARR_CELL_W, ARR_CELL_H, face, false, 0);
+        sticker(x, y, ARR_CELL_W, ARR_CELL_H, app->seq.arr_row >= 0 && !playing ? rgb_lerp(face, t->card, 0.45f) : face, false, 0);  // (the playing one stands out)
         if (playing) {  // fills as the row plays through its repeats
             const float f = (app->seq.arr_rep + (app->seq.step + 1) / (float)seq_len(&app->pattern)) / r->reps;
-            sh_rect(x + 1, y + ARR_CELL_H - 4, (ARR_CELL_W - 2) * (f > 1 ? 1 : f), 3, rgba(ink_on(t, face), 0xFF));
+            sh_rect(x + 1, y + ARR_CELL_H - 5, (ARR_CELL_W - 2) * (f > 1 ? 1 : f), 4, rgba(ink_on(t, face), 0xFF));
         }
         const u32 txt = rgba(ink_on(t, face), 0xFF);
         ui_text(x + 4, y + 1, 0.5f, txt, 0, "%c", 'A' + r->slot);
         if (r->reps > 1) ui_text(x + ARR_CELL_W - 3, y + 3, 0.36f, txt, C2D_AlignRight, "x%d", r->reps);
-        for (int k = 0; k <= PARTS; k++)  // tiny dots: the parts dropped out of this row
+        if (playing) sh_tri(x + 19, y + 7, 4, 0.0f, txt);
+        for (int k = 0; k <= PARTS && !playing; k++)  // tiny dots: the parts dropped out of this row
             if ((r->mutes >> k) & 1u) sh_rect(x + 4 + k * 5, y + ARR_CELL_H - 8, 3, 3, rgba(t->ink, 0xC0));
+        for (int k = 0; k < TAPE_TRACKS && !playing; k++)  // ...and lines: the tape's tracks that play in it
+            if (app->tape.used[k] && !((r->mutes >> (SEQ_ARR_TAPE + k)) & 1u)) sh_rect(x + 4 + k * 7, y + ARR_CELL_H - 4, 6, 1.5f, txt);
         if (sel) {  // the picked row: a thick outline and a corner triangle
             const float ox = x - 3, oy = y - 3, ow = ARR_CELL_W + 6, oh = ARR_CELL_H + 6;
             sh_rect(ox, oy, ow, 2, ink);
@@ -821,7 +832,7 @@ static void draw_grooves(const AppState *app) {
     sticker(GRV_CLOSE_X, GRV_HEAD_Y, GRV_CLOSE_W, GRV_HEAD_H, t->pal[0], false, "X");
     for (int i = 0; i < GROOVES; i++) {
         const int kind = groove_kind(i);
-        const bool on = app->groove_sel[kind] == genre * GROOVES + i;
+        const bool on = groove_here(kind == GROOVE_DRUMS ? PARTS : app->part) == genre * GROOVES + i;  // (it's in the pattern now)
         const uint32_t f = on ? colourful(t, kind) : t->card;
         const float x = GRV_X0 + (kind & 1) * GRV_PITCH_X, y = GRV_Y0 + (kind / 2 * 3 + i % 3) * GRV_PITCH_Y, o = on ? 2 : 0;
         sticker(x, y, GRV_W, GRV_H, f, on, 0);
@@ -829,7 +840,11 @@ static void draw_grooves(const AppState *app) {
         m.angle = on ? s_frame * 0.08f : -1.5708f;
         motif_draw(&m, 0, 1.0f, 0xFF, t->ink, 0);
         ui_text(x + 20 + o, y + o, 0.4f, rgba(ink_on(t, f), 0xFF), 0, "%s", groove_name(genre, i));
-        ui_text(x + GRV_W - 5 + o, y + 1.5f + o, 0.32f, rgba(ink_on(t, f), 0x90), C2D_AlignRight, "%s", groove_kind_name(kind));
+        int part = -1;  // where it is, or whose it would be
+        for (int k = 0; k < PARTS && kind != GROOVE_DRUMS; k++)
+            if (groove_here(k) == genre * GROOVES + i) part = k;
+        if (part >= 0) ui_text(x + GRV_W - 5 + o, y + 1.5f + o, 0.32f, rgba(ink_on(t, f), 0xFF), C2D_AlignRight, "ON PART %d", part + 1);
+        else ui_text(x + GRV_W - 5 + o, y + 1.5f + o, 0.32f, rgba(ink_on(t, f), 0x90), C2D_AlignRight, "%s", groove_kind_name(kind));
     }
 }
 
@@ -1717,18 +1732,30 @@ static void draw_tape_tracks(const AppState *app) {
         sticker(TAPE_TRK_X, y, TAPE_TRK_W, TAPE_TRK_H, face, false, 0);
         const uint32_t ink = ink_on(t, face);
         ui_text(TAPE_TRK_X + 4, y + 3, 0.45f, rgba(ink, 0xFF), 0, "%d", k + 1);
-        // Source chip: what this track records (tap to change).
-        const int src = tp->source[k];
-        const uint32_t sface = src == TAPE_SRC_ALL ? t->card : strip_rgb(t, src);
-        const u32 stext = rgba(ink_on(t, sface), 0xFF);
+        // What's on it.
+        const TapeLabel *l = &app->tape_on[k];
+        const int parts = l->parts & 0xF;
+        const bool all = l->parts & TAPE_HAS_MIX;
+        int one = -1, n = 0;
+        for (int p = 0; p < MIX_STRIPS; p++)
+            if ((parts >> p) & 1) one = p, n++;
+        const uint32_t sface = !tp->used[k] || n != 1 || all ? t->card : strip_rgb(t, one);
+        const u32 stext = rgba(ink_on(t, sface), tp->used[k] ? 0xFF : 0x70);
         const float sx = TAPE_TRK_X + TAPE_SRC_DX, scx = sx + TAPE_SRC_W / 2.0f;
-        sh_card(sx, y + 3, TAPE_SRC_W, 13, rgba(sface, 0xFF), rgba(t->ink, 0xFF), 0);
-        if (src == TAPE_SRC_ALL)
-            ui_text(scx, y + 3.5f, 0.32f, stext, C2D_AlignCenter, "ALL");
-        else if (src == MIX_DRUMS)
-            ui_text(scx, y + 3.5f, 0.32f, stext, C2D_AlignCenter, "DRUMS");
-        else
-            ui_text(scx, y + 3.5f, 0.32f, stext, C2D_AlignCenter, "PART %d", src + 1);
+        sh_card(sx, y + 3, TAPE_SRC_W, 13, rgba(sface, 0xFF), rgba(t->ink, tp->used[k] ? 0xFF : 0x60), 0);
+        char what[12] = "";
+        if (n > 1 && !all) {  // "D+1+2"
+            int c = 0;
+            if ((parts >> MIX_DRUMS) & 1) what[c++] = 'D';
+            for (int p = 0; p < PARTS; p++)
+                if ((parts >> p) & 1) {
+                    if (c) what[c++] = '+';
+                    what[c++] = (char)('1' + p);
+                }
+            what[c] = 0;
+        }
+        ui_text(scx, y + 3.5f, 0.32f, stext, C2D_AlignCenter, "%s",
+                !tp->used[k] ? "EMPTY" : all ? "ALL" : n > 1 ? what : n ? bounce_name(one) : "TAKE");
         // Level meter along the bottom (dim while empty), and a "recording" dot.
         float lv = tp->level[k] * TAPE_SRC_W;
         sh_rect(sx, y + 18, TAPE_SRC_W, 3, rgba(t->ink, tp->used[k] ? 0x30 : 0x12));
@@ -1753,34 +1780,86 @@ static void draw_tape_tools(const AppState *app) {
     const TapeStatus *tp = &app->tape;
     sh_card(TAPE_WIN_X, TAPE_WIN_Y, TAPE_WIN_W, TAPE_WIN_H, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 3);
     const u32 ink = rgba(ink_on(t, t->card), 0xFF);
-    static const char *const kRow[3] = {"BOUNCE", "TRACK", "SAMPLE"};
-    for (int r = 0; r < 3; r++) ui_text(TAPE_WIN_X + 5, TAPE_TOOL_Y + r * TAPE_TOOL_ROW + 4, 0.36f, ink, 0, "%s", kRow[r]);
-    for (int k = 0; k <= TAPE_SOURCES; k++) {
-        static const char *const kName[] = {"1", "2", "3", "DRUM", "ALL"};
-        const BounceState st = bounce_state(k < TAPE_SOURCES ? k : TAPE_SRC_ALL, NULL);
-        const bool busy = st == BOUNCE_WAIT || st == BOUNCE_REC;
-        const uint32_t rgb = k < PARTS ? part_rgb(t, k) : colourful(t, k);
-        const bool lit = st == BOUNCE_ON_TAPE || (busy && ((s_frame / (st == BOUNCE_REC ? 8 : 20)) & 1));
-        const float x = TAPE_TOOL_X + k * TAPE_TOOL_PITCH;
-        sticker(x, TAPE_TOOL_Y, TAPE_TOOL_W, TAPE_TOOL_H, lit ? rgb : t->card, lit, kName[k]);
-        if (!lit) sh_rect(x + 3, TAPE_TOOL_Y + TAPE_TOOL_H - 4, TAPE_TOOL_W - 6, 2, rgba(rgb, 0xFF));
-    }
-    const float y1 = TAPE_TOOL_Y + TAPE_TOOL_ROW, y2 = y1 + TAPE_TOOL_ROW;
+    const float y0 = TAPE_TOOL_Y, y1 = y0 + TAPE_TOOL_ROW, y2 = y1 + TAPE_TOOL_ROW, two = TAPE_TOOL_PITCH + TAPE_TOOL_W;
+    const int k = tp->track, loop = tp->loop[k], slot = app->tape_on[k].slot;
     char label[24];
-    const int loop = tp->loop[tp->track];
-    if (loop) snprintf(label, sizeof(label), "%d: LOOP %d", tp->track + 1, loop);
-    else snprintf(label, sizeof(label), "%d: NO LOOP", tp->track + 1);
-    sticker(TAPE_TOOL_X, y1, TAPE_TOOL_PITCH + TAPE_TOOL_W, TAPE_TOOL_H, loop ? t->pal[tp->track % THEME_PALETTE] : t->card, loop > 0, label);
-    sticker(TAPE_TOOL_X + 2 * TAPE_TOOL_PITCH, y1, 2 * TAPE_TOOL_PITCH + TAPE_TOOL_W, TAPE_TOOL_H, colourful(t, 1), false, "SAVE BAR");
+    snprintf(label, sizeof(label), "TAPE %d", k + 1);
+    ui_text(TAPE_WIN_X + 5, y0 + 4, 0.36f, ink, 0, "BOUNCE");
+    ui_text(TAPE_WIN_X + 5, y1 + 4, 0.36f, ink, 0, "%s", label);
+    ui_text(TAPE_WIN_X + 5, y2 + 4, 0.36f, ink, 0, "SAMPLE");
+    sticker(TAPE_TOOL_X, y0, 4 * TAPE_TOOL_PITCH + TAPE_TOOL_W, TAPE_TOOL_H, t->pal[0], false, "A PART ONTO THE TAPE...");
+    if (loop) snprintf(label, sizeof(label), "LOOPS %d BAR%s", loop, loop > 1 ? "S" : "");
+    else snprintf(label, sizeof(label), "NO LOOP");
+    sticker(TAPE_TOOL_X, y1, two, TAPE_TOOL_H, loop ? t->pal[k % THEME_PALETTE] : t->card, loop > 0, 0);
+    ui_text(TAPE_TOOL_X + two / 2 + (loop ? 2 : 0), y1 + (loop ? 5 : 3), 0.34f, rgba(ink_on(t, loop ? t->pal[k % THEME_PALETTE] : t->card), 0xFF), C2D_AlignCenter, "%s", label);
+    const bool only = tp->used[k] && slot != TAPE_ANY_SLOT;
+    if (only) snprintf(label, sizeof(label), "WITH PATTERN %c", 'A' + slot);
+    else snprintf(label, sizeof(label), tp->used[k] ? "WITH ALL PATTERNS" : "EMPTY");
+    const uint32_t f = only ? t->pal[slot % THEME_PALETTE] : t->card;
+    sticker(TAPE_TOOL_X + 2 * TAPE_TOOL_PITCH, y1, 2 * TAPE_TOOL_PITCH + TAPE_TOOL_W, TAPE_TOOL_H, f, false, 0);
+    ui_text(TAPE_TOOL_X + 2 * TAPE_TOOL_PITCH + (2 * TAPE_TOOL_PITCH + TAPE_TOOL_W) / 2.0f, y1 + 3, 0.34f, rgba(ink_on(t, f), 0xFF), C2D_AlignCenter, "%s", label);
+    sticker(TAPE_TOOL_X, y2, two, TAPE_TOOL_H, colourful(t, 1), false, "SAVE BAR");
     if (!app->tape_sample[0]) {
-        ui_text(TAPE_TOOL_X, y2 + 4, 0.34f, ink, 0, "save a bar, play it on a part");
+        ui_text(TAPE_TOOL_X + 2 * TAPE_TOOL_PITCH, y2 + 4, 0.3f, ink, 0, "the bar under the line");
         return;
     }
-    for (int k = 0; k < PARTS; k++) {
-        char n[2] = {(char)('1' + k), 0};
-        sticker(TAPE_TOOL_X + k * TAPE_TOOL_PITCH, y2, TAPE_TOOL_W, TAPE_TOOL_H, part_rgb(t, k), false, n);
+    for (int p = 0; p < PARTS; p++) {  // ...and onto a part
+        const char n[3] = {'>', (char)('1' + p), 0};
+        sticker(TAPE_TOOL_X + (2 + p) * TAPE_TOOL_PITCH, y2, TAPE_TOOL_W, TAPE_TOOL_H, part_rgb(t, p), false, n);
     }
-    ui_text(TAPE_TOOL_X + PARTS * TAPE_TOOL_PITCH + 1, y2 + 5, 0.3f, ink, 0, "%s", app->tape_sample);
+}
+
+// BOUNCE: what, onto which track, and what happens to what's on that.
+static void draw_bounce(const AppState *app) {
+    const Theme *t = ui_theme();
+    const TapeStatus *tp = &app->tape;
+    sh_card(TAPE_WIN_X, TAPE_WIN_Y, TAPE_WIN_W, TAPE_WIN_H, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 3);
+    const u32 ink = rgba(ink_on(t, t->card), 0xFF);
+    const int src = app->bounce_src, track = app->bounce_track;
+    float at;
+    const BounceState st = bounce_state(&at);
+    if (st != BOUNCE_OFF) {
+        const float cx = TAPE_WIN_X + TAPE_WIN_W / 2.0f;
+        ui_text(cx, TAPE_WIN_Y + 8, 0.5f, ink, C2D_AlignCenter, "%s  >  TAPE %d", bounce_name(src), track + 1);
+        ui_text(cx, TAPE_WIN_Y + 27, 0.38f, ink, C2D_AlignCenter, "%s",
+                st == BOUNCE_READY ? "waiting for silence..." : st == BOUNCE_REC ? "recording the pattern, once" : "...and what rings on after it");
+        const float w = TAPE_WIN_W - 40;
+        sh_rect(TAPE_WIN_X + 20, TAPE_WIN_Y + 45, w, 8, rgba(t->ink, 0x30));
+        sh_rect(TAPE_WIN_X + 20, TAPE_WIN_Y + 45, w * at, 8, rgba(st == BOUNCE_TAIL && ((s_frame / 10) & 1) ? t->ink : t->pal[0], 0xFF));
+        ui_text(cx, TAPE_WIN_Y + 59, 0.36f, ink, C2D_AlignCenter, "tap to cancel");
+        return;
+    }
+    const float y0 = TAPE_TOOL_Y, y1 = y0 + TAPE_TOOL_ROW, y2 = y1 + TAPE_TOOL_ROW;
+    ui_text(TAPE_WIN_X + 5, y0 + 4, 0.36f, ink, 0, "WHAT");
+    ui_text(TAPE_WIN_X + 5, y1 + 4, 0.36f, ink, 0, "ONTO");
+    for (int k = 0; k <= MIX_STRIPS; k++) {
+        static const char *const kName[] = {"1", "2", "3", "DRUM", "ALL"};
+        const int what = k < MIX_STRIPS ? k : TAPE_SRC_ALL;
+        const uint32_t rgb = k < MIX_STRIPS ? strip_rgb(t, k) : colourful(t, k);
+        const bool on = src == what;
+        const float x = TAPE_TOOL_X + k * TAPE_TOOL_PITCH;
+        sticker(x, y0, TAPE_TOOL_W, TAPE_TOOL_H, on ? rgb : t->card, on, kName[k]);
+        if (!on && !bounce_empty(what)) sh_rect(x + 3, y0 + TAPE_TOOL_H - 4, TAPE_TOOL_W - 6, 2, rgba(rgb, 0xFF));
+    }
+    for (int k = 0; k < TAPE_TRACKS; k++) {
+        const char n[3] = {'T', (char)('1' + k), 0};
+        const bool on = track == k;
+        const float x = TAPE_TOOL_X + k * TAPE_TOOL_PITCH;
+        sticker(x, y1, TAPE_TOOL_W, TAPE_TOOL_H, on ? t->pal[k % THEME_PALETTE] : t->card, on, n);
+        if (!on && tp->used[k]) sh_rect(x + 3, y1 + TAPE_TOOL_H - 4, TAPE_TOOL_W - 6, 2, rgba(t->pal[k % THEME_PALETTE], 0xFF));
+    }
+    char label[24];
+    if (!tp->used[track]) {
+        snprintf(label, sizeof(label), "RECORD ONTO TAPE %c", '1' + track);
+        ui_text(TAPE_WIN_X + 5, y2 + 4, 0.36f, ink, 0, "EMPTY");
+        sticker(TAPE_TOOL_X, y2, BNC_GO_X + BNC_GO_W - TAPE_TOOL_X, TAPE_TOOL_H, t->pal[0], false, label);
+        return;
+    }
+    const bool merge = app->bounce_merge;
+    ui_text(TAPE_WIN_X + 5, y2 + 4, 0.3f, ink, 0, "IT'S USED:");
+    sticker(TAPE_TOOL_X, y2, BNC_MERGE_W, TAPE_TOOL_H, merge ? colourful(t, 3) : t->card, merge, "MERGE");
+    sticker(BNC_REPLACE_X, y2, BNC_REPLACE_W, TAPE_TOOL_H, merge ? t->card : colourful(t, 1), !merge, "REPLACE");
+    sticker(BNC_GO_X, y2, BNC_GO_W, TAPE_TOOL_H, t->pal[0], false, "REC");
 }
 
 static void draw_tape_window(const AppState *app) {
@@ -1862,7 +1941,7 @@ static void draw_tape_transport(const AppState *app) {
 
     sticker(TAPE_SMP_X, TAPE_BTN_Y, TAPE_SMP_W, TAPE_BTN_H, tp->bounce && ((s_frame / 12) & 1) ? t->card : colourful(t, 1), app->tape_tools, 0);
     ui_text(TAPE_SMP_X + TAPE_SMP_W / 2.0f + (app->tape_tools ? 2 : 0), TAPE_BTN_Y + (app->tape_tools ? 7 : 5), 0.36f,
-            rgba(ink_on(t, colourful(t, 1)), 0xFF), C2D_AlignCenter, "TOOLS");
+            rgba(ink_on(t, colourful(t, 1)), 0xFF), C2D_AlignCenter, app->bounce_view ? "BACK" : "TOOLS");
 
     // Speed strip: reverse on the left, stop in the middle, normal at 3/4.
     const float sx = TAPE_WIN_X, sw = TAPE_WIN_W;
@@ -1885,7 +1964,7 @@ static void draw_tape_transport(const AppState *app) {
 
 static void draw_tape_page(const AppState *app) {
     draw_tape_tracks(app);
-    app->tape_tools ? draw_tape_tools(app) : draw_tape_window(app);
+    app->bounce_view ? draw_bounce(app) : app->tape_tools ? draw_tape_tools(app) : draw_tape_window(app);
     draw_tape_transport(app);
 }
 
