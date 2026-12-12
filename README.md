@@ -48,7 +48,7 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 | | |
 |---|---|
 | ![SOUND page](docs/images/sound.png) | **SOUND**: tone, echo, reverb and volume; the song's **key** (any root, major, minor, modes, pentatonics, blues); the **arpeggiator** (up, down, up-down, random; 1/8 to 1/32; 1–2 octaves; records into patterns); nine colour themes, and the SONGS browser. |
-| ![SEQ page](docs/images/seq.png) | **SEQ**: a 16-step sequencer with a synth row, accents and eight drum lanes, plus a **piano roll** for melodies, chords and long notes. Eight pattern slots (A–H) of 1, 2 or 4 bars each, arranged into a song. Swing, live recording, and a dice that rolls new grooves. |
+| ![SEQ page](docs/images/seq.png) | **SEQ**: a 16-step sequencer with a synth row, accents and eight drum lanes, plus a **piano roll** for melodies, chords and long notes. Eight pattern slots (A–H) of 1, 2 or 4 bars each, arranged into a song. Swing, live recording, a dice that rolls new grooves, and 48 **ready-made patterns** (drums, basslines, keys, synths) that fit the song's key. |
 | ![SYNTH creature pad](docs/images/synth-creature.png) | **SYNTH**: 21 sounds on two pages, each with a googly-eyed mascot. Drag the mascot around the pad to play its two macros. **DRAW** lets you draw the wave itself. **EDIT** opens any sound up: draw its envelope, play its filter and LFO on XY pads, make it MONO with GLIDE, stack unison, brighten a DX7, MUTATE it, store A and B and MORPH between them. **PRESET** saves and loads your sounds. |
 | ![SYNTH EDIT, drawing the envelope](docs/images/synth-edit.png) | **EDIT**: drag the envelope's handles; FILT and LFO are XY pads (here the LFO's speed and depth, wobbling the filter); VOICE has MONO, GLIDE, UNISON, BRIGHT, MUTATE and A/B MORPH. |
 | ![SYNTH DRAW](docs/images/synth-draw.png) | **DRAW**: draw one cycle of a wave with the stylus and play it on the keys. It changes while the note sounds. |
@@ -87,17 +87,15 @@ at a time, from the keys to the mixdown (also the app playing itself, with
      `.3dsx`), or File → Install CIA.
    - **Android (8.0 or newer):** download `vibe-machine.apk` from the
      release onto the phone and open it (allow installs from your browser or
-     file manager when Android asks). Held upright, both screens sit one
-     above the other at the phone's full width; turned sideways, they sit
-     side by side with the bottom screen as tall as the phone. The bottom
-     screen's own keys play the notes, and the buttons (one strip under the
-     screens upright, a column at each edge sideways) have the rest: **L**, **R**,
-     **OCT- OCT+** and **<SND SND>** (the circle pad's octave and sound
-     steps; SELECT + <SND / SND> bends), **SELECT** and **START**. A gamepad
-     or keyboard works too. Unlike on the 3DS, you can hold a button and
-     touch the screen at the same time. Not yet on Android: the microphone (MIC keeps its
-     placeholder; WAV import works) and typing song names (a new song takes
-     the suggested name). See [docs/ANDROID_PORT.md](docs/ANDROID_PORT.md).
+     file manager when Android asks). It has an interface made for phones:
+     pads you play with all your fingers, and a tab each for patterns,
+     sounds, FX, the mixer, the tape and your songs, upright or sideways.
+     The tutorial's [On Android](docs/TUTORIAL.md#on-android) says where
+     everything is. Prefer the 3DS's two screens and its buttons? SONGS →
+     **3DS LAYOUT**. How it's built: [docs/ANDROID_PORT.md](docs/ANDROID_PORT.md).
+
+     ![Vibe Machine on a phone: the pads, the piano roll, the sounds and the FX pad](docs/images/phone.png)
+
 3. **Play:** D-pad and Y B A X are the keys. Press **START** and the
    starter beat plays. Then follow the [tutorial](docs/TUTORIAL.md).
 
@@ -167,7 +165,9 @@ make STORY=1 TOUR=1  # the feature tour instead
 
 The Android app is the same C code built against a small shim
 (`android/shim`) that stands in for libctru and citro2d: OpenGL ES for
-drawing, AAudio for sound, Android touch and input for hid. It needs JDK 17
+drawing, AAudio for sound, Android touch and input for hid. The phone's
+interface is in `android/phone`, on top of the same `source/core.c` as the
+3DS's. It needs JDK 17
 or newer, the Android SDK with NDK 28.2 and CMake 3.22.1, and the drum kits
 built first:
 
@@ -199,7 +199,7 @@ runs eight probes:
 | fx | Bypass is bit-exact; sweep darkens and brightens; crush quantises; stutter repeats at exactly the tempo-synced length; tape stops and recovers. PUNCH: bypass is bit-exact (and again once DUB has rung out); a press, a quick tap or a sequenced step engages exactly on the next 1/16 (at once when stopped); every LOOP and TRIPLET repeats at exactly its note length, held past the ring's length; REVERSE is the last beat backwards, sample for sample; SHUFFLE permutes the bar's 16ths and repeats the new bar exactly; SCRATCH repeats every beat; OCTAVE UP / DOWN play at 2× / ½×; RISER climbs; GATE opens and shuts on its 16ths; the kills cut what they should; LO-FI dulls and crackles; DUB echoes a dotted 1/8 later, ping-pong; effects combine in order; none of the sixteen clicks going in or out |
 | seq | 16ths land on time, to the sample; sequenced PUNCH-ins reach the audio thread on their step; swing gaps are right; accents hit harder; a queued pattern switches on the bar line; song mode chains the right slots; piano-roll notes hold for their length (over the bar line too), chords sound together, live notes keep the length you held and land where they were heard; a 1/32 arpeggio records every note; slides survive copying; a crowded step never leaves a note hanging; muted parts and drums stay silent |
 | tape | Playback at pitch, an octave up at 2×, reverse, mute, wipe; a track set to one strip records just that strip; a save marks the version it read, so recording on meanwhile keeps the track unsaved |
-| logic | Save files (their safe writing: a cut-off save always leaves one that loads; and older ones still loading), WAV files, dice grooves (always in key), MIC take tidying, sample START/END and slices, resampling, CHOP cuts (uneven, kept in order, pushed by START, auto-cut at the hits, zero-crossing snap; chopped notes keep their slices when the key changes), drum kits, EDIT morph and mutate, drawn waves, presets |
+| logic | Save files (their safe writing: a cut-off save always leaves one that loads; and older ones still loading), WAV files, dice grooves (always in key), the ready-made patterns in every key and scale, MIC take tidying, sample START/END and slices, resampling, CHOP cuts (uneven, kept in order, pushed by START, auto-cut at the hits, zero-crossing snap; chopped notes keep their slices when the key changes), drum kits, EDIT morph and mutate, drawn waves, presets |
 | songs | Song names, listing (sorted, hundreds of songs), save, load, overwrite, delete; the sample library's listing |
 | dual | AMY's oscillators split between two threads at a voice boundary render exactly (bit for bit) what one thread does, however the split moves; the pipeline (one core rendering the next block while the other mixes this one) renders the same, one block later |
 | mix | Each part reaches only its own strip; level, mute and pan are exact; DRIVE squares the wave off and CRUSH steps it while the level stays within a few dB; another strip's effects leave a part bit-for-bit alone; the master echo still reaches every part |
@@ -224,6 +224,7 @@ probe on each push ([workflow](.github/workflows/build.yml)). Pushing a
 | `source/mic.c`, `sampler.c`, `samples.c` | Microphone capture; take tidying, START/END, CHOP slices, resampling; the sample library |
 | `source/songs.c`, `storage.c`, `wav.c` | Named songs, the save format, WAV files |
 | `source/dice.c` | Weighted random grooves |
+| `source/grooves.c` | The ready-made patterns, written as scale steps so they fit any key |
 | `source/ui*.c`, `shapes.c`, `motif.c`, `theme.c` | Both screens, the Memphis drawing kit, the nine themes |
 | `source/main.c` (`VM_STORY`) | The scripted story: fake stylus and buttons through the real handlers |
 | `tools/` | `make-video.sh` (story recording to MP4), `record-window.swift` (one-window screen recorder) |

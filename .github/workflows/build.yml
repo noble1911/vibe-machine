@@ -171,6 +171,7 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
+          prerelease: ${{ contains(github.ref_name, '-') }}  # v0.3.0-beta
           files: |
             out/vibe-machine.3dsx
             out/vibe-machine.cia

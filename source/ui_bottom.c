@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "grooves.h"
 #include "motif.h"
 #include "tape.h"
 #include "shapes.h"
@@ -497,6 +498,8 @@ static void draw_transport(const AppState *app) {
     sh_bar(SEQ_CLEAR_X + SEQ_CLEAR_W / 2.0f, cy, 12, 3, 0.785f, rgba(t->pal[0], 0xFF));
     sh_bar(SEQ_CLEAR_X + SEQ_CLEAR_W / 2.0f, cy, 12, 3, -0.785f, rgba(t->pal[0], 0xFF));
     draw_die(SEQ_DICE_X, TAB_Y, SEQ_DICE_W, t->pal[3]);
+    if (app->dice_hold > 0)  // hold: the pattern library
+        sh_rect(SEQ_DICE_X + 1, TAB_Y + TAB_H - 3, (SEQ_DICE_W - 2) * app->dice_hold / 30.0f, 3, rgba(t->pal[0], 0xFF));
 }
 
 // Is a note that started before `step` still held through it?
@@ -794,9 +797,34 @@ static void draw_arr(const AppState *app) {
     }
 }
 
+// The library of ready-made patterns.
+static void draw_grooves(const AppState *app) {
+    const Theme *t = ui_theme();
+    const int kind = app->groove_kind;
+    for (int k = 0; k < GROOVE_KINDS; k++)
+        sticker(GRV_TAB_X0 + k * GRV_TAB_PITCH, GRV_HEAD_Y, GRV_TAB_W, GRV_HEAD_H, k == kind ? colourful(t, k) : t->card, k == kind,
+                groove_kind_name(k));
+    sticker(GRV_SND_X, GRV_HEAD_Y, GRV_SND_W, GRV_HEAD_H, app->groove_sounds ? colourful(t, 1) : t->card, app->groove_sounds, "+ SOUND");
+    sticker(GRV_CLOSE_X, GRV_HEAD_Y, GRV_CLOSE_W, GRV_HEAD_H, t->pal[0], false, "X");
+    for (int i = 0; i < GROOVES_PER_KIND; i++) {
+        const bool on = app->groove_sel[kind] == i;
+        const uint32_t f = on ? colourful(t, kind) : t->card;
+        const float x = GRV_X0 + (i & 1) * GRV_PITCH_X, y = GRV_Y0 + (i / 2) * GRV_PITCH_Y, o = on ? 2 : 0;
+        sticker(x, y, GRV_W, GRV_H, f, on, 0);
+        Motif m = {.x = x + 10 + o, .y = y + 7 + o, .size = 5, .kind = kKeyMotif[i % MUSIC_KEYS], .rgb = on ? ink_on(t, f) : colourful(t, i + kind)};
+        m.angle = on ? s_frame * 0.08f : -1.5708f;
+        motif_draw(&m, 0, 1.0f, 0xFF, t->ink, 0);
+        ui_text(x + 20 + o, y + o, 0.4f, rgba(ink_on(t, f), 0xFF), 0, "%s", groove_name(kind, i));
+        const char *snd = groove_sound(kind, i);
+        if (snd) ui_text(x + GRV_W - 5 + o, y + 1.5f + o, 0.32f, rgba(ink_on(t, f), 0x90), C2D_AlignRight, "%s", snd);
+    }
+}
+
 static void draw_seq_page(const AppState *app) {
     draw_transport(app);
-    if (app->arr_view)
+    if (app->groove_view)
+        draw_grooves(app);
+    else if (app->arr_view)
         draw_arr(app);
     else if (app->roll_view)
         draw_roll(app);
@@ -1430,7 +1458,7 @@ static void draw_fx_auto(const AppState *app) {
 
 // Each pad's mascot: a little googly-eyed creature for what it does. `lit`
 // = engaged (it moves); `t` drives the motion.
-static void draw_punch_icon(int k, float cx, float cy, float s, uint32_t col, bool lit, float t, const AppState *app) {
+void ui_punch_icon(int k, float cx, float cy, float s, uint32_t col, bool lit, float t, const AppState *app) {
     const Theme *th = ui_theme();
     const u32 c = rgba(col, 0xFF), ink = rgba(th->ink, 0xFF), card = rgba(th->card, 0xFF);
     const bool blink = ((s_frame + k * 23) % 170) < 5;
@@ -1568,7 +1596,7 @@ static void draw_punch_page(const AppState *app) {
         const uint32_t edge = waiting && ((s_frame >> 2) & 1) ? col : t->ink;
         sh_card(x, y, PUNCH_PAD_W, PUNCH_PAD_H, rgba(face, 0xFF), rgba(edge, 0xFF), lit ? 0.0f : 2.0f);
         if (lit) sh_rect(x + 2, y + 2, PUNCH_PAD_W - 4, 3, rgba(0xFFFFFF, (uint8_t)(0x40 + ui_bump() * 0x80)));
-        draw_punch_icon(k, x + 14, y + PUNCH_PAD_H / 2.0f, 8.0f, lit ? t->card : col, lit, (float)s_frame, app);
+        ui_punch_icon(k, x + 14, y + PUNCH_PAD_H / 2.0f, 8.0f, lit ? t->card : col, lit, (float)s_frame, app);
         const uint32_t tc = ink_on(t, face);
         const char *label = punch_label((PunchKind)k);  // (the long ones a size down, to fit)
         ui_text(x + 26, y + 4, strlen(label) > 6 ? 0.36f : 0.4f, rgba(tc, 0xFF), 0, "%s", label);

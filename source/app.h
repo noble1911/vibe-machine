@@ -1,4 +1,4 @@
-// app.h -- state shared between input handling (main.c) and drawing (ui.c).
+// app.h -- the app's state (core.c's g_app), as the front ends read it and draw it.
 #pragma once
 
 #include <stdbool.h>
@@ -69,9 +69,15 @@ typedef struct {
     SeqArrangement arr;         // snapshot of the arrangement, taken each frame
     int arr_sel;                // SONG sheet: the picked row, or -1
     float clear_hold_t;         // 0..1 progress of holding ✕ (undo)
+    bool groove_view;           // SEQ: the library of ready-made patterns (hold the dice), over the rest
+    int groove_kind;            // ...its tab (a GrooveKind)
+    int groove_sel[4];          // ...the last one picked in each tab, or -1
+    bool groove_sounds;         // ...picking one also picks the sound it was written for
+    int dice_hold;              // frames the dice has been held (hold: that library), or -1
     int song_btn_hold;          // frames SONG has been held (hold: open the sheet), or -1
     bool roll_chromatic;        // roll rows: every semitone, or only the scale
     int roll_scroll;            // roll row shown at the bottom
+    int roll_rows;              // how many rows the screen shows
     int roll_active;            // roll note being dragged, or -1
     uint8_t live_pitch[16];     // bit p = MIDI note p is being played live (shown on the roll)
     int slot_hold;              // slot sticker being held (to copy into), or -1
@@ -132,6 +138,7 @@ typedef struct {
     bool song_dirty;            // changes since it was last saved / loaded
     SongInfo songs[SONGS_MAX];  // the SONGS page list
     int song_count, song_sel, song_scroll;
+    int song_rows;              // how many rows the screen shows
     int song_hold;              // SONGS button being held, or -1
     float song_hold_t;
     const char *busy;           // "SAVING..." etc. while a slow job runs, else NULL

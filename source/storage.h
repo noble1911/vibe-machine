@@ -19,7 +19,8 @@
 #include "sounds.h"
 #include "tape.h"
 
-#ifdef VM_STORY
+#if defined(STORAGE_DIR)  // (tests/core_probe: its own folder)
+#elif defined(VM_STORY)
 #define STORAGE_DIR "sdmc:/3ds/vibe-machine-story"  // the scripted demo never touches your files
 #elif defined(__ANDROID__)
 #define STORAGE_DIR "vibe-machine"  // in the app's own folder on the phone (the working directory: android/shim/platform.c)

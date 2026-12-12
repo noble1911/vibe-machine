@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 #include "dice.h"
+#include "grooves.h"
 #include "sampler.h"
 #include "wav.h"
 #include "drawwave.h"
@@ -185,6 +186,44 @@ int main(void) {
         check(storage_save("build/big.vms", &big) && storage_load("build/big.vms", &back) &&
                   memcmp(&big, &back, sizeof(big)) == 0,
               "the biggest possible song saves and loads (fits the file)");
+    }
+
+    // --- grooves: in key and playable in every key and scale -------------------
+    {
+        bool ok = true, home = true;
+        for (int scale = 0; scale < MUSIC_SCALES; scale++)
+            for (int root = 0; root < 12; root++) {
+                music_set_key(root, scale);
+                for (int kind = 0; kind < GROOVE_KINDS; kind++)
+                    for (int i = 0; i < GROOVES_PER_KIND; i++) {
+                        SeqPattern p;
+                        groove_make(kind, i, &p);
+                        bool good = p.len == 16 || p.len == 32 || p.len == 64;
+                        int hits = p.count;
+                        for (int s = 0; s < SEQ_STEPS_MAX; s++) {
+                            if (p.drums[s]) hits++;
+                            if (p.drums[s] && s >= p.len) good = false;
+                        }
+                        good = good && hits >= 4 && p.count <= 64;
+                        for (int n = 0; n < p.count; n++) {
+                            const SeqRollNote *q = &p.notes[n];
+                            good = good && music_in_scale(q->pitch) && q->pitch >= ROLL_LOW && q->pitch <= ROLL_HIGH + 4 && q->step + q->len <= p.len;
+                        }
+                        if (!good && ok) printf("bad groove: %s / %s (scale %d root %d, %d steps)\n", groove_kind_name(kind), groove_name(kind, i), scale, root, p.len);
+                        ok = ok && good;
+                        if (kind == GROOVE_DRUMS) continue;
+                        int first = SEQ_STEPS_MAX;
+                        for (int n = 0; n < p.count; n++)
+                            if (p.notes[n].step < first) first = p.notes[n].step;
+                        bool on_root = false;
+                        for (int n = 0; n < p.count; n++) on_root = on_root || (p.notes[n].step == first && p.notes[n].pitch % 12 == root);
+                        if (!on_root && home) printf("starts off the root: %s (scale %d root %d)\n", groove_name(kind, i), scale, root);
+                        home = home && on_root;
+                    }
+            }
+        music_set_key(0, 0);
+        check(ok, "every groove in every key");
+        check(home, "every groove starts on the key's root");
     }
 
     // --- dice -----------------------------------------------------------------

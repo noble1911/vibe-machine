@@ -9,23 +9,10 @@ recipes to get you making things. It takes about twenty minutes with the
 the [demo video](media/zero-to-song.mp4). The
 [feature tour](media/feature-tour.mp4) shows every feature, one at a time.
 
-**On Android:** everything here works the same way. The 3DS's two screens
-sit one above the other, and the bottom one is the touchscreen. Where this
-guide says D-pad or Y B A X, play the bottom screen's keys (they're the
-same eight notes), with as many fingers as you like: touch several for
-a chord. Turn the phone sideways and the two screens sit side by
-side, the bottom one as tall as the phone, with the buttons in a column at
-each edge (L's side and R's side). Held upright, the strip of buttons
-under the screens has the rest:
-**L**, **R**, **OCT- / OCT+** (circle pad up / down), **<SND / SND>**
-(circle pad left / right; hold **SELECT** with them to bend), **SELECT**
-and **START**. You can hold a button with one thumb while you touch the
-screen with the other. A gamepad or keyboard works too (keyboard: arrows,
-X A, Z B, S X, A Y, Q L, W R, Enter START, Backspace SELECT, I J K L the
-circle pad). The 3D slider and the microphone aren't there yet. If
-Android ever says Vibe Machine isn't responding, choose **Close app**: the
-next time it starts it shows what went wrong (a tap hides it), and keeps a
-copy in its `vibe-machine` folder.
+**On Android** the sounds, the sequencer, the effects and the songs are the
+same, but the controls are the phone's own. Start with
+[On Android](#on-android), which says where everything is; the rest of this
+guide tells you what each thing does.
 
 **Contents:**
 [First sound](#1-your-first-sound) ·
@@ -42,7 +29,8 @@ copy in its `vibe-machine` folder.
 [SONGS](#12-songs-saving-your-work) ·
 [Looks](#13-themes-and-3d) ·
 [Recipes](#14-recipes) ·
-[Troubleshooting](#15-troubleshooting)
+[Troubleshooting](#15-troubleshooting) ·
+[On Android](#on-android)
 
 ---
 
@@ -181,7 +169,8 @@ glide from note to note.
   MINOR PENTA, BLUES**. The 8 keys then play that scale from its root
   (shorter scales carry on into the next octave), chords are built from it
   (the keys show their names: Am, Bdim, F…), the piano roll's scale view
-  shows only its notes, and the dice stay in it. Notes you've already
+  shows only its notes, and the dice and the
+  [ready-made patterns](#ready-made-patterns) stay in it. Notes you've already
   written stay as they are, except a chopped MIC part's: those pick
   slices, so they move to the same steps of the new scale and a break you
   programmed keeps playing the same slices.
@@ -229,7 +218,7 @@ The grid is one bar of 16 steps. From the top:
 | ● | Arm live recording (blinks when armed) |
 | − 112 + | Tempo, 40–240 BPM. Hold − or + to scroll |
 | ✕ | **Tap**: clear the current pattern (in the piano roll, only the current part's notes). **Hold**: **undo** the last pattern edit: a painted stroke, a piano-roll note, a live take, a bar-length change, a clear, a dice roll or a slot copy. Hold again to go further back (up to 8 edits); hold with **L** to redo |
-| Dice | Roll a fresh groove into the current pattern |
+| Dice | **Tap**: roll a fresh groove into the current pattern. **Hold**: open the [ready-made patterns](#ready-made-patterns); hold again to close them |
 
 ### Recording live
 
@@ -334,6 +323,31 @@ The dice don't roll pure noise. Kicks favour the downbeats, snares land on 2
 and 4, hats fill in, accents fall on the beat, and the synth line plays a
 short motif in a pentatonic scale. Roll until something grabs you, then
 edit it.
+
+### Ready-made patterns
+
+**Hold the dice** on SEQ for about half a second and a library of 48 patterns
+opens over the grid, 12 on each tab. Leave the sequencer playing and tap
+through them: each one goes straight into the pattern.
+
+- **DRUMS**: HOUSE, TECHNO, DISCO, BOOM BAP, TRAP, BREAKS, DRUM+BASS, ELECTRO,
+  REGGAETON, FUNK, 2-STEP and BOSSA. These replace the drums and leave the
+  notes alone.
+- **BASS**, **KEYS** and **SYNTH**: basslines, piano and organ chords, and
+  arps, pads, stabs and leads. These replace the notes of the **part you're
+  on**; the drums and the other parts stay. So: a bass on part 1, keys on
+  part 2, a lead on part 3.
+- **The key**: they're written into the key and scale you've set on the SOUND
+  page, and start on its root note or chord. If you change the key afterwards, pick the pattern again (notes that
+  are already written don't move).
+- **+ SOUND**: when it's on, picking a pattern also picks the sound named
+  beside it. Off, it plays with the sound you have.
+- A pattern longer than yours makes yours longer, and what was there repeats;
+  a shorter one repeats to fill it.
+- Hold **✕** to undo, as with any other edit: the notes come back, but a
+  sound picked by **+ SOUND** stays. **X** closes the library.
+
+They're ordinary notes and hits once they're in, so edit them as you like.
 
 ## 6. Parts: three instruments at once
 
@@ -906,3 +920,72 @@ fly out at you.
   notes at once, or bounce a part to tape.
 - **Where are my files?** In `sdmc:/3ds/vibe-machine/`. Songs are folders
   in `songs/`, and the WAVs open in any audio editor.
+
+## On Android
+
+![The PLAY, PATTERN, SOUND and FX tabs on a phone](images/phone.png)
+
+There are no 3DS buttons here: what they did has a button of its own on the
+page that uses it. Along the top, always there: play / stop, record, the
+tempo (- and +), and the visualiser with the song's name: the 3DS's top screen,
+which dances to what you play, FX and PUNCH included.
+Along the bottom, the seven tabs. Most pages also have the four tracks, the
+three parts and the DRUMS; the one you pick stays picked from tab to tab.
+Turn the phone sideways and everything rearranges to fit.
+
+**Playing to people?** Tap the visualiser and it fills the screen, sideways,
+and the phone stays awake. Touch it to throw shapes about; that also brings up
+play / stop and close for a moment. Back closes it too.
+
+![The visualiser filling the screen](images/phone-stage.png)
+
+- **PLAY**: pads in the song's key. Every finger is a note, so a chord is
+  just several fingers. **CHORDS** makes each pad a whole chord (what holding
+  L does on the 3DS). **- OCTAVE +** moves the pads, the key's button opens
+  the key, the scale and the ARP, and the arrows step through sounds. On the
+  DRUMS track the pads are the kit. Touch ● and play to record.
+- **PATTERN**: the drum grid, or a part's piano roll. Tap to add a note or
+  take it away; drag right as you add one to make it longer. **LOUD** and
+  **SLIDE** change what a tap on a note does. **IN KEY** shows only the key's
+  notes; tap it for all of them. **ZOOM** shows half a bar, with bigger
+  steps, and the small picture of the pattern above takes you anywhere in
+  it. **A** to **H** are the patterns: hold one to copy the pattern you're on
+  into it. **1 BAR** goes to 2 and 4 bars. The arrows undo and redo, the die
+  writes something new for this track and ✕ empties it (both can be undone).
+  **RIFFS** opens the [ready-made patterns](#ready-made-patterns): pick the
+  part they're for, press play and tap through them. **KEEP MY SOUND** changes
+  to **AND ITS SOUND** to take each one's sound too.
+  **SONG...** arranges the patterns into a song.
+- **SOUND**: pick a sound and drag on its pad (or scroll its patches, or
+  draw its wave), with a row of keys under it to hear what you're doing.
+  **SHAPE**, **FILTER**, **LFO** and **VOICE** are the 3DS's
+  [EDIT](#edit-shaping-any-sound) sheets. **SAVED** keeps sounds and
+  brings them back. **MIC** is the [sampler](#8-the-sampler-mic): the first
+  time you touch RECORD, Android asks to let the app use the microphone;
+  allow it and touch RECORD again. On the DRUMS track this is the kit.
+- **FX**: **PAD** is the XY pad, **PUNCH** the sixteen punch-in effects;
+  hold several at once, and play the keys under them too. **HOLD** keeps them on when you let go.
+- **MIX**: faders, MUTE and SOLO, and sliders for the track you pick.
+  MIXDOWN is at the top, and the WAV lands in the phone's **Music/Vibe
+  Machine**.
+- **TAPE**: the four-track. Drag the tape to scrub.
+- **SONGS**: save, load, start another, and delete. Names are typed on the
+  keyboard that appears. Your samples and saved sounds are here too, and
+  **LOOK** changes the theme.
+
+Back closes whatever is open; twice in a row, it leaves the app.
+
+**Rather have the 3DS's two screens?** SONGS → **3DS LAYOUT**. Its buttons
+(L, R, SELECT, START, and OCT and SND for the circle pad) sit under the
+screens, or beside them when the phone is sideways, and the rest of this
+guide applies as it's written. **PHONE UI**, on the top screen, brings you
+back.
+
+**A gamepad or keyboard** plays in both: D-pad and Y B A X are the first
+eight notes, L makes chords, R drums, and START plays (on a keyboard: arrows,
+A Z X S, Q, W and Enter).
+
+If Android ever says Vibe Machine isn't responding, choose **Close app**: the
+next time it starts it shows what went wrong (a tap hides it), and keeps a
+copy in its `vibe-machine` folder.
+

@@ -146,6 +146,25 @@ typedef enum {
     ARR_HIT_CELL = ARR_HIT_MUTE + PARTS + 1,  // + row
 } ArrHit;
 
+// SEQ page, the library of ready-made patterns (hold the dice): its tabs,
+// SOUND (takes the sound too) and the close box, then 2 x 6 names.
+#define GRV_HEAD_Y 26
+#define GRV_HEAD_H 15
+#define GRV_TAB_X0 4
+#define GRV_TAB_W 48
+#define GRV_TAB_PITCH 50
+#define GRV_SND_X 210
+#define GRV_SND_W 76
+#define GRV_CLOSE_X 292
+#define GRV_CLOSE_W 22
+#define GRV_X0 4
+#define GRV_Y0 46
+#define GRV_W 152
+#define GRV_H 14
+#define GRV_PITCH_X 157
+#define GRV_PITCH_Y 16
+typedef enum { GRV_HIT_NONE = -1, GRV_HIT_CLOSE, GRV_HIT_SOUND, GRV_HIT_TAB, GRV_HIT_ROW = GRV_HIT_TAB + 4 } GrooveHit;
+
 // SYNTH page: part stickers in the tab row (tap: pick, hold: mute).
 #define PART_TAB_X0 136
 #define PART_TAB_W 58
@@ -473,6 +492,9 @@ void ui_update(const AppState *app, const AudioStats *stats);
 // scaled by the 3D slider (0 = flat). Call once per eye.
 void ui_draw_top(const AppState *app, const AudioStats *stats, const int16_t *scope, float eye);
 void ui_draw_bottom(const AppState *app);
+// The top screen without its stickers: the theme's scene, the waveform, the
+// bursts, and what FX and PUNCH do to them. (The phone UI's visualiser.)
+void ui_draw_scene(const AppState *app, const int16_t *scope, float eye);
 
 // Tell the visuals a key was struck (spawns a burst of motifs).
 void ui_key_struck(int key, PlayMode mode);
@@ -495,6 +517,7 @@ int ui_hit_roll_part(int x, int y);     // part 0..PARTS-1, or -1
 int ui_hit_part_tab(int x, int y);      // SYNTH page part sticker, or -1
 bool ui_hit_seq_part_chip(int x, int y);  // the grid's synth-row chip
 bool ui_hit_roll_keys(int x, int y);
+int ui_hit_groove(int x, int y);  // the pattern library: a GrooveHit (tabs and rows offset by index)
 int ui_hit_arr(int x, int y);  // SONG sheet: an ArrHit
 // Roll cell under (x, y): step 0..15 and row 0..ROLL_ROWS-1 counted up from
 // the bottom. The clamped form always answers (for drags off the edge).
@@ -539,3 +562,6 @@ void ui_synth_pad_pos(int x, int y, float *nx, float *ny);
 void ui_fx_pad_pos(int x, int y, float *nx, float *ny);
 // Slider value (0..1) for a touch at height y.
 float ui_slider_value(int y);
+
+// A PUNCH effect's creature, `s` its radius; `lit` = engaged, `t` = frames.
+void ui_punch_icon(int k, float cx, float cy, float s, uint32_t col, bool lit, float t, const AppState *app);

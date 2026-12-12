@@ -1,18 +1,34 @@
 # Android port
 
-Next: the phone UI. See [ANDROID_UI_PLAN.md](ANDROID_UI_PLAN.md), the step-by-step plan
-kept across sessions.
+The phone's own interface is in `android/phone/`;
+[ANDROID_UI_PLAN.md](ANDROID_UI_PLAN.md) tracks it across sessions.
 
 ## Status
 
-Working: both screens (portrait and landscape), touch, the button strip, gamepads and
-keyboards, sound (AAudio, 48 kHz, two-core AMY), the sequencer, tape,
-FX, saving and loading (autosave, songs; a save as the app goes into the
-background), every theme. Release APKs are signed with the project key.
+Working: the phone UI (every page, portrait and landscape), the 3DS UI with
+its button strip as an option, gamepads and keyboards, sound (AAudio, 48 kHz,
+two-core AMY), the microphone, the sequencer, tape, FX, saving and loading
+(autosave, songs; a save as the app goes into the background), every theme.
+Release APKs are signed with the project key.
 
-Not yet: the microphone (needs RECORD_AUDIO and AAudio input), typing a
-song's name (the shim's `swkbdInputText` takes the suggested name), and
-the 3D slider (one eye only).
+Not yet: importing a WAV from the phone's storage (files must be put in the
+app's folder over USB), haptics, and the 3D slider (one eye only). In the 3DS
+UI a new song still takes the suggested name.
+
+The phone UI: `main.c`'s loop calls `phone_frame()` instead of its own frame
+while `phone_on()`. It's immediate mode: a widget (`widgets.h`) draws itself
+and returns what the fingers did to it in one call. A finger belongs to the
+control it went down on until it lifts; while a sheet is up, only the sheet
+gets fingers. A control's `ID(i)` comes from its file's `FILE_ID` and its line,
+so each page needs a `FILE_ID` of its own. Pages call `core.c` and draw with
+`shapes.c`, in units of dp. Which UI, and the Play page's settings, are kept
+in `vibe-machine/phone.cfg`.
+
+Frame rate: `gfx_gles.c` holds the loop to 60 fps on 90 and 120 Hz screens
+(`pace()`), because `core.c` counts frames, as it does on the 3DS.
+
+The microphone: `mic_android.c` opens an AAudio input stream and resamples it
+to `SAMPLER_RATE`. The permission is asked for through JNI the first time.
 
 Latency: Android builds `audio_out.c` with 24 one-block (128-frame) wave
 buffers, and the shim hands a played buffer back only while the queue is
@@ -47,6 +63,8 @@ Files: `android/shim/` (`3ds.h`, `citro2d.h`, and `sys.c` locks, threads
 and clock; `gfx_gles.c` drawing and text; `ndsp_aaudio.c` sound;
 `platform.c` lifecycle, layout, input and the button strip; `anr_report.c`;
 `mixes_android.c`; `mic_android.c`),
+`android/phone/` (`phone.c` the shell, tabs and sheets; `widgets.c`; a
+`page_*.c` per tab),
 `android/app/` (Gradle, CMake, manifest, icons).
 
 ## The plan
@@ -65,7 +83,7 @@ probes. What ties it to the 3DS is a small API surface:
 | hid: keys, touch, circle pad | `main.c` | multi-touch: bottom-screen touches become the stylus; a button strip gives L/R, the circle pad's four directions, SELECT/START; physical gamepads and keyboards map to every key |
 | `romfs:/drums.bin` | `engine.c` | packed as an APK asset, extracted to app storage on first run |
 | `sdmc:/3ds/vibe-machine` | `storage.h`, `main.c` | app-specific external storage (`/Android/data/<pkg>/files`), so songs and WAVs can be reached over USB |
-| mic | `mic.c` | stubbed in the first version (needs the RECORD_AUDIO runtime permission: later, AAudio input) |
+| mic | `mic.c` | AAudio input, with the RECORD_AUDIO runtime permission |
 | 3D slider, right-eye target | `main.c` | slider reads 0; only the left eye is drawn |
 
 The shim lives in `android/` and provides headers named `3ds.h` and
@@ -78,7 +96,7 @@ starts it on its own thread; `aptMainLoop()` pumps Android events, blocks
 while the app is in the background and returns false on destroy.
 `C3D_FrameEnd` swaps the EGL buffers.
 
-## Screen layout
+## Screen layout (the 3DS UI)
 
 Portrait, both screens at the phone's full width (so the bottom screen,
 the one you play, is 25% bigger than the top), stacked low where thumbs
@@ -144,4 +162,4 @@ publishes both with the 3DS files.
 3. Sounds: AAudio out, sequencer plays.
 4. Storage: save/load, songs, WAV export to app storage.
 5. CI builds a signed APK; release with the 3DS artifacts.
-6. Later: mic via AAudio input, gamepad polish, performance.
+6. Mic via AAudio input (done). Later: gamepad polish, performance.
