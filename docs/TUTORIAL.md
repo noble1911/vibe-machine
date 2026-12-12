@@ -1073,7 +1073,8 @@ page that uses it. Along the top, always there: play / stop, record and the
 tempo (- and +), standing on the **stage**: the 3DS's top screen, which dances
 to what you play, FX and PUNCH included. On it is the sound you're on, as a
 creature: it hops to its own notes, watches your finger, and sleeps while its
-part is muted. On PLAY and SOUND the stage is bigger, with the sound's name and
+part is muted (the others have creatures too: look for them on the mixer, the
+tape and the main menu). On PLAY and SOUND the stage is bigger, with the sound's name and
 the arrows to change it. Tags on it have the song's name, and say when a song's
 rows, the tape or a mixdown are running.
 

@@ -405,7 +405,7 @@ static void drum_grid(R r) {
     const Theme *t = ui_theme();
     const int n = view_steps(), first = view_first();
     const int cells = grid_cells() * n / SEQ_STEPS;  // on screen, in the drums' rows (the accents go by the step)
-    const R names = cut_left(&r, g_phone.wide ? 64 : 50, 0);
+    const R names = cut_left(&r, g_phone.wide ? 76 : 62, 0);
     const float cw = r.w / n, ch = r.h / LANES;
     // Each finger paints along the lane it went down on: what the first cell
     // wasn't.
@@ -451,7 +451,8 @@ static void drum_grid(R r) {
         const uint32_t pal = acc ? t->ink : hue(l + l / 2);
         const bool lit = !acc && g_app.drum_flash[l] > 0;
         if (lit) sh_rect(names.x + 2, y + 2, names.w - 2, ch - 3, opaque(pal));
-        text(names.x + 7, y + ch / 2 - 1, fminf(12, ch * 0.5f), opaque(ink_on(t, lit ? pal : t->card)), LEFT, names.w - 10,
+        if (!acc) drum_shape(l, names.x + 12, y + ch / 2 - 1, fminf(8, ch * 0.3f), lit ? t->card : pal);
+        text(names.x + (acc ? 7 : 23), y + ch / 2 - 1, fminf(12, ch * 0.5f), opaque(ink_on(t, lit ? pal : t->card)), LEFT, names.w - (acc ? 10 : 26),
              acc ? "ACCENT" : drum_lane_name(l));
         const float w = acc ? cw : r.w / cells, gap = w > 14 ? 1 : 0.5f;
         for (int k = 0; k < (acc ? n : cells); k++)  // where you can tap

@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 #include "vm_android.h"
+#include "motif.h"
 #include "phone.h"
 #include "shapes.h"
 #include "ui.h"
@@ -36,6 +37,20 @@ static void track_head(R r, int k) {
     const float x = on.x + 7, w = on.w - 16, y = on.y - 1.5f;
     text(x, y + on.h * (with[0] ? 0.34f : 0.5f), 12, ink, LEFT, w, has);
     if (with[0]) text(x, y + on.h * 0.7f, 9, ink, LEFT, w, with);
+}
+
+// Who's on track k: the drums, or the first part on it.
+static void rider(int k, float x, float y, float size) {
+    const TapeStatus *tp = &g_app.tape;
+    const int parts = g_app.tape_on[k].parts;
+    int who = DRUMS;
+    for (int p = PARTS - 1; p >= 0; p--)
+        if ((parts >> p) & 1) who = p;
+    if ((parts >> DRUMS) & 1) who = DRUMS;
+    const int sound = track_sound(who);
+    const bool asleep = tp->muted[k] || !tp->playing;
+    const float e = asleep ? 0 : fminf(1, 2 * tape_peak(k, (int)(tp->seconds * TAPE_RATE / TAPE_PEAK_BLOCK)));
+    critter(sound < 0 ? MO_CIRCLE : sound_get(sound)->motif, sound + 1, x, y, size, hue(k), e, asleep);
 }
 
 static void lanes(R r) {
@@ -102,6 +117,8 @@ static void lanes(R r) {
     const u32 head = opaque(tp->recording ? hue(0) : t->ink);
     sh_rect(in.x + mid_x - 1.25f, in.y, 2.5f, in.h, head);
     sh_tri(in.x + mid_x, in.y + 6, 8, 1.5708f, head);
+    for (int k = 0; k < TAPE_TRACKS; k++)
+        if (tp->used[k]) rider(k, in.x + mid_x, in.y + (k + 0.55f) * lh, fminf(17, lh * 0.26f));
 }
 
 static void reel(float x, float y, float s, float a, uint32_t rgb) {

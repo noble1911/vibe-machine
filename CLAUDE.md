@@ -79,7 +79,7 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
   `source/` needs a shim version too, or the Android build breaks (CI's
   `android` job). The phone's UI is `android/phone/`: immediate mode, theme
   colours only and always through `hue()` (never white on a white card), buttons
-  `OFF` / `ON` for switches and `ACT` for actions, each group of controls in a `section()` panel, one `FILE_ID` per file, and no 3DS buttons. Keep `#ifdef __ANDROID__` in `source/` to a minimum. The
+  `OFF` / `ON` for switches and `ACT` for actions, each group of controls under a `section()` tag (no box behind it: the confetti shows), lists that can be empty say so with `nobody()`, creatures from `creature.c`, one `FILE_ID` per file, and no 3DS buttons. Keep `#ifdef __ANDROID__` in `source/` to a minimum. Its font is `android/assets/font.ttf` (Fredoka, ASCII only: OFL, text beside it). The
   release signing key is in the repo secrets (`VM_KEYSTORE_*`); never
   commit a keystore.
 - Original visual design only: no copying another product's graphics,

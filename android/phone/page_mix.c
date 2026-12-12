@@ -44,6 +44,7 @@ static void strip(R r, int k) {
     if (button_now(ID(k), g_phone.wide ? col(ms, 2, 0, 4) : row(ms, 2, 0, 4), hue(0), muted, tape >= 0 ? on_tape : "MUTE")) mix_mute(k);
     if (button_now(ID(k), g_phone.wide ? col(ms, 2, 1, 4) : row(ms, 2, 1, 4), hue(3), solo, "SOLO")) mix_solo(k);
     if (fader(ID(k), r, face, &g_app.mix[k].level, mix_default_value(k, MIX_GRAB_FADER), g_app.mix_meter[k], !mix_audible(k))) mix_apply(k);
+    track_creature(k, r.x + r.w / 2 - 1.5f, fader_y(r, g_app.mix[k].level) - 9, 13, on ? t->card : face);  // (riding it)
 }
 
 static void tone_label(char *out, size_t len, float v) {

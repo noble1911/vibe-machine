@@ -46,6 +46,11 @@ void page_home(R r, float w, float h);  // ...the whole screen: r is its safe pa
 void creatures_step(void);  // once a frame
 void creature(int sound, float x, float y, float size, uint32_t rgb, bool lively);
 void track_creature(int track, float x, float y, float size, uint32_t rgb);  // ...a track's: hops to its notes, asleep when muted
+void critter(int kind, int seed, float x, float y, float size, uint32_t rgb, float energy, bool asleep);  // ...any MotifKind, energy 0..1
+void band(float x, float w, float feet, float size);  // all four tracks' in a row
+void nobody(R r, const char *why);  // an empty list: one asleep, and what would fill it
+void drum_shape(int lane, float x, float y, float size, uint32_t rgb);  // the lane's shape, on its pad and wherever it's named (page_play.c)
+int drum_motif(int lane);
 int track_sound(int track);  // -1: the drums
 void phone_scene(R r);  // the theme's scene and the waveform, filling r
 bool phone_awake(void);  // KEEP SCREEN ON

@@ -29,6 +29,8 @@
 Phone g_phone;
 static bool s_on = true, s_loaded, s_awake;
 static float s_w, s_h, s_top;  // the window, in dp, and what a camera takes off its top
+static unsigned s_tab_t;  // when the page last changed, and from which side
+static int s_tab_from;
 static R s_stage_gap;   // the stage's clear part, right of the transport
 static R s_bar_extra;   // landscape: what's left of the top bar, for the tracks
 
@@ -97,6 +99,8 @@ void go_tab(Tab tab) {
         release_all();  // (a finger still on a pad can't let go of it from another page)
         if (g_phone.tab == TAB_FX) fx_pad_release(), punch_lift(PUNCH_ALL);
         settings_save();
+        s_tab_t = g_tick;
+        s_tab_from = tab > g_phone.tab ? 1 : -1;
     }
     g_phone.tab = tab;
     g_app.page = kPage[tab];
@@ -125,7 +129,7 @@ void track_row(R *r) {
         if (creature_button(ID(k), c, track_rgb(k), on, 0, k, label)) pick_track(k);
         // Its level, along the bottom edge; crossed out when it's muted.
         const float m = g_app.mix_meter[k];
-        if (muted) sh_bar(c.x + c.w / 2 + 12, c.y + c.h / 2, c.w - 36, 2, -0.2f, opaque(ui_theme()->ink));
+        if (muted) sh_bar(c.x + c.w / 2 + 12, c.y + c.h / 2, c.w - 36, 2, -0.2f, opaque(ink_on(ui_theme(), on ? track_rgb(k) : ui_theme()->card)));
         else sh_rect(c.x + 5, c.y + c.h - 9, (c.w - 13) * (m > 1 ? 1 : m), 3, opaque(on ? ui_theme()->ink : track_rgb(k)));
     }
 }
@@ -145,8 +149,10 @@ static void tab_bar(R r, bool wide) {
         if (!on) corner(c, pal);
         const float d = on ? 2 : 0;
         const u32 ink = opaque(ink_on(t, face));
-        icon(kIcon[i], c.x + c.w / 2 - 1.5f + d, c.y + (c.h - 3) * 0.37f + d, 19, ink, opaque(face));
-        text(c.x + c.w / 2 - 1.5f + d, c.y + (c.h - 3) * 0.78f + d, 9.5f, ink, CENTER, c.w - 8, kName[i]);
+        const unsigned age = g_tick - s_tab_t;
+        const float hop = on && s_tab_t && age < 16 ? 7 * sinf(age / 16.0f * 3.1416f) : 0;
+        icon(kIcon[i], c.x + c.w / 2 - 1.5f + d, c.y + (c.h - 3) * 0.37f + d - hop, 19, ink, opaque(face));
+        text(c.x + c.w / 2 - 1.5f + d, c.y + (c.h - 3) * 0.78f + d, 9.5f, ink, CENTER, c.w - 13, kName[i]);
     }
 }
 
@@ -264,8 +270,8 @@ static void show(R all, float cy) {
     scene_at(all, cy, fmaxf(all.w / TOP_W, fmaxf(cy / 100, (all.h - cy) / 140)));
     const bool tall = g_phone.show.w > 0;
     const R s = tall ? g_phone.show : s_stage_gap;
-    const float size = tall ? 27 : 14, feet = tall ? s.y + 3 : s.y + s.h - 12;
-    track_creature(g_phone.track, s.x + s.w * (tall ? 0.5f : 0.6f), feet - size * 0.95f, size, track_rgb(g_phone.track));
+    const float size = tall ? 27 : 14, feet = tall ? s.y + 3 : s.y + s.h + 1;
+    track_creature(g_phone.track, tall ? s.x + s.w / 2 : s.x + s.w - 18, feet - size * 0.95f, size, track_rgb(g_phone.track));
 }
 
 // What's on it, as tags in the part left clear. Tapped: it fills the screen.
@@ -275,7 +281,7 @@ static void show_tags(R in) {
     claim_stage(in);
     char name[SONG_NAME_MAX + 4];
     song_label(name, sizeof(name));
-    const float w = fminf(in.w, gfx_android_text_width(name, 10 / 27.6f) + 10);
+    const float w = fminf(in.w - (g_phone.show.w > 0 ? 0 : 36), gfx_android_text_width(name, 10 / 27.6f) + 10);  // (the creature's beside it)
     const R tag = {in.x, in.y + in.h - 14, w, 14};
     sh_rect(tag.x, tag.y - 1.5f, tag.w + 1.5f, tag.h + 1.5f, opaque(t->ink));
     sh_rect(tag.x, tag.y, tag.w, tag.h, opaque(t->card));
@@ -312,6 +318,7 @@ static void stage(R safe) {
     const Theme *t = ui_theme();
     phone_scene((R){0, 0, s_w, s_h});
     const int age = (int)(g_tick - s_stage_touched);
+    band(safe.x + safe.w * 0.1f, safe.w * 0.8f, safe.y + safe.h - 46, 34);
     if (age < STAGE_BUTTONS || g_app.seq.recording) beats(rect(safe.x, safe.y + safe.h - 40, safe.w, 40));
     if (age < STAGE_BUTTONS) {  // (they slide off at the end)
         const float out = age > STAGE_BUTTONS - 12 ? (age - STAGE_BUTTONS + 12) / 12.0f * 80 : 0;
@@ -538,8 +545,7 @@ static void lib_sheet(R r) {
     card(r, t->card, false);
     const R in = {r.x + 2, r.y + 2, r.w - 7, r.h - 7};
     if (!g_app.song_count)
-        text(in.x + in.w / 2, in.y + in.h / 2, 14, opaque(ink_on(t, t->card)), CENTER, in.w - 20,
-             sounds ? "NONE YET: SAVE ONE AND IT'S HERE FOR EVERY SONG" : "NONE YET: RECORD ONE, OR SAVE A BAR OF THE TAPE");
+        nobody(in, sounds ? "NONE YET: SAVE ONE AND IT'S HERE FOR EVERY SONG" : "NONE YET: RECORD ONE, OR SAVE A BAR OF THE TAPE");
     const int hit = list(ID(3), in, &s_lib_scroll, g_app.song_count, 42, lib_row);
     if (hit >= 0) g_app.song_sel = hit;
 }
@@ -603,7 +609,7 @@ static void toast(void) {
 
 // --------------------------------------------------------- the background
 
-#define DRIFTERS 18
+#define DRIFTERS 26
 static void background(void) {
     static Motif m[DRIFTERS];
     static int theme = -1;
@@ -615,14 +621,14 @@ static void background(void) {
         h = s_h;
         Rng rng = {1234u + (uint32_t)theme * 99u};
         for (int i = 0; i < DRIFTERS; i++)
-            m[i] = motif_random(&rng, t, rng_range(&rng, 0, w), rng_range(&rng, 0, h), 10, 26,
+            m[i] = motif_random(&rng, t, rng_range(&rng, 0, w), rng_range(&rng, 0, h), 10, 30,
                                 t->spots ? MO_BIT(MO_SPOT) | MO_BIT(MO_TRI) : MO_ALL & ~MO_BIT(MO_SPOT));
     }
     const u32 a = opaque(t->bg_a), b = opaque(t->bg_b);
     C2D_DrawRectangle(0, 0, 0.5f, w, h, a, a, b, b);
     if (t->grid) sh_grid(0, 0, w, h, 20, opaque(t->grid_rgb));
     for (int i = 0; i < DRIFTERS; i++) {
-        motif_draw(&m[i], 0, 1.0f + 0.12f * ui_bump(), 0xB0, t->ink, 2);
+        motif_draw(&m[i], 0, 1.0f + 0.12f * ui_bump(), 0xE0, t->ink, 2.5f);
         if (!g_app.opt.calm) motif_step(&m[i], w, h);
     }
 }
@@ -694,8 +700,8 @@ void phone_frame(void) {
         return;
     }
     // The transport and the tabs each sit on a band of their own, to the
-    // screen's edge; the page is what's between.
-    const u32 band = opaque(rgb_lerp(rgb_lerp(ui_theme()->bg_a, ui_theme()->bg_b, 0.5f), ui_theme()->ink, 0.6f)), ink = opaque(ui_theme()->ink);
+    // screen's edge (the confetti shows through); the page is what's between.
+    const u32 band = rgba(ui_theme()->ink, 0x70), ink = opaque(ui_theme()->ink);
     if (g_phone.wide) {
         const R tabs = cut_left(&r, 62, 14);
         sh_rect(0, 0, tabs.x + tabs.w + 4, s_h, band);
@@ -718,6 +724,11 @@ void phone_frame(void) {
     sh_rect(left, strip.y + strip.h + 4, s_w - left, 2, ink);
     top_bar(top, g_phone.wide);
     beats(strip);
+    const unsigned age = g_tick - s_tab_t;
+    if (s_tab_t && age < 9) {  // a new page slides in, from its tab's side
+        const float k = 1 - age / 9.0f;
+        r.x += s_tab_from * 36 * k * k;
+    }
     switch (g_phone.tab) {
         case TAB_PLAY: page_play(r); break;
         case TAB_PATTERN: page_pattern(r); break;

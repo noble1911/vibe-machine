@@ -486,8 +486,9 @@ static void kit_page(R r) {
         const u32 i2 = opaque(ink_on(t, f));
         const bool tall = c.h > 52;
         text(c.x + 10 + o, c.y + (tall ? 17 : c.h / 2 - 1) + o, 15, i2, LEFT, c.w * 0.5f, drum_lane_name(k));
-        if (tall) text(c.x + 10 + o, c.y + c.h - 18 + o, 12, i2, LEFT, c.w - 20, drum_lane_sample_name(&g_app.kit, k));
-        else text(c.x + c.w - 12 + o, c.y + c.h / 2 - 1 + o, 11, i2, RIGHT, c.w * 0.45f, drum_lane_sample_name(&g_app.kit, k));
+        if (tall) text(c.x + 10 + o, c.y + c.h - 18 + o, 12, i2, LEFT, c.w - 70, drum_lane_sample_name(&g_app.kit, k));
+        else text(c.x + c.w - 52 + o, c.y + c.h / 2 - 1 + o, 11, i2, RIGHT, c.w * 0.35f, drum_lane_sample_name(&g_app.kit, k));
+        critter(drum_motif(k), k + 40, c.x + c.w - 30 + o, c.y + c.h / 2 - 1 + o, fminf(15, c.h * 0.3f), on || hit ? t->card : pal, hit ? 1 : 0, false);
     }
 }
 

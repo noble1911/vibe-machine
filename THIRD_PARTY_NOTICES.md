@@ -22,4 +22,12 @@ and others). No separate licence for the samples is stated there.
 - Source: https://github.com/nothings/stb (`third_party/stb/stb_truetype.h`, v1.28)
 - Licence: public domain (Unlicense) or MIT, at your choice; the text is at
   the end of the file.
-- Used for: drawing the Android app's text with the phone's own font.
+- Used for: drawing the Android app's text.
+
+## Fredoka (Android build only)
+
+- Source: https://github.com/hafontia/Fredoka-One, the Fredoka project
+  (`android/assets/font.ttf`: weight 600, cut down to the ASCII characters)
+- Licence: SIL Open Font License 1.1 (`android/assets/font-OFL.txt`, which is
+  in the APK too).
+- Used for: the Android app's lettering.
