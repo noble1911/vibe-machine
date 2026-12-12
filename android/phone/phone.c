@@ -24,10 +24,12 @@
 
 #define GAP 6.0f
 #define BAR_H 48.0f
+#define SHOW_H 108.0f  // the open stage under the transport, on PLAY and SOUND
 
 Phone g_phone;
 static bool s_on = true, s_loaded, s_awake;
 static float s_w, s_h, s_top;  // the window, in dp, and what a camera takes off its top
+static R s_stage_gap;   // the stage's clear part, right of the transport
 static R s_bar_extra;   // landscape: what's left of the top bar, for the tracks
 
 // -------------------------------------------------------------- settings
@@ -119,11 +121,11 @@ void track_row(R *r) {
         const bool on = g_phone.track == k, muted = (g_app.seq.muted >> k) & 1u;
         char label[24];
         if (k == DRUMS) snprintf(label, sizeof(label), "DRUMS");
-        else snprintf(label, sizeof(label), "%d %s", k + 1, sound_get(k == g_app.part ? g_app.sound : g_app.parts[k].sound)->name);
-        if (button_now(ID(k), c, track_rgb(k), on, label)) pick_track(k);
+        else snprintf(label, sizeof(label), "%d %s", k + 1, sound_get(track_sound(k))->name);
+        if (creature_button(ID(k), c, track_rgb(k), on, 0, k, label)) pick_track(k);
         // Its level, along the bottom edge; crossed out when it's muted.
         const float m = g_app.mix_meter[k];
-        if (muted) sh_bar(c.x + c.w / 2, c.y + c.h / 2, c.w * 0.8f, 2, -0.2f, opaque(ui_theme()->ink));
+        if (muted) sh_bar(c.x + c.w / 2 + 12, c.y + c.h / 2, c.w - 36, 2, -0.2f, opaque(ui_theme()->ink));
         else sh_rect(c.x + 5, c.y + c.h - 9, (c.w - 13) * (m > 1 ? 1 : m), 3, opaque(on ? ui_theme()->ink : track_rgb(k)));
     }
 }
@@ -151,16 +153,18 @@ static void tab_bar(R r, bool wide) {
 static int16_t s_scope[SCOPE_POINTS];
 
 // The 3DS's top screen (its scene, not its stickers), filling r: the part of
-// it around the waveform, where the bursts fly.
-void phone_scene(R r) {
-    const float dp = platform_dp(), k = fmaxf(r.w / TOP_W, r.h / 124);
+// it around the waveform, where the bursts fly. cy: how far down r that is.
+static void scene_at(R r, float cy, float k) {
+    const float dp = platform_dp();
     clip(r);
-    gfx_android_view(r.x + r.w / 2 - TOP_W / 2.0f * k, r.y + r.h / 2 - 100 * k, k);
+    gfx_android_view(r.x + r.w / 2 - TOP_W / 2.0f * k, r.y + cy - 100 * k, k);
     sh_detail(dp * k);
     ui_draw_scene(&g_app, s_scope, 0);
     gfx_android_begin_phone(dp);
     sh_detail(dp);
 }
+
+void phone_scene(R r) { scene_at(r, r.h / 2, fmaxf(r.w / TOP_W, r.h / 124)); }
 
 static void song_label(char *out, size_t len) {
     snprintf(out, len, "%s%s", g_app.song_name[0] ? g_app.song_name : "NEW SONG", g_app.song_dirty ? " *" : "");
@@ -250,14 +254,25 @@ static void beats(R r) {
 }
 
 static void stage_open(void);
+static void claim_stage(R r) {
+    if (claim(ID((int)r.x), r)) stage_open();
+}
 
-// The visualiser, with the song's name on it. Tapped: it fills the screen.
-static void scope_card(R r) {
+// The stage, behind everything at the top: the scene, and the picked track's
+// creature on it. The transport and the beats are stickers on top.
+static void show(R all, float cy) {
+    scene_at(all, cy, fmaxf(all.w / TOP_W, fmaxf(cy / 100, (all.h - cy) / 140)));
+    const bool tall = g_phone.show.w > 0;
+    const R s = tall ? g_phone.show : s_stage_gap;
+    const float size = tall ? 27 : 14, feet = tall ? s.y + 3 : s.y + s.h - 12;
+    track_creature(g_phone.track, s.x + s.w * (tall ? 0.5f : 0.6f), feet - size * 0.95f, size, track_rgb(g_phone.track));
+}
+
+// What's on it, as tags in the part left clear. Tapped: it fills the screen.
+static void show_tags(R in) {
     const Theme *t = ui_theme();
-    if (claim(ID(0), r)) stage_open();
-    card(r, t->card, false);
-    const R in = {r.x + 2, r.y + 2, r.w - 7, r.h - 7};
-    phone_scene(in);
+    if (g_phone.show.w > 0) claim_stage(rect(0, g_phone.show.y - 62, s_w, 62));
+    claim_stage(in);
     char name[SONG_NAME_MAX + 4];
     song_label(name, sizeof(name));
     const float w = fminf(in.w, gfx_android_text_width(name, 10 / 27.6f) + 10);
@@ -339,7 +354,6 @@ static void tempo(R r) {
 }
 
 static void top_bar(R r, bool wide) {
-    const Theme *t = ui_theme();
     R c = r;
     const bool playing = g_app.seq.playing, rec = g_app.seq.recording;
     const float beat = playing && (g_app.seq.step & 3) == 0 ? 0.3f : 0.0f;
@@ -347,14 +361,8 @@ static void top_bar(R r, bool wide) {
         start_pressed();
     if (icon_button_now(ID(0), cut_left(&c, 46, GAP), hue(0), rec, IC_REC)) record_toggle();
     tempo(cut_left(&c, 128, GAP));
-    if (wide) {
-        const R scope = cut_left(&c, fminf(150, c.w * 0.24f), GAP);
-        scope_card(scope);
-        s_bar_extra = c;
-    } else {
-        scope_card(c);
-        s_bar_extra = (R){0};
-    }
+    show_tags(wide ? cut_left(&c, fminf(150, c.w * 0.24f), GAP) : c);
+    s_bar_extra = wide ? c : (R){0};
 }
 
 // ---------------------------------------------------------------- sheets
@@ -668,6 +676,7 @@ void phone_frame(void) {
     g_phone.bottom = ib / dp;
     s_top = it / dp;
     touch_frame_begin(dp);
+    creatures_step();
     w_open_layer(s_sheet || g_app.busy ? 1 : 0);
     if (g_app.part != g_phone.track && g_phone.track < PARTS) g_phone.track = g_app.part;  // (a song loaded, MIX picked one)
 
@@ -698,9 +707,14 @@ void phone_frame(void) {
         sh_rect(0, tabs.y - 6, s_w, 2, ink);
         tab_bar(tabs, false);
     }
-    const R top = cut_top(&r, BAR_H, 4), strip = cut_top(&r, g_phone.wide ? 32 : 38, 12);
-    const float left = g_phone.wide ? top.x - 8 : 0;
-    sh_rect(left, 0, s_w - left, strip.y + strip.h + 4, band);
+    const R top = cut_top(&r, BAR_H, 4);
+    const bool open = !g_phone.wide && (g_phone.tab == TAB_PLAY || g_phone.tab == TAB_SOUND);
+    R floor = open ? cut_top(&r, SHOW_H, 6) : (R){0};
+    g_phone.show = open ? cut_bottom(&floor, 40, 0) : (R){0};
+    const R strip = cut_top(&r, g_phone.wide ? 32 : 38, 12);
+    const float left = g_phone.wide ? top.x - 8 : 0, past = 58 + 46 + 128 + 3 * GAP;  // (top_bar's)
+    s_stage_gap = rect(top.x + past, top.y, g_phone.wide ? fminf(150, (top.w - past) * 0.24f) : top.w - past, top.h);
+    show(rect(left, 0, s_w - left, strip.y + strip.h + 4), open ? floor.y + floor.h * 0.5f : top.y + top.h / 2);
     sh_rect(left, strip.y + strip.h + 4, s_w - left, 2, ink);
     top_bar(top, g_phone.wide);
     beats(strip);

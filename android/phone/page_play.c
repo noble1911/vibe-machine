@@ -245,7 +245,7 @@ void page_play(R r) {
             if (button(ID(1), col(c, 2, 1, GAP), hue(g_app.arp.on ? 0 : 2), g_app.arp.on ? ON : ACT, key)) sheet_open(key_sheet, 420, 380, "KEY AND ARP");
         }
     } else {
-        sound_stepper(section(&r, 40, drums ? "DRUM KIT" : "SOUND"));
+        sound_stepper(g_phone.show);
         if (!drums) {
             R c = section(&r, 40, "PADS");
             octave_stepper(cut_left(&c, 138, GAP));

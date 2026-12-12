@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "motif.h"
+#include "phone.h"  // (the creatures)
 #include "shapes.h"
 #include "vm_android.h"
 
@@ -339,6 +340,21 @@ static bool press_sticker(int id, R r, uint32_t face, int on, const char *label,
 }
 bool button(int id, R r, uint32_t face, int on, const char *label) { return press_sticker(id, r, face, on, label, 0, false); }
 bool button_now(int id, R r, uint32_t face, int on, const char *label) { return press_sticker(id, r, face, on, label, 0, true); }
+bool creature_button(int id, R r, uint32_t face, int on, int sound, int track, const char *label) {
+    const Theme *t = ui_theme();
+    const bool now = track >= 0, hit = press_sticker(id, r, face, on, "", 0, now);
+    const Finger *f = held(id);
+    const bool down = f && over(f, r), sunk = on == ON || down;
+    const uint32_t bg = down ? lit(face) : on ? face : t->card;
+    const float d = sunk ? SHADOW * 0.7f : 0.0f, size = fminf(11.0f, (r.h - SHADOW) * 0.34f);
+    const float x = r.x + size + 7 + d, y = r.y + (r.h - SHADOW) / 2 + d;
+    const uint32_t body = on || down ? t->card : face;
+    if (now) track_creature(track, x, y + size * 0.15f, size, body);
+    else creature(sound, x, y, size, body, on == ON);
+    const float x0 = x + size + 3, x1 = r.x + r.w - SHADOW - 5 + d;
+    text((x0 + x1) / 2, y, fminf(14.0f, r.h * 0.42f), opaque(ink_on(t, bg)), CENTER, x1 - x0, label);
+    return hit;
+}
 bool icon_button(int id, R r, uint32_t face, int on, Icon ic) { return press_sticker(id, r, face, on, NULL, ic, false); }
 bool icon_button_now(int id, R r, uint32_t face, int on, Icon ic) { return press_sticker(id, r, face, on, NULL, ic, true); }
 

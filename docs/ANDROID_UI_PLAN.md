@@ -135,6 +135,11 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 
 ## Log
 
+- 2026-12-12: the 3DS's charm, first half, after comparing the two side by side:
+  the scene runs behind the whole top bar (`show()`), taller on PLAY and SOUND,
+  and the sounds' mascots are on it, the track buttons and the sound list
+  (`creature.c`). If the user likes it, next: shapes on the drum rows and icons
+  on the FX, lighter panels, a rounder bundled font, small touches.
 - 2026-12-12: from the user's test of v0.3.1-beta, on both front ends: a riff is
   lit only if it's what the pattern has (`groove_here`); a bounce plays the
   pattern once, records the tail and stops, onto a track you pick, MERGE or

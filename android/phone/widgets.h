@@ -102,6 +102,7 @@ void icon(Icon i, float cx, float cy, float s, u32 c, u32 back);
 enum { OFF, ON, ACT };
 bool button(int id, R r, uint32_t face, int on, const char *label);       // on release
 bool button_now(int id, R r, uint32_t face, int on, const char *label);   // as it's touched
+bool creature_button(int id, R r, uint32_t face, int on, int sound, int track, const char *label);  // with its mascot (its track's, or -1)
 bool icon_button(int id, R r, uint32_t face, int on, Icon ic);
 bool icon_button_now(int id, R r, uint32_t face, int on, Icon ic);
 bool icon_repeat(int id, R r, uint32_t face, Icon ic);  // repeats while held
