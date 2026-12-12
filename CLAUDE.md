@@ -39,6 +39,11 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
 
 ## Conventions
 
+- `core.c` holds the app's state (`g_app`, `app.h`) and everything you can do
+  to it; `main.c` is the 3DS front end (buttons, stylus, both screens) and
+  `android/phone/` the phone's. An action belongs in `core.c`, with neither
+  input nor drawing in it, so both can call it. `tests/core_probe.c` drives it
+  on a PC.
 - Keep logic that doesn't touch hardware (like `music.c`) free of 3DS and
   AMY includes, so it can be unit-tested on a PC later.
 - After bumping the AMY submodule, run `python3 tools/gen_patch_names.py`

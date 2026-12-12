@@ -1,0 +1,195 @@
+// core_probe -- the app's actions (core.c) with the real engine and
+// sequencer and no screen: what the 3DS UI and the phone UI both stand on.
+// Built against android/shim's 3ds.h, whose locks and threads are pthreads.
+#include <math.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#include "core.h"
+#include "engine.h"
+#include "mic.h"
+#include "ui.h"
+
+static int s_fails;
+#define CHECK(ok, ...)                            \
+    do {                                          \
+        const bool ok_ = (ok);                    \
+        printf("%s  ", ok_ ? "PASS" : "FAIL");    \
+        printf(__VA_ARGS__);                      \
+        printf("\n");                             \
+        if (!ok_) s_fails++;                      \
+    } while (0)
+
+// ------------------------------------------- what the front ends provide
+static int s_theme;
+void ui_key_struck(int key, PlayMode mode) { (void)key, (void)mode; }
+void ui_seq_struck(int key, bool drum) { (void)key, (void)drum; }
+void ui_set_theme(int index) { s_theme = index; }
+int ui_theme_count(void) { return 9; }
+bool audio_out_init(void) { return true; }
+void audio_out_exit(void) {}
+void audio_out_capture(bool on) { (void)on; }
+int audio_out_capture_read(int16_t *out, int max) { return (void)out, (void)max, 0; }
+uint32_t audio_out_capture_dropped(void) { return 0; }
+bool mic_init(void) { return false; }
+void mic_exit(void) {}
+void mic_start(void) {}
+bool mic_poll(void) { return false; }
+int16_t *mic_stop(int *frames) { return *frames = 0, NULL; }
+bool mic_recording(void) { return false; }
+float mic_level(void) { return 0; }
+int mic_frames(void) { return 0; }
+
+// The sound, on a thread of its own as in the app: engine.c holds a call
+// from the UI back until the audio thread reaches a safe point, so on one
+// thread they'd wait for each other.
+static volatile bool s_quit;
+static pthread_mutex_t s_m = PTHREAD_MUTEX_INITIALIZER;
+static double s_sum;
+static long s_n;
+static void safe_point(void) { seq_advance(engine_block_frames(), engine_sample_rate()); }
+static void *audio(void *arg) {
+    while (!s_quit) {
+        const int16_t *out = engine_render_block(safe_point);
+        pthread_mutex_lock(&s_m);
+        for (int i = 0; i < engine_block_frames() * 2; i++, s_n++) s_sum += (double)out[i] * out[i];
+        pthread_mutex_unlock(&s_m);
+        svcSleepThread(200000);
+    }
+    return arg;
+}
+
+// Frames of the app, each with at least a frame's worth of sound; returns
+// how loud it was.
+static float run(int frames) {
+    pthread_mutex_lock(&s_m);
+    s_sum = 0, s_n = 0;
+    pthread_mutex_unlock(&s_m);
+    for (int f = 1; f <= frames; f++) {
+        core_frame_begin();
+        core_frame_end();
+        core_run_job();
+        for (long n = 0; n < (long)f * (engine_sample_rate() / 60) * 2;) {
+            svcSleepThread(200000);
+            pthread_mutex_lock(&s_m);
+            n = s_n;
+            pthread_mutex_unlock(&s_m);
+        }
+    }
+    pthread_mutex_lock(&s_m);
+    const float rms = (float)sqrt(s_sum / (double)s_n);
+    pthread_mutex_unlock(&s_m);
+    return rms;
+}
+
+int main(void) {
+    if (system("rm -rf build/core && mkdir -p build/core")) return 1;
+    core_init();
+    pthread_t thread;
+    pthread_create(&thread, NULL, audio, NULL);
+    run(2);
+    CHECK(g_app.part == 0 && g_app.sound == 0, "starts on part 1's JUNO");
+
+    const float quiet = run(20);
+    source_press(0, 0);
+    const float loud = run(20);
+    CHECK(loud > quiet + 100, "a key sounds (%.0f -> %.0f)", quiet, loud);
+    CHECK(source_key(0) == 0 && g_app.key_lit[0], "...and is held, and lit");
+    source_release(0);
+    run(2);
+    CHECK(source_key(0) == -1 && !g_app.key_lit[0], "let go: it isn't");
+
+    // Ten fingers, each its own note.
+    for (int f = 0; f < FINGERS; f++) {
+        const int note = music_degree_note(f);
+        source_play(SOURCE_FINGER(f), f % MUSIC_KEYS, PLAY_NOTE, &note, 1);
+    }
+    run(5);
+    bool all = true;
+    for (int f = 0; f < FINGERS; f++) {
+        const int p = music_degree_note(f);
+        all = all && (g_app.live_pitch[p >> 3] >> (p & 7)) & 1;
+    }
+    CHECK(all, "ten fingers hold ten notes");
+    release_all();
+    run(60);
+
+    select_sound(2);
+    set_macro(0, 0.9f);
+    select_sound(3);
+    select_sound(2);
+    CHECK(g_app.sound == 2 && fabsf(g_app.macro[0] - 0.9f) < 0.02f, "a sound comes back as it was left");
+    switch_part(1);
+    CHECK(g_app.part == 1 && g_app.parts[0].sound == 2, "part 2 picked; part 1 keeps its sound");
+
+    // The pattern, and undo.
+    const bool was = cell_on(5, 3);
+    undo_touch();
+    paint_cell(5, 3, !was);
+    undo_touch_end();
+    run(1);
+    CHECK(cell_on(5, 3) == !was, "a drum step painted");
+    undo_step(false);
+    run(1);
+    CHECK(cell_on(5, 3) == was, "...and undone");
+    undo_step(true);
+    run(1);
+    CHECK(cell_on(5, 3) == !was, "...and redone");
+
+    // The roll: draw a note, stretch it, tap it away.
+    const int had = g_app.pattern.count;
+    int at = 0;
+    while (seq_roll_find(g_app.part, at, roll_pitch(6)) >= 0) at++;
+    roll_press(at, 6, false, ROLL_TOOL_DRAW);
+    roll_move(at + 2, 6);
+    roll_lift(ROLL_TOOL_DRAW);
+    undo_touch_end();
+    run(1);
+    const int drawn = seq_roll_find(g_app.part, at, roll_pitch(6));
+    CHECK(drawn >= 0 && g_app.pattern.notes[drawn].len == 3, "a roll note drawn, three steps long");
+    roll_press(at, 6, false, ROLL_TOOL_DRAW);
+    roll_lift(ROLL_TOOL_VEL);
+    run(1);
+    CHECK(g_app.pattern.notes[drawn].vel > 200, "...made loud");
+    roll_press(at, 6, false, ROLL_TOOL_DRAW);
+    roll_lift(ROLL_TOOL_DRAW);
+    undo_touch_end();
+    run(1);
+    CHECK(g_app.pattern.count == had, "...and tapped away");
+
+    start_pressed();
+    run(60);
+    CHECK(g_app.seq.playing && g_app.seq.fired > 0, "it plays (step %d)", g_app.seq.step);
+    start_pressed();
+    run(2);
+    CHECK(!g_app.seq.playing, "it stops");
+
+    // A song, saved, changed and loaded back.
+    change_key(5, 1);
+    seq_set_bpm(97);
+    *mix_value(1, MIX_GRAB_FADER) = 0.3f;
+    mix_apply(1);
+    save_as("PROBE SONG");
+    run(4);
+    CHECK(strcmp(g_app.song_name, "PROBE SONG") == 0 && !g_app.song_dirty, "saved as PROBE SONG");
+    CHECK(g_app.song_count == 1 && g_app.song_sel == 0, "...and listed");
+    song_hold_done(SONG_HIT_NEW);
+    run(4);
+    CHECK(g_app.song_name[0] == 0 && g_app.seq.bpm == 112 && g_app.key_root == 0, "NEW starts afresh");
+    CHECK(song_load_selected(), "load it");
+    run(4);
+    CHECK(g_app.seq.bpm == 97 && g_app.key_root == 5 && g_app.key_scale == 1, "its tempo and key are back");
+    CHECK(fabsf(g_app.mix[1].level - 0.3f) < 0.01f, "its mix is back");
+    CHECK(g_app.parts[0].sound == 2 && cell_on(5, 3) == !was, "its sounds and pattern are back");
+
+    theme_next();
+    CHECK(s_theme == 1, "the next theme");
+    s_quit = true;
+    pthread_join(thread, NULL);
+    core_exit();
+    printf(s_fails ? "\n%d FAILED\n" : "\nall core checks pass\n", s_fails);
+    return s_fails != 0;
+}

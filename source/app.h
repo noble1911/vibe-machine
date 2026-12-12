@@ -1,4 +1,4 @@
-// app.h -- state shared between input handling (main.c) and drawing (ui.c).
+// app.h -- the app's state (core.c's g_app), as the front ends read it and draw it.
 #pragma once
 
 #include <stdbool.h>
@@ -72,6 +72,7 @@ typedef struct {
     int song_btn_hold;          // frames SONG has been held (hold: open the sheet), or -1
     bool roll_chromatic;        // roll rows: every semitone, or only the scale
     int roll_scroll;            // roll row shown at the bottom
+    int roll_rows;              // how many rows the screen shows
     int roll_active;            // roll note being dragged, or -1
     uint8_t live_pitch[16];     // bit p = MIDI note p is being played live (shown on the roll)
     int slot_hold;              // slot sticker being held (to copy into), or -1
@@ -132,6 +133,7 @@ typedef struct {
     bool song_dirty;            // changes since it was last saved / loaded
     SongInfo songs[SONGS_MAX];  // the SONGS page list
     int song_count, song_sel, song_scroll;
+    int song_rows;              // how many rows the screen shows
     int song_hold;              // SONGS button being held, or -1
     float song_hold_t;
     const char *busy;           // "SAVING..." etc. while a slow job runs, else NULL

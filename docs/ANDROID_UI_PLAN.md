@@ -67,16 +67,17 @@ code.
 
 ### 1. Split the logic out of main.c (`source/core.c`)
 
-- [ ] List every function in `main.c` as *action* (changes state or sound),
-      *3DS input* (hid, stylus hit-testing) or *3DS view*. Write the list
-      into this file.
-- [ ] Move `AppState` ownership and the actions into `core.c` / `core.h`,
+- [x] List every function in `main.c` as *action*, *3DS input* or *3DS view*.
+      The list is now `core.h`: what's declared there is an action (grouped
+      by what it acts on); everything left in `main.c` is 3DS input, the
+      frame loop, or the story / demo / tuning builds.
+- [x] Move `AppState` ownership and the actions into `core.c` / `core.h`,
       a group at a time (sound and parts; key and arp; transport; songs and
       autosave; mix; tape and recording; punch and FX automation; undo).
       Each group is one commit; the 3DS build is checked in Azahar after it.
-- [ ] `core.c` builds on a PC: a probe in `tests/` drives a few actions
+- [x] `core.c` builds on a PC: a probe in `tests/` drives a few actions
       (pick a sound, play a note, save and load a song) and checks the state.
-- [ ] Android still runs the 3DS UI on top of it, unchanged.
+- [x] Android still runs the 3DS UI on top of it, unchanged.
 
 Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 
@@ -143,6 +144,9 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 
 ## Log
 
+- 2026-12-12: step 1 done: `source/core.c` (2.5k lines) split out of `main.c`;
+  `tests/core_probe.c` drives it with the real engine. All five 3DS build
+  variants and `make -C tests` pass.
 - 2026-12-12: three fixes from the phone: every other tap was ignored (tabs,
   steps and buttons too; the real cause of the dropped notes), no sound after
   coming back to the app, and mixdowns now also go to Music/Vibe Machine.
