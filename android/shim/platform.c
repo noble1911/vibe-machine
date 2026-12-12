@@ -309,7 +309,11 @@ static void pointer_remove(int i) { s_ptr[i] = s_ptr[--s_nptr]; }
 
 static void pointer_down(int32_t id, float x, float y) {
     if (s_nptr >= MAX_POINTERS) return;
-    s_ptr[s_nptr++] = (Pointer){id, x, y, role_for(x, y), false, false};
+    // First, on its own: role_for() looks through the fingers already down. In
+    // the same expression as s_nptr++ it could see the new slot too, with the
+    // last tap still in it, and so ignored every other tap.
+    const int role = role_for(x, y);
+    s_ptr[s_nptr++] = (Pointer){id, x, y, role, false, false};
 }
 
 static void pointer_up_at(int i) {
@@ -599,6 +603,7 @@ void android_main(struct android_app *app) {
     app->onInputEvent = on_input;
     setup_files();
     anr_report_check(app->activity);
+    mixes_android_init(app->activity);
     pthread_setname_np(pthread_self(), "vm-ui");  // (in the system's thread dumps; after JNI, which names it too)
     // Wait for the first window, so the first frame has somewhere to go.
     while (!gfx_android_ready() && !app->destroyRequested) {

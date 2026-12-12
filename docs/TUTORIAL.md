@@ -629,6 +629,11 @@ stereo WAV file, at full quality:
    `UNTITLED.wav`), replaced each time you mix that song. Copy it off the SD
    card and share it.
 
+**On Android** (10 and later) each mix is also copied to **Music/Vibe
+Machine** on the phone: open it from your Files or music app and share it.
+A message says when it's there. Mixing the same song again adds a numbered
+copy there instead of replacing the last one.
+
 ## 10. The FX page: performance effects
 
 ![FX page with STUTTER](images/fx-stutter.png)

@@ -34,6 +34,7 @@ set(GLUE ${ANDROID_NDK}/sources/android/native_app_glue)
 add_library(vibemachine SHARED
     ${APP_FILES} ${AMY_FILES}
     ${SHIM}/platform.c ${SHIM}/gfx_gles.c ${SHIM}/ndsp_aaudio.c ${SHIM}/sys.c ${SHIM}/mic_android.c ${SHIM}/anr_report.c
+    ${SHIM}/mixes_android.c
     ${GLUE}/android_native_app_glue.c)
 
 target_include_directories(vibemachine PRIVATE

@@ -136,8 +136,11 @@ The [tutorial](docs/TUTORIAL.md) explains every page in detail.
   editor.
 - **On Android** the same folders are in the app's own folder,
   `Android/data/io.github.noble1911.vibemachine/files/vibe-machine/`
-  (reach it from a computer over USB), and mixdowns are at 48 kHz. Going
-  to the home screen saves straight away.
+  (reach it from a computer over USB: phones hide it, and uninstalling the
+  app deletes it). Mixdowns are at 48 kHz and are also copied to the
+  phone's **Music/Vibe Machine** folder (Android 10 and later), where any
+  file or music app finds them. Going to the home screen saves straight
+  away.
 - Song, autosave and preset files are written safely: the new one goes to
   `<file>.new`, the old one steps aside as `<file>.bak`, and only then does
   the new one take its place. Losing power mid-save leaves a complete copy,
