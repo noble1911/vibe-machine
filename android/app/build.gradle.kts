@@ -44,7 +44,7 @@ android {
         }
     }
 
-    sourceSets["main"].assets.srcDirs(drums.parentFile)
+    sourceSets["main"].assets.srcDirs(drums.parentFile, rootProject.file("assets"))  // (and the font)
 
     signingConfigs {
         val ks = System.getenv("VM_KEYSTORE")

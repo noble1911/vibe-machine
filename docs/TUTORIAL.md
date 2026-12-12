@@ -1069,10 +1069,14 @@ themes to tap, and two settings the 3DS doesn't: **LAYOUT** and **KEEP SCREEN
 ON**.
 
 There are no 3DS buttons here: what they did has a button of its own on the
-page that uses it. Along the top, always there: play / stop, record, the
-tempo (- and +), and the visualiser with the song's name: the 3DS's top screen,
-which dances to what you play, FX and PUNCH included. A label on it says when
-a song's rows, the tape or a mixdown are running.
+page that uses it. Along the top, always there: play / stop, record and the
+tempo (- and +), standing on the **stage**: the 3DS's top screen, which dances
+to what you play, FX and PUNCH included. On it is the sound you're on, as a
+creature: it hops to its own notes, watches your finger, and sleeps while its
+part is muted (the others have creatures too: look for them on the mixer, the
+tape and the main menu). On PLAY and SOUND the stage is bigger, with the sound's name and
+the arrows to change it. Tags on it have the song's name, and say when a song's
+rows, the tape or a mixdown are running.
 
 Under those is the **beat strip**, on every page, so you always know where you
 are: **BAR 2/4** is the bar that's playing out of the pattern's bars (with a
@@ -1086,7 +1090,7 @@ Along the bottom, the seven tabs. Most pages also have the four tracks, the
 three parts and the DRUMS; the one you pick stays picked from tab to tab.
 Turn the phone sideways and everything rearranges to fit.
 
-**Playing to people?** Tap the visualiser and it fills the screen, sideways,
+**Playing to people?** Tap the stage and it fills the screen, sideways,
 and the phone stays awake. Touch it to throw shapes about; that also brings up
 play / stop and close for a moment. Back closes it too.
 

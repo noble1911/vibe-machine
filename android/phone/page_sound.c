@@ -7,7 +7,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "motif.h"
 #include "patch_names.h"
 #include "phone.h"
 #include "shapes.h"
@@ -39,14 +38,6 @@ static void pad_card(R r, uint32_t face, float x, float y, const char *xname, co
     text(i.x + i.w - 8, i.y + i.h - 13, 13, ink, RIGHT, i.w * 0.6f, s);
     snprintf(s, sizeof(s), "%s  %s", yname, yval);
     text(i.x + 8, i.y + 13, 13, ink, LEFT, i.w * 0.6f, s);
-}
-
-// The sound's mascot, looking where you point.
-static void mascot(float x, float y, float size, float lx, float ly, bool awake) {
-    const Sound *s = sound_get(g_app.sound);
-    Motif m = {.x = x, .y = y, .angle = sinf(g_tick * 0.03f) * 0.2f, .size = size, .kind = s->motif, .rgb = face_of_part(), .seed = 7};
-    motif_draw(&m, 0, 1.0f + 0.1f * ui_bump(), 0xFF, ui_theme()->ink, 3);
-    sh_eyes(x, y - size * 0.1f, size * 0.26f, lx, ly, !awake && g_tick % 170 < 8, opaque(ui_theme()->ink));
 }
 
 static void set_edit(EditParam p, float v) {
@@ -83,7 +74,7 @@ static void macro_pad(R r) {
     pad_card(r, face_of_part(), x, y, s->macro_name[0], xv, s->macro_name[1], yv);
     const R p = inset(r, 14);
     clip(inset(r, 3));
-    mascot(p.x + x * p.w, p.y + (1 - y) * p.h, on ? 34 : 28, x * 2 - 1, 1 - y * 2, on);
+    creature(g_app.sound, p.x + x * p.w, p.y + (1 - y) * p.h, on ? 34 : 28, face_of_part(), true);
     unclip();
 }
 
@@ -256,11 +247,10 @@ static void sample_pad(R r) {  // SAMPLE: one for each part
 }
 
 static void sound_tiles(R r, int cols) {
-    const Theme *t = ui_theme();
     const int n = sound_count(), rows = (n + cols - 1) / cols;
     for (int i = 0; i < n; i++) {
         const R c = col(row(r, rows, i / cols, 4), cols, i % cols, 4);
-        if (button(ID(i), c, i == g_app.sound ? face_of_part() : hue(i), i == g_app.sound, sound_get(i)->name) && i != g_app.sound) {
+        if (creature_button(ID(i), c, i == g_app.sound ? face_of_part() : hue(i), i == g_app.sound, i, -1, sound_get(i)->name) && i != g_app.sound) {
             select_sound(i);
             audition(music_degree_note(0) + 12 * g_app.octave);
         }
@@ -435,7 +425,7 @@ static void sub_voice(R r) {
 
 static void kit_page(R r) {
     const Theme *t = ui_theme();
-    R head = section(&r, 40, g_phone.wide ? NULL : "DRUM KIT");
+    R head = g_phone.wide ? section(&r, 40, NULL) : g_phone.show;
     if (icon_button(ID(0), cut_left(&head, 46, 2), hue(3), ACT, IC_LEFT)) kit_change(-1);
     if (icon_button(ID(1), cut_right(&head, 46, 2), hue(3), ACT, IC_RIGHT)) kit_change(1);
     card(head, t->card, false);
@@ -496,8 +486,9 @@ static void kit_page(R r) {
         const u32 i2 = opaque(ink_on(t, f));
         const bool tall = c.h > 52;
         text(c.x + 10 + o, c.y + (tall ? 17 : c.h / 2 - 1) + o, 15, i2, LEFT, c.w * 0.5f, drum_lane_name(k));
-        if (tall) text(c.x + 10 + o, c.y + c.h - 18 + o, 12, i2, LEFT, c.w - 20, drum_lane_sample_name(&g_app.kit, k));
-        else text(c.x + c.w - 12 + o, c.y + c.h / 2 - 1 + o, 11, i2, RIGHT, c.w * 0.45f, drum_lane_sample_name(&g_app.kit, k));
+        if (tall) text(c.x + 10 + o, c.y + c.h - 18 + o, 12, i2, LEFT, c.w - 70, drum_lane_sample_name(&g_app.kit, k));
+        else text(c.x + c.w - 52 + o, c.y + c.h / 2 - 1 + o, 11, i2, RIGHT, c.w * 0.35f, drum_lane_sample_name(&g_app.kit, k));
+        critter(drum_motif(k), k + 40, c.x + c.w - 30 + o, c.y + c.h / 2 - 1 + o, fminf(15, c.h * 0.3f), on || hit ? t->card : pal, hit ? 1 : 0, false);
     }
 }
 
@@ -511,7 +502,7 @@ void page_sound(R r) {
         return;
     }
     static const char *const kSub[SUBS] = {"SOUND", "SHAPE", "FILTER", "LFO", "VOICE"};
-    R top = section(&r, 40, g_phone.wide ? NULL : "SOUND"), subs;
+    R top = g_phone.wide ? section(&r, 40, NULL) : g_phone.show, subs;
     if (g_phone.wide) subs = cut_right(&top, top.w * 0.5f, 14);
     else subs = section(&r, 38, "WHAT TO CHANGE");
     for (int k = 0; k < SUBS; k++)

@@ -133,8 +133,16 @@ static void note_pads(int id, R r, int cols, int rows, int first) {
     }
 }
 
+static const uint8_t kDrumMotif[DRUM_LANES] = {MO_TRI_OUTLINE, MO_TRI_STRIPED, MO_CROSS, MO_SQUIGGLE, MO_BOLT, MO_ZIGZAG, MO_TRI, MO_DOTS};
+int drum_motif(int lane) { return kDrumMotif[lane]; }
+void drum_shape(int lane, float x, float y, float size, uint32_t rgb) {
+    const float hit = g_app.drum_flash[lane] > 0 ? 1 : 0;
+    const Motif m = {.x = x, .y = y, .angle = (kDrumMotif[lane] == MO_TRI || kDrumMotif[lane] == MO_TRI_OUTLINE || kDrumMotif[lane] == MO_TRI_STRIPED ? -1.5708f : 0.2f) + hit * 0.5f,
+                     .size = size, .kind = kDrumMotif[lane], .rgb = rgb, .seed = (uint32_t)lane * 977u};
+    motif_draw(&m, 0, 1 + 0.25f * hit, 0xFF, ui_theme()->ink, 0);
+}
+
 static void drum_pads(int id, R r, int cols, int rows) {
-    static const uint8_t kMotif[DRUM_LANES] = {MO_TRI_OUTLINE, MO_TRI_STRIPED, MO_CROSS, MO_SQUIGGLE, MO_BOLT, MO_ZIGZAG, MO_TRI, MO_DOTS};
     const Theme *t = ui_theme();
     Finger *f;
     while ((f = claim(id, r))) {
@@ -156,12 +164,12 @@ static void drum_pads(int id, R r, int cols, int rows) {
         const u32 ink = opaque(ink_on(t, face));
         const float d = on ? 2 : 0, cx = p.x + (p.w - 3) / 2 + d, cy = p.y + (p.h - 3) / 2 + d, s = fminf(p.w, p.h);
         if (p.h > 70) {
-            pad_shape(lane, kMotif[lane], cx, cy + s * 0.04f, s * 0.27f, face, own, on);
+            pad_shape(lane, kDrumMotif[lane], cx, cy + s * 0.04f, s * 0.27f, face, own, on);
             text(p.x + 9 + d, p.y + 17 + d, 16, ink, LEFT, p.w - 14, drum_lane_name(lane));
             text(p.x + 9 + d, p.y + p.h - 16 + d, 11, ink, LEFT, p.w - 18, drum_lane_sample_name(&g_app.kit, lane));
         } else {
             const bool room = p.h > 44;
-            if (room) pad_shape(lane, kMotif[lane], cx, p.y + p.h * 0.64f + d, s * 0.21f, face, own, on);
+            if (room) pad_shape(lane, kDrumMotif[lane], cx, p.y + p.h * 0.64f + d, s * 0.21f, face, own, on);
             text(cx, room ? p.y + 13 + d : cy, room ? 11 : 13, ink, CENTER, p.w - 8, drum_lane_name(lane));
         }
     }
@@ -245,7 +253,7 @@ void page_play(R r) {
             if (button(ID(1), col(c, 2, 1, GAP), hue(g_app.arp.on ? 0 : 2), g_app.arp.on ? ON : ACT, key)) sheet_open(key_sheet, 420, 380, "KEY AND ARP");
         }
     } else {
-        sound_stepper(section(&r, 40, drums ? "DRUM KIT" : "SOUND"));
+        sound_stepper(g_phone.show);
         if (!drums) {
             R c = section(&r, 40, "PADS");
             octave_stepper(cut_left(&c, 138, GAP));

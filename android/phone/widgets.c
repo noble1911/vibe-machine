@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "motif.h"
+#include "phone.h"  // (the creatures)
 #include "shapes.h"
 #include "vm_android.h"
 
@@ -166,9 +167,8 @@ void text(float x, float cy, float size, u32 c, Align a, float max_w, const char
         if (w > max_w) k *= max_w / w;
     }
     const u32 f = a == CENTER ? C2D_AlignCenter : a == RIGHT ? C2D_AlignRight : 0;
-    const float y = cy - 14.2f * k, fat = size * 0.022f;  // twice, a hair apart: the system font is thin
-    ui_text(x - fat, y, k, c, f, "%s", s);
-    ui_text(x + fat, y, k, c, f, "%s", s);
+    const float y = cy - 14.2f * k;
+    ui_text(x, y, k, c, f, "%s", s);
 }
 void textf(float x, float cy, float size, u32 c, Align a, float max_w, const char *fmt, ...) {
     char buf[96];
@@ -184,15 +184,18 @@ void card(R r, uint32_t face, bool sunk) {
     const float d = sunk ? SHADOW * 0.7f : 0.0f;
     sh_card(r.x + d, r.y + d, r.w - SHADOW, r.h - SHADOW, opaque(face), opaque(t->ink), sunk ? 0.0f : SHADOW);
 }
-#define PANEL_TOP(label) ((label) ? 16.0f : 5.0f)
+#define PANEL_TOP(label) ((label) ? 18.0f : 3.0f)
 #define PANEL_FOOT 3.0f  // (and the controls' own shadows)
 #define PANEL_GAP 8.0f
 R panel(R all, const char *label) {
     const Theme *t = ui_theme();
     const float top = PANEL_TOP(label);
-    sh_rect(all.x - 5, all.y, all.w + 7, all.h, opaque(t->ink));
-    sh_rect(all.x - 4, all.y + 1, all.w + 5, all.h - 2, opaque(rgb_lerp(rgb_lerp(t->bg_a, t->bg_b, 0.5f), t->on_bg, 0.16f)));
-    if (label) text(all.x + 1, all.y + 8.5f, 9.5f, opaque(t->on_bg), LEFT, all.w - 4, label);
+    if (label) {
+        const float w = fminf(all.w, gfx_android_text_width(label, 10 / 27.6f) + 14);
+        sh_rect(all.x + w, all.y + 7, all.w - w - 3, 2, rgba(t->on_bg, 0x70));
+        flat(rect(all.x, all.y + 1, w, 14), t->ink, t->ink);
+        text(all.x + w / 2, all.y + 8, 10, opaque(ink_on(t, t->ink)), CENTER, w - 10, label);
+    }
     return rect(all.x, all.y + top, all.w, all.h - top - PANEL_FOOT);
 }
 R section(R *page, float h, const char *label) { return panel(cut_top(page, h + PANEL_TOP(label) + PANEL_FOOT, PANEL_GAP), label); }
@@ -339,6 +342,26 @@ static bool press_sticker(int id, R r, uint32_t face, int on, const char *label,
 }
 bool button(int id, R r, uint32_t face, int on, const char *label) { return press_sticker(id, r, face, on, label, 0, false); }
 bool button_now(int id, R r, uint32_t face, int on, const char *label) { return press_sticker(id, r, face, on, label, 0, true); }
+bool spot_button(int id, R r, uint32_t face, int on, bool now, const char *label, Spot *at) {
+    const Theme *t = ui_theme();
+    const bool hit = press_sticker(id, r, face, on, "", 0, now);
+    const Finger *f = held(id);
+    const bool down = f && over(f, r), sunk = on == ON || down;
+    const uint32_t bg = down ? lit(face) : on ? face : t->card;
+    const float d = sunk ? SHADOW * 0.7f : 0.0f, size = fminf(11.0f, (r.h - SHADOW) * 0.34f);
+    const float x = r.x + size + 7 + d, y = r.y + (r.h - SHADOW) / 2 + d;
+    *at = (Spot){x, y, size, on || down ? t->card : face};
+    const float x0 = x + size + 3, x1 = r.x + r.w - SHADOW - 5 + d;
+    text((x0 + x1) / 2, y, fminf(14.0f, r.h * 0.42f), opaque(ink_on(t, bg)), CENTER, x1 - x0, label);
+    return hit;
+}
+bool creature_button(int id, R r, uint32_t face, int on, int sound, int track, const char *label) {
+    Spot s;
+    const bool hit = spot_button(id, r, face, on, track >= 0, label, &s);
+    if (track >= 0) track_creature(track, s.x, s.y + s.size * 0.15f, s.size, s.rgb);
+    else creature(sound, s.x, s.y, s.size, s.rgb, on == ON);
+    return hit;
+}
 bool icon_button(int id, R r, uint32_t face, int on, Icon ic) { return press_sticker(id, r, face, on, NULL, ic, false); }
 bool icon_button_now(int id, R r, uint32_t face, int on, Icon ic) { return press_sticker(id, r, face, on, NULL, ic, true); }
 
@@ -426,6 +449,7 @@ static bool slide(int id, R r, uint32_t face, float *v, const char *label, const
 bool slider(int id, R r, uint32_t face, float *v, const char *label, const char *value) { return slide(id, r, face, v, label, value, false); }
 bool slider_mid(int id, R r, uint32_t face, float *v, const char *label, const char *value) { return slide(id, r, face, v, label, value, true); }
 
+float fader_y(R r, float v) { return r.y + 13 + (r.h - SHADOW - 26) * (1.0f - v); }
 bool fader(int id, R r, uint32_t face, float *v, float def, float meter, bool dim) {
     static int last_id;
     static unsigned last_tap;

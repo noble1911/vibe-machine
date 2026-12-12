@@ -91,6 +91,7 @@ static void setup_files(void) {
     mkdir(act->internalDataPath, 0700);
     mkdir(s_romfs, 0700);
     unpack_asset("drums.bin");
+    unpack_asset("font.ttf");
     // Songs, saves and WAVs: in the app's folder on shared storage
     // (Android/data/<app>/files), which a computer can reach over USB.
     // Without it (no shared storage), in the app's private folder.

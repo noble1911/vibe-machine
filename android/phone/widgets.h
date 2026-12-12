@@ -80,9 +80,9 @@ void textf(float x, float cy, float size, u32 c, Align a, float max_w, const cha
 void card(R r, uint32_t face, bool sunk);  // a sticker with its hard shadow; returns nothing to press
 void corner(R r, uint32_t rgb);  // a card's bottom right corner, in this colour
 void flat(R r, uint32_t face, uint32_t edge);  // no shadow
-// A group of controls: a panel behind them, with what they're for on its top
-// edge (or no label: NULL). Takes h (plus the panel's edges) off the page and
-// gives back where the controls go, as wide as the page.
+// A group of controls, under a tag that says what they're for and a line
+// across (or no label: NULL, just the space). Takes h (plus the tag) off the
+// page and gives back where the controls go, as wide as the page.
 R section(R *page, float h, const char *label);
 R section_bottom(R *page, float h, const char *label);
 R panel(R all, const char *label);  // ...in a rectangle of your own
@@ -102,6 +102,14 @@ void icon(Icon i, float cx, float cy, float s, u32 c, u32 back);
 enum { OFF, ON, ACT };
 bool button(int id, R r, uint32_t face, int on, const char *label);       // on release
 bool button_now(int id, R r, uint32_t face, int on, const char *label);   // as it's touched
+// A button with room for a figure left of its label: where, how big, and the
+// colour that shows on it.
+typedef struct {
+    float x, y, size;
+    uint32_t rgb;
+} Spot;
+bool spot_button(int id, R r, uint32_t face, int on, bool now, const char *label, Spot *at);
+bool creature_button(int id, R r, uint32_t face, int on, int sound, int track, const char *label);  // with its mascot (its track's, or -1)
 bool icon_button(int id, R r, uint32_t face, int on, Icon ic);
 bool icon_button_now(int id, R r, uint32_t face, int on, Icon ic);
 bool icon_repeat(int id, R r, uint32_t face, Icon ic);  // repeats while held
@@ -111,6 +119,7 @@ int hold_button(int id, R r, uint32_t face, int on, const char *label);
 bool slider(int id, R r, uint32_t face, float *v, const char *label, const char *value);
 bool slider_mid(int id, R r, uint32_t face, float *v, const char *label, const char *value);  // filled from the middle
 // Moves with the finger, from where it was; tapped twice: back to def.
+float fader_y(R r, float v);  // ...where its cap's middle is
 bool fader(int id, R r, uint32_t face, float *v, float def, float meter, bool dim);
 // A pad: true while a finger is on it (x, y 0..1, y up). *lifted: it just let go.
 bool xy_pad(int id, R r, float *x, float *y, bool *lifted);

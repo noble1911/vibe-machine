@@ -64,6 +64,7 @@ static void menu(R r, float w, float h) {
         R side = cut_right(&r, fminf(380, r.w * 0.5f), 16);
         ui_title(r.x + r.w / 2, r.y + r.h * 0.22f, fminf(48, r.w / 7.4f), true);
         const R v = cut_bottom(&r, 18, 0);
+        band(r.x, r.w, r.y + r.h * 0.86f, 26);
         flat(rect(v.x, v.y, 150, 18), t->card, t->ink);
         text(v.x + 75, v.y + 9, 10, opaque(ink_on(t, t->card)), CENTER, 140, app_version());
         menu_buttons(inset(side, 4));
@@ -71,6 +72,7 @@ static void menu(R r, float w, float h) {
     }
     const float top = r.y + r.h - 410 < r.h * 0.5f ? r.y + r.h * 0.5f : r.y + r.h - 410;  // the scene: what the buttons leave
     phone_scene(rect(0, 0, w, top));
+    band(r.x + 10, r.w - 20, top + 2, 26);
     sh_rect(0, top, w, 2, opaque(t->ink));
     ui_title(w / 2, r.y + (top - r.y) * 0.16f, fminf(52, r.w / 7.4f), true);
     cut_top(&r, top - r.y + 18, 0);
@@ -120,7 +122,7 @@ static void mixes(R r) {
     card(r, t->card, false);
     const R in = {r.x + 2, r.y + 2, r.w - 7, r.h - 7};
     if (!g_app.mix_count)
-        text(in.x + in.w / 2, in.y + in.h / 2, 15, opaque(ink_on(t, t->card)), CENTER, in.w - 20, "NO MIXES YET. MIXDOWN, ON THE MIX PAGE, MAKES ONE.");
+        nobody(in, "NO MIXES YET. MIXDOWN, ON THE MIX PAGE, MAKES ONE.");
     const int hit = list(ID(1), in, &s_scroll, g_app.mix_count, LINE_H, mix_row);
     if (hit >= 0) mix_toggle(hit);
 }
@@ -194,7 +196,7 @@ static void about(R r) {
     } kLine[] = {
         {24, "VIBE MACHINE"}, {14, NULL},  {15, "A POCKET SYNTH AND GROOVEBOX, FREE AND OPEN SOURCE"},
         {13, APP_WEBSITE},    {11, "NEW VERSIONS, THE GUIDE AND BUG REPORTS ARE ALL THERE"},
-        {11, "SYNTH ENGINE: AMY (MIT LICENCE)"},
+        {11, "SYNTH ENGINE: AMY (MIT LICENCE)"}, {11, "LETTERING: FREDOKA (SIL OPEN FONT LICENCE)"},
     };
     const int n = (int)(sizeof(kLine) / sizeof(kLine[0]));
     const u32 ink = opaque(ink_on(t, t->card));

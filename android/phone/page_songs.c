@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "motif.h"
 #include "phone.h"
 #include "shapes.h"
 #include "ui.h"
@@ -26,7 +27,11 @@ static void song_row(int i, R r, bool pressed) {
     const uint32_t face = on ? hue(1) : t->card;
     if (on || pressed || (i & 1)) sh_rect(r.x, r.y, r.w, r.h, on ? opaque(face) : rgba(hue(1), pressed ? 0x80 : 0x18));
     const u32 ink = opaque(ink_on(t, face));
-    sh_floppy(r.x + 12, r.y + r.h / 2 - 11, 22, opaque(hue(i + 2)), opaque(t->card), opaque(t->ink));
+    // Each has a face of its own, from its name. The one that's open is awake.
+    static const uint8_t kKind[] = {MO_CIRCLE, MO_TRI, MO_SQUIGGLE, MO_BAR, MO_CROSS, MO_DOTS, MO_RING, MO_ZIGZAG, MO_TRI_OUTLINE};
+    uint32_t h = 7;
+    for (const char *p = s->name; *p; p++) h = h * 31 + (uint8_t)*p;
+    critter(kKind[(h >> 4) % sizeof(kKind)], (int)(h % 97), r.x + 24, r.y + r.h / 2, 12, on ? t->card : hue((int)(h >> 9) & 15), open ? ui_bump() : 0, !open);
     text(r.x + 46, r.y + r.h / 2, 16, ink, LEFT, r.w - 150, s->name);
     if (s->bpm <= 0) return;  // (not read yet)
     textf(r.x + r.w - 14, r.y + r.h * 0.34f, 12, ink, RIGHT, 100, "%d BPM", s->bpm);
@@ -101,7 +106,7 @@ void page_songs(R r) {
     const R in = {r.x + 2, r.y + 2, r.w - 7, r.h - 7};
     if (g_app.lib_samples) return;
     if (!g_app.song_count)
-        text(in.x + in.w / 2, in.y + in.h / 2, 15, opaque(ink_on(t, t->card)), CENTER, in.w - 20, "NO SONGS YET. SAVE PUTS THIS ONE HERE.");
+        nobody(in, "NO SONGS YET. SAVE PUTS THIS ONE HERE.");
     static int sel = -1;
     if (sel != g_app.song_sel) {
         sel = g_app.song_sel;

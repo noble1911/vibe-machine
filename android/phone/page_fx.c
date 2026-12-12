@@ -14,6 +14,7 @@
 #define GAP 6.0f
 
 static uint32_t fx_rgb(int k) { return hue(k + 1); }
+static const uint8_t kMotif[FX_COUNT] = {MO_DOTS, MO_SQUIGGLE, MO_ZIGZAG, MO_RING};  // (as on the 3DS)
 
 // Which bar the steps below belong to, when there's more than one.
 static void bar_button(R *r) {
@@ -74,7 +75,6 @@ static void backdrop(FxKind k, R r) {
 
 static void pad(R r) {
     const Theme *t = ui_theme();
-    static const uint8_t kMotif[FX_COUNT] = {MO_TRI_STRIPED, MO_SQUIGGLE, MO_BOLT, MO_RING};
     const int k = g_app.fx_sel;
     float x, y;
     bool lifted;
@@ -96,12 +96,13 @@ static void pad(R r) {
         const float px = p.x + g_app.fx_x[k] * p.w, py = p.y + (1 - g_app.fx_y[k]) * p.h;
         sh_rect(px - 0.75f, in.y, 1.5f, in.h, rgba(t->ink, 0x50));
         sh_rect(in.x, py - 0.75f, in.w, 1.5f, rgba(t->ink, 0x50));
-        Motif m = {.x = px, .y = py, .angle = g_tick * 0.08f, .size = 26 + ui_bump() * 8, .kind = kMotif[k], .rgb = fx_rgb(k), .seed = 99};
         clip(in);
-        motif_draw(&m, 0, 1, 0xFF, t->ink, 4);
+        critter(kMotif[k], k + 60, px, py, 30, fx_rgb(k), ui_bump(), false);
         unclip();
     } else {
-        textf(in.x + in.w / 2, in.y + in.h / 2, 16, rgba(ink_on(t, t->card), 0xA0), CENTER, in.w - 20, "TOUCH FOR %s", fx_name((FxKind)k));
+        const float s = fminf(34, in.h * 0.15f);
+        critter(kMotif[k], k + 60, in.x + in.w / 2, in.y + in.h / 2 - s * 0.8f, s, fx_rgb(k), 0, true);
+        textf(in.x + in.w / 2, in.y + in.h / 2 + s * 0.6f + 14, 16, opaque(ink_on(t, t->card)), CENTER, in.w - 20, "TOUCH FOR %s", fx_name((FxKind)k));
     }
 }
 
@@ -224,7 +225,10 @@ void page_fx(R r) {
     const R kinds = g_phone.wide ? panel(cut_left(&r, 130, 12), NULL) : box;
     for (int k = 0; k < FX_COUNT; k++) {
         const R q = g_phone.wide ? row(kinds, FX_COUNT, k, GAP) : col(kinds, FX_COUNT, k, GAP);
-        if (button_now(ID(k), q, fx_rgb(k), g_app.fx_sel == k, fx_name((FxKind)k))) {
+        Spot at;
+        const bool hit = spot_button(ID(k), q, fx_rgb(k), g_app.fx_sel == k, true, fx_name((FxKind)k), &at);
+        critter(kMotif[k], k + 60, at.x, at.y, at.size, at.rgb, g_app.fx.on[k] ? 0.5f + 0.5f * ui_bump() : 0, false);
+        if (hit) {
             if (g_app.fx_sel != k && !g_app.fx_latched[g_app.fx_sel] && !g_app.fx_hold) fx_pad_release();
             fx_sticker(k);
         }

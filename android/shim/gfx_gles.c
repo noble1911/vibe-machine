@@ -129,8 +129,9 @@ static unsigned char *read_file(const char *path, long *size) {
 }
 
 static bool font_setup(void) {
-    static const char *const paths[] = {"/system/fonts/Roboto-Regular.ttf", "/system/fonts/NotoSans-Regular.ttf",
-                                        "/system/fonts/DroidSans.ttf"};
+    // Ours (Fredoka, round and chunky as the 3DS's is: android/assets), or the phone's.
+    const char *const paths[] = {vm_romfs_path("font.ttf"), "/system/fonts/Roboto-Regular.ttf", "/system/fonts/NotoSans-Regular.ttf",
+                                 "/system/fonts/DroidSans.ttf"};
     unsigned char *ttf = NULL;
     long size = 0;
     for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]) && !ttf; i++) {
@@ -147,7 +148,7 @@ static bool font_setup(void) {
         stbtt_PackEnd(&pc);
         free(ttf);
     } else {
-        LOG("no system font: text will not show");
+        LOG("no font: text will not show");
     }
     for (int y = ATLAS_PACK_H; y < ATLAS; y++) memset(pixels + y * ATLAS + ATLAS - 4, 0xFF, 4);
     s_white_u = (ATLAS - 2) / (float)ATLAS;
