@@ -135,6 +135,9 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 
 ## Log
 
+- 2026-12-12: colours checked on every page in all nine themes. Actions are in
+  full colour, switches that are off are plain cards with a coloured corner
+  (they were all a pale tint), and a theme's white never marks what's picked.
 - 2026-12-12: from the user's first look: the pads have the 3DS keys' colours
   and turning shapes again; the visualiser is the 3DS's top screen
   (`ui_draw_scene`) and fills the screen when tapped; the key strip is the same

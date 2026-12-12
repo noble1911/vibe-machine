@@ -127,9 +127,10 @@ static void tab_bar(R r, bool wide) {
     for (int i = 0; i < TABS; i++) {
         const R c = wide ? row(r, TABS, i, 4) : col(r, TABS, i, 4);
         const bool on = g_phone.tab == (Tab)i;
-        const uint32_t pal = t->pal[i % THEME_PALETTE], face = on ? pal : rgb_lerp(t->card, pal, 0.14f);
+        const uint32_t pal = hue(i), face = on ? pal : t->card;
         if (claim(ID(i), inset(c, -2)) && !on) go_tab((Tab)i);
         card(c, face, on);
+        if (!on) corner(c, pal);
         const float d = on ? 2 : 0;
         const u32 ink = opaque(ink_on(t, face));
         icon(kIcon[i], c.x + c.w / 2 - 1.5f + d, c.y + (c.h - 3) * 0.37f + d, 19, ink, opaque(face));
@@ -202,11 +203,11 @@ static void stage(R safe) {
         const float out = age > STAGE_BUTTONS - 12 ? (age - STAGE_BUTTONS + 12) / 12.0f * 80 : 0;
         R top = {safe.x, safe.y - out, safe.w, 52};
         const bool playing = g_app.seq.playing;
-        if (icon_button_now(ID(0), cut_left(&top, 64, GAP), t->pal[1], playing, playing ? IC_STOP : IC_PLAY)) {
+        if (icon_button_now(ID(0), cut_left(&top, 64, GAP), hue(1), playing ? ON : ACT, playing ? IC_STOP : IC_PLAY)) {
             start_pressed();
             s_stage_touched = g_tick;
         }
-        if (icon_button(ID(1), cut_right(&top, 64, GAP), t->pal[0], true, IC_CLOSE)) stage_close();
+        if (icon_button(ID(1), cut_right(&top, 64, GAP), hue(0), ACT, IC_CLOSE)) stage_close();
     }
     const int id = ID(2);
     Finger *f;
@@ -223,7 +224,7 @@ static void stage(R safe) {
 
 static void tempo(R r) {
     const Theme *t = ui_theme();
-    const uint32_t face = t->pal[3];
+    const uint32_t face = hue(3);
     R c = r;
     if (icon_repeat(ID(0), cut_left(&c, 38, 2), face, IC_MINUS)) seq_set_bpm(g_app.seq.bpm - 1);
     if (icon_repeat(ID(0), cut_right(&c, 38, 2), face, IC_PLUS)) seq_set_bpm(g_app.seq.bpm + 1);
@@ -243,9 +244,9 @@ static void top_bar(R r, bool wide) {
     R c = r;
     const bool playing = g_app.seq.playing, rec = g_app.seq.recording;
     const float beat = playing && (g_app.seq.step & 3) == 0 ? 0.3f : 0.0f;
-    if (icon_button_now(ID(0), cut_left(&c, 58, GAP), rgb_lerp(t->pal[1], 0xFFFFFF, beat), playing, playing ? IC_STOP : IC_PLAY))
+    if (icon_button_now(ID(0), cut_left(&c, 58, GAP), rgb_lerp(hue(1), 0xFFFFFF, beat), playing ? ON : ACT, playing ? IC_STOP : IC_PLAY))
         start_pressed();
-    if (icon_button_now(ID(0), cut_left(&c, 46, GAP), t->pal[0], rec, IC_REC)) record_toggle();
+    if (icon_button_now(ID(0), cut_left(&c, 46, GAP), hue(0), rec, IC_REC)) record_toggle();
     tempo(cut_left(&c, 128, GAP));
     if (wide) {
         const R scope = cut_left(&c, fminf(150, c.w * 0.24f), GAP);
@@ -289,7 +290,7 @@ static void sheet_draw(void) {
     const R whole = r;
     R c = inset(r, 10);
     R head = cut_top(&c, 34, 6);
-    const bool close = icon_button(ID(0), cut_right(&head, 40, 0), t->pal[0], true, IC_CLOSE);
+    const bool close = icon_button(ID(0), cut_right(&head, 40, 0), hue(0), ACT, IC_CLOSE);
     text(head.x + 4, head.y + head.h / 2, 18, opaque(t->on_bg), LEFT, head.w - 10, s_sheet_title);
     const SheetFn was = s_sheet;
     s_sheet(c);
@@ -306,8 +307,8 @@ static void ask_sheet(R r) {
     const Theme *t = ui_theme();
     text(r.x + r.w / 2, r.y + 18, 15, opaque(t->on_bg), CENTER, r.w - 10, s_ask_q);
     const R b = cut_bottom(&r, 48, 0);
-    if (button(ID(0), col(b, 2, 0, 10), t->card, true, "CANCEL")) sheet_close();
-    if (button(ID(1), col(b, 2, 1, 10), t->pal[0], true, s_ask_yes)) {
+    if (button(ID(0), col(b, 2, 0, 10), t->card, ACT, "CANCEL")) sheet_close();
+    if (button(ID(1), col(b, 2, 1, 10), hue(0), ACT, s_ask_yes)) {
         void (*fn)(void) = s_ask_fn;
         s_sheet = NULL;  // (not sheet_close(): fn may want g_app.confirm_name)
         fn();
@@ -340,24 +341,24 @@ static void type_sheet(R r) {
         const R line = cut_top(&r, kh, 5);
         for (int x = 0; kRows[y][x]; x++) {
             const char label[2] = {kRows[y][x], 0};
-            if (!button_now(ID(y * 10 + x), col(line, 10, x, 4), t->pal[y % THEME_PALETTE], false, label)) continue;
+            if (!button_now(ID(y * 10 + x), col(line, 10, x, 4), hue(y), ACT, label)) continue;
             if (s_untouched) n = 0, s_untouched = false;
             if (n < SONG_NAME_MAX) s_typed[n++] = label[0], s_typed[n] = 0;
         }
         if (y == 3) {  // DELETE takes the last three columns
             const R a = col(line, 10, 7, 4), b = col(line, 10, 9, 4);
-            if (button_now(ID(99), rect(a.x, a.y, b.x + b.w - a.x, a.h), t->pal[0], true, s_untouched ? "CLEAR" : "DELETE")) {
+            if (button_now(ID(99), rect(a.x, a.y, b.x + b.w - a.x, a.h), hue(0), ACT, s_untouched ? "CLEAR" : "DELETE")) {
                 if (s_untouched) s_typed[0] = 0, s_untouched = false;
                 else if (n > 0) s_typed[n - 1] = 0;
             }
         }
     }
     const R line = cut_top(&r, kh, 0);
-    if (button_now(ID(0), col(line, 2, 0, 5), t->card, false, "SPACE") && n > 0 && n < SONG_NAME_MAX) {
+    if (button_now(ID(0), col(line, 2, 0, 5), t->card, ACT, "SPACE") && n > 0 && n < SONG_NAME_MAX) {
         s_untouched = false;
         s_typed[n] = ' ', s_typed[n + 1] = 0;
     }
-    if (button(ID(1), col(line, 2, 1, 5), t->pal[1], true, "OK") && s_typed[0]) {
+    if (button(ID(1), col(line, 2, 1, 5), hue(1), ACT, "OK") && s_typed[0]) {
         char clean[SONG_NAME_MAX + 1];
         song_clean_name(s_typed, clean);
         s_sheet = NULL;
@@ -381,8 +382,8 @@ static char s_lib_name[SONG_NAME_MAX + 1];
 static void lib_row(int i, R r, bool pressed) {
     const Theme *t = ui_theme();
     const bool on = i == g_app.song_sel;
-    const uint32_t face = on ? t->pal[1] : t->card;
-    if (on || pressed || (i & 1)) sh_rect(r.x, r.y, r.w, r.h, on ? opaque(face) : rgba(t->pal[1], pressed ? 0x80 : 0x18));
+    const uint32_t face = on ? hue(1) : t->card;
+    if (on || pressed || (i & 1)) sh_rect(r.x, r.y, r.w, r.h, on ? opaque(face) : rgba(hue(1), pressed ? 0x80 : 0x18));
     text(r.x + 14, r.y + r.h / 2, 15, opaque(ink_on(t, face)), LEFT, r.w - 24, g_app.songs[i].name);
 }
 static void lib_save(void) {
@@ -407,20 +408,20 @@ static void lib_sheet(R r) {
     const Theme *t = ui_theme();
     const bool sounds = s_lib_kind == LIB_SOUNDS;
     R foot = cut_bottom(&r, 44, 8);
-    if (button(ID(0), cut_left(&foot, foot.w * 0.5f, GAP), t->pal[3], true, sounds ? "SAVE THIS SOUND" : "SAVE THE MIC'S")) {
+    if (button(ID(0), cut_left(&foot, foot.w * 0.5f, GAP), hue(3), ACT, sounds ? "SAVE THIS SOUND" : "SAVE THE MIC'S")) {
         char name[SONG_NAME_MAX + 1];
         song_random_name((uint32_t)svcGetSystemTick(), name);
         ask_text(sounds ? "NAME THE SOUND" : "NAME THE SAMPLE", name, lib_named);
         return;
     }
     const bool sel = g_app.song_sel >= 0 && g_app.song_sel < g_app.song_count;
-    if (button(ID(1), col(foot, 2, 0, GAP), t->pal[0], false, "DELETE") && sel) {
+    if (button(ID(1), col(foot, 2, 0, GAP), hue(0), sel ? ACT : OFF, "DELETE") && sel) {
         char q[48];
         snprintf(q, sizeof(q), "DELETE %s?", g_app.songs[g_app.song_sel].name);
         ask(q, "DELETE", lib_delete);
         return;
     }
-    if (button(ID(2), col(foot, 2, 1, GAP), t->pal[1], sel, "LOAD") && sel) {
+    if (button(ID(2), col(foot, 2, 1, GAP), hue(1), sel ? ACT : OFF, "LOAD") && sel) {
         g_app.lib_part = s_lib_part;
         sounds ? load_preset_file(g_app.song_sel) : load_sample(g_app.song_sel);
         g_app.page = PAGE_SYNTH;

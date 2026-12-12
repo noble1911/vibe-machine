@@ -118,7 +118,7 @@ static void note_pads(int id, R r, int cols, int rows, int first) {
         const bool on = (n < 64 && down[n]) || (!g_phone.chords && sounding(pitch));
         // A colour each, as on the 3DS's keys, the first one only for the key's
         // root. A pad that sounds turns into a white card.
-        const uint32_t own = t->pal[in == 0 ? 0 : 1 + (in - 1) % (THEME_PALETTE - 1)], face = on ? t->card : own;
+        const uint32_t i = in == 0 ? 0 : 1 + (in - 1) % (THEME_PALETTE - 1), own = hue(i), face = on ? t->card : t->pal[i];
         card(p, face, on);
         const u32 ink = opaque(ink_on(t, face));
         const float d = on ? 2 : 0, cx = p.x + (p.w - 3) / 2 + d, cy = p.y + (p.h - 3) / 2 + d, s = fminf(p.w, p.h);
@@ -151,7 +151,7 @@ static void drum_pads(int id, R r, int cols, int rows) {
     for (int lane = 0; lane < DRUM_LANES && lane < cols * rows; lane++) {
         const R cell = pad_cell(r, cols, rows, lane % cols, lane / cols), p = {cell.x, cell.y, cell.w - 4, cell.h - 4};
         const bool on = g_app.drum_flash[lane] > 0;
-        const uint32_t own = t->pal[(lane + lane / 2) % THEME_PALETTE], face = on ? t->card : own;
+        const uint32_t i = (lane + lane / 2) % THEME_PALETTE, own = hue(i), face = on ? t->card : t->pal[i];
         card(p, face, on);
         const u32 ink = opaque(ink_on(t, face));
         const float d = on ? 2 : 0, cx = p.x + (p.w - 3) / 2 + d, cy = p.y + (p.h - 3) / 2 + d, s = fminf(p.w, p.h);
@@ -183,21 +183,21 @@ static void key_sheet(R r) {
     cut_top(&r, 18, 0);
     R roots = cut_top(&r, h * 2 + 5, 8);
     for (int k = 0; k < 12; k++)
-        if (button(ID(k), col(row(roots, 2, k / 6, 5), 6, k % 6, 5), t->pal[1], g_app.key_root == k, music_root_name(k)))
+        if (button(ID(k), col(row(roots, 2, k / 6, 5), 6, k % 6, 5), hue(1), g_app.key_root == k, music_root_name(k)))
             change_key(k, g_app.key_scale);
     R scales = cut_top(&r, h * 4 + 15, 10);
     for (int k = 0; k < MUSIC_SCALES; k++)
-        if (button(ID(k), col(row(scales, 4, k / 2, 5), 2, k % 2, 5), t->pal[3], g_app.key_scale == k, music_scale_name(k)))
+        if (button(ID(k), col(row(scales, 4, k / 2, 5), 2, k % 2, 5), hue(3), g_app.key_scale == k, music_scale_name(k)))
             change_key(g_app.key_root, k);
     text(r.x + 2, r.y + 6, 12, on_bg, LEFT, r.w, "ARPEGGIATOR: PLAYS THE NOTES YOU HOLD, ONE BY ONE");
     cut_top(&r, 18, 0);
     static const char *const kMode[ARP_MODES] = {"UP", "DOWN", "UP-DOWN", "RANDOM"};
     static const char *const kRate[ARP_RATES] = {"1/8", "1/16", "1/32"};
     const R arp = cut_top(&r, h, 0);
-    if (button(ID(0), col(arp, 4, 0, 5), t->pal[0], g_app.arp.on, g_app.arp.on ? "ON" : "OFF")) sound_row(SND_HIT_ARP_ON);
-    if (button(ID(1), col(arp, 4, 1, 5), t->pal[2], false, kMode[g_app.arp.mode])) sound_row(SND_HIT_ARP_MODE);
-    if (button(ID(2), col(arp, 4, 2, 5), t->pal[2], false, kRate[g_app.arp.rate])) sound_row(SND_HIT_ARP_RATE);
-    if (button(ID(3), col(arp, 4, 3, 5), t->pal[2], false, g_app.arp.octaves == 2 ? "2 OCT" : "1 OCT")) sound_row(SND_HIT_ARP_OCT);
+    if (button(ID(0), col(arp, 4, 0, 5), hue(0), g_app.arp.on, g_app.arp.on ? "ON" : "OFF")) sound_row(SND_HIT_ARP_ON);
+    if (button(ID(1), col(arp, 4, 1, 5), hue(2), ACT, kMode[g_app.arp.mode])) sound_row(SND_HIT_ARP_MODE);
+    if (button(ID(2), col(arp, 4, 2, 5), hue(2), ACT, kRate[g_app.arp.rate])) sound_row(SND_HIT_ARP_RATE);
+    if (button(ID(3), col(arp, 4, 3, 5), hue(2), ACT, g_app.arp.octaves == 2 ? "2 OCT" : "1 OCT")) sound_row(SND_HIT_ARP_OCT);
 }
 
 // -------------------------------------------------------------- the page
@@ -209,9 +209,9 @@ static void sound_stepper(R r) {
     const bool drums = g_phone.track == DRUMS, bank = sound_get(g_app.sound)->kind == SOUND_BANK;
     const uint32_t face = track_rgb(g_phone.track);
     int d = 0;
-    if (icon_button(ID(0), cut_left(&r, 44, 2), face, true, IC_LEFT)) d = -1;
-    if (icon_button(ID(1), cut_right(&r, 44, 2), face, true, IC_RIGHT)) d = 1;
-    if (button(ID(2), r, t->card, true, drums ? drum_kit_name(g_app.kit.kit) : sound_name())) go_tab(TAB_SOUND);
+    if (icon_button(ID(0), cut_left(&r, 44, 2), face, ACT, IC_LEFT)) d = -1;
+    if (icon_button(ID(1), cut_right(&r, 44, 2), face, ACT, IC_RIGHT)) d = 1;
+    if (button(ID(2), r, t->card, ACT, drums ? drum_kit_name(g_app.kit.kit) : sound_name())) go_tab(TAB_SOUND);
     if (!d) return;
     if (drums) kit_change(d);
     else if (bank) change_patch(g_app.patch + d);
@@ -220,8 +220,8 @@ static void sound_stepper(R r) {
 
 static void octave_stepper(R r) {
     const Theme *t = ui_theme();
-    if (icon_button_now(ID(0), cut_left(&r, 40, 2), t->pal[3], false, IC_MINUS) && g_app.octave > MUSIC_OCTAVE_MIN) g_app.octave--;
-    if (icon_button_now(ID(1), cut_right(&r, 40, 2), t->pal[3], false, IC_PLUS) && g_app.octave < MUSIC_OCTAVE_MAX) g_app.octave++;
+    if (icon_button_now(ID(0), cut_left(&r, 40, 2), hue(3), ACT, IC_MINUS) && g_app.octave > MUSIC_OCTAVE_MIN) g_app.octave--;
+    if (icon_button_now(ID(1), cut_right(&r, 40, 2), hue(3), ACT, IC_PLUS) && g_app.octave < MUSIC_OCTAVE_MAX) g_app.octave++;
     card(r, t->card, false);
     const u32 ink = opaque(ink_on(t, t->card));
     textf(r.x + r.w / 2 - 1.5f, r.y + r.h * 0.36f, 14, ink, CENTER, r.w - 6, "%+d", g_app.octave);
@@ -241,16 +241,16 @@ void page_play(R r) {
         } else {
             sound_stepper(cut_left(&c, c.w * 0.4f, GAP));
             octave_stepper(cut_left(&c, 138, GAP));
-            if (button(ID(0), col(c, 2, 0, GAP), t->pal[0], g_phone.chords, "CHORDS")) g_phone.chords = !g_phone.chords;
-            if (button(ID(1), col(c, 2, 1, GAP), t->pal[2], g_app.arp.on, key)) sheet_open(key_sheet, 420, 380, "KEY AND ARP");
+            if (button(ID(0), col(c, 2, 0, GAP), hue(0), g_phone.chords, "CHORDS")) g_phone.chords = !g_phone.chords;
+            if (button(ID(1), col(c, 2, 1, GAP), hue(g_app.arp.on ? 0 : 2), g_app.arp.on ? ON : ACT, key)) sheet_open(key_sheet, 420, 380, "KEY AND ARP");
         }
     } else {
         sound_stepper(cut_top(&r, 42, GAP));
         if (!drums) {
             R c = cut_top(&r, 42, GAP);
             octave_stepper(cut_left(&c, 138, GAP));
-            if (button(ID(2), cut_left(&c, c.w * 0.42f, GAP), t->pal[0], g_phone.chords, "CHORDS")) g_phone.chords = !g_phone.chords;
-            if (button(ID(3), c, t->pal[2], g_app.arp.on, key)) sheet_open(key_sheet, 420, 380, "KEY AND ARP");
+            if (button(ID(2), cut_left(&c, c.w * 0.42f, GAP), hue(0), g_phone.chords, "CHORDS")) g_phone.chords = !g_phone.chords;
+            if (button(ID(3), c, hue(g_app.arp.on ? 0 : 2), g_app.arp.on ? ON : ACT, key)) sheet_open(key_sheet, 420, 380, "KEY AND ARP");
         }
     }
     if (drums) {

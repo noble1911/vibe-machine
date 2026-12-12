@@ -132,7 +132,7 @@ static void draw_pad(R r) {
     DrawWave *w = &g_app.parts[g_app.part].wave;
     const R chips = cut_top(&r, 38, GAP);
     for (int k = 0; k < 4; k++)
-        if (button(ID(k), col(chips, 4, k, GAP), t->pal[2], false, kShape[k])) {
+        if (button(ID(k), col(chips, 4, k, GAP), hue(2), ACT, kShape[k])) {
             draw_preset(w, k);
             upload_wave(g_app.part);
         }
@@ -175,7 +175,7 @@ static void take_editor(R r) {
     if (g_app.mic_rec) peak = fmaxf(peak, g_app.mic_level);
     if (g_app.mic_rec) snprintf(rec, sizeof(rec), "STOP %.1fs", g_app.mic_secs);
     else snprintf(rec, sizeof(rec), "RECORD");
-    if (button(ID(0), col(top, 3, 0, GAP), t->pal[0], g_app.mic_rec, rec)) {
+    if (button(ID(0), col(top, 3, 0, GAP), hue(0), g_app.mic_rec ? ON : ACT, rec)) {
         if (g_app.mic_rec) {
             mic_end();
             if (peak < 0.005f) notice("HEARD NOTHING: KEPT THE OLD ONE");
@@ -185,12 +185,12 @@ static void take_editor(R r) {
             if (!g_app.mic_rec) notice("ALLOW THE MICROPHONE, THEN TRY AGAIN");
         }
     }
-    if (button(ID(1), col(top, 3, 1, GAP), t->pal[3], false, "SAMPLES")) library_open(LIB_SAMPLES, -1);
+    if (button(ID(1), col(top, 3, 1, GAP), hue(3), ACT, "SAMPLES")) library_open(LIB_SAMPLES, -1);
     char chop[16];
     snprintf(chop, sizeof(chop), e->slices ? "CHOP: %d" : "CHOP", e->slices);
-    if (button(ID(2), col(top, 3, 2, GAP), t->pal[1], e->slices > 0, chop)) chop_cycle();
+    if (button(ID(2), col(top, 3, 2, GAP), hue(1), e->slices > 0 ? ON : ACT, chop)) chop_cycle();
     if (e->slices) {
-        if (button(ID(3), cut_bottom(&r, 38, GAP), t->pal[2], true, "PUT THE SLICES ON THE DRUMS")) {
+        if (button(ID(3), cut_bottom(&r, 38, GAP), hue(2), ACT, "PUT THE SLICES ON THE DRUMS")) {
             slices_to_kit();
             pick_track(DRUMS);
         }
@@ -229,12 +229,12 @@ static void take_editor(R r) {
         if (flash && e->slices && g_app.smp_flash >= 0)
             flash = pos >= sampler_bound(e, g_app.smp_flash) && pos < sampler_bound(e, g_app.smp_flash + 1);
         sh_rect(AT((float)k / SAMPLER_OVERVIEW), mid - h / 2, in.w / SAMPLER_OVERVIEW - 1, h,
-                flash ? opaque(t->pal[0]) : live ? opaque(face) : rgba(t->ink, 0x40));
+                flash ? opaque(hue(0)) : live ? opaque(face) : rgba(t->ink, 0x40));
     }
     for (int b = 0; b <= (e->slices ? e->slices : 1); b++) {
         const bool end = b == 0 || b == (e->slices ? e->slices : 1);
         const float x = AT(take_bound(b));
-        const u32 c = opaque(end ? t->ink : rgb_lerp(t->pal[0], t->ink, 0.3f));
+        const u32 c = opaque(end ? t->ink : rgb_lerp(hue(0), t->ink, 0.3f));
         sh_rect(x - 1.25f, in.y, 2.5f, in.h, c);
         sh_circle(x, end ? in.y + in.h - 10 : in.y + 10, end ? 9 : 7, c);
         if (b < e->slices) textf(x + 6, in.y + in.h - 10, 11, rgba(t->ink, 0xC0), LEFT, 0, "%d", b + 1);
@@ -243,15 +243,15 @@ static void take_editor(R r) {
     if (g_app.mic_rec) {
         const float w = (in.w - 20) * fminf(1, g_app.mic_level);
         sh_rect(in.x + 10, mid - 8, in.w - 20, 16, opaque(t->ink));
-        sh_rect(in.x + 10, mid - 8, w, 16, opaque(t->pal[0]));
+        sh_rect(in.x + 10, mid - 8, w, 16, opaque(hue(0)));
     }
 }
 
 static void sample_pad(R r) {  // SAMPLE: one for each part
     const Theme *t = ui_theme();
     const R top = cut_top(&r, 40, GAP);
-    if (button(ID(0), col(top, 2, 0, GAP), t->pal[3], false, "LOAD A SAMPLE")) library_open(LIB_SAMPLES, g_app.part);
-    if (button(ID(1), col(top, 2, 1, GAP), t->pal[2], false, "USE THE MIC'S")) part_sample_from_mic();
+    if (button(ID(0), col(top, 2, 0, GAP), hue(3), ACT, "LOAD A SAMPLE")) library_open(LIB_SAMPLES, g_app.part);
+    if (button(ID(1), col(top, 2, 1, GAP), hue(2), ACT, "USE THE MIC'S")) part_sample_from_mic();
     macro_pad(r);
 }
 
@@ -260,7 +260,7 @@ static void sound_tiles(R r, int cols) {
     const int n = sound_count(), rows = (n + cols - 1) / cols;
     for (int i = 0; i < n; i++) {
         const R c = col(row(r, rows, i / cols, 4), cols, i % cols, 4);
-        if (button(ID(i), c, i == g_app.sound ? face_of_part() : t->pal[i % THEME_PALETTE], i == g_app.sound, sound_get(i)->name) && i != g_app.sound) {
+        if (button(ID(i), c, i == g_app.sound ? face_of_part() : hue(i), i == g_app.sound, sound_get(i)->name) && i != g_app.sound) {
             select_sound(i);
             audition(music_degree_note(0) + 12 * g_app.octave);
         }
@@ -334,7 +334,7 @@ static void sub_env(R r) {
     const float kx[3] = {ax, (dx + hx) / 2, rx}, ky[3] = {in.y, sy, base};
     for (int k = 0; k < 3; k++) {
         sh_circle(kx[k], ky[k], 10, ink);
-        sh_circle(kx[k], ky[k], 7, opaque(f && f->i == k ? t->pal[0] : t->card));
+        sh_circle(kx[k], ky[k], 7, opaque(f && f->i == k ? hue(0) : t->card));
     }
 }
 
@@ -408,27 +408,27 @@ static void sub_voice(R r) {
     if (r.h > rows * 56) r.h = rows * 56;
     R a = row(r, rows, 0, GAP);
     const float left = r.w * 0.42f;
-    if (button(ID(0), cut_left(&a, left, GAP), t->pal[1], e->mono, e->mono ? "MONO" : "CHORDS (POLY)")) edit_mono_toggle();
+    if (button(ID(0), cut_left(&a, left, GAP), hue(1), e->mono, e->mono ? "MONO" : "CHORDS (POLY)")) edit_mono_toggle();
     edit_slider(ID(1), a, ED_GLIDE, false);
     a = row(r, rows, 1, GAP);
     const R u = cut_left(&a, left, GAP);
     const bool can = sound_unison_kind(g_app.sound) == 1;
     static const char *const kUni[UNISON_MAX] = {"UNI 1", "UNI 2", "UNI 3"};
     for (int k = 0; k < UNISON_MAX; k++)
-        if (button(ID(2 + k), col(u, UNISON_MAX, k, 4), t->pal[3], can && e->unison == k + 1, kUni[k])) edit_unison(k + 1);
+        if (button(ID(2 + k), col(u, UNISON_MAX, k, 4), hue(3), can && e->unison == k + 1, kUni[k])) edit_unison(k + 1);
     edit_slider(ID(1), a, ED_DETUNE, false);
     edit_slider(ID(1), row(r, rows, 2, GAP), ED_BRIGHT, false);
     a = row(r, rows, 3, GAP);  // two sounds, and everything between them
     const R ab = cut_left(&a, left, GAP);
-    if (button(ID(0), col(ab, 2, 0, 4), t->pal[2], pe->snaps & 1u, "KEEP A")) edit_store(0);
-    if (button(ID(1), col(ab, 2, 1, 4), t->pal[2], pe->snaps & 2u, "KEEP B")) edit_store(1);
+    if (button(ID(0), col(ab, 2, 0, 4), hue(2), pe->snaps & 1u, "KEEP A")) edit_store(0);
+    if (button(ID(1), col(ab, 2, 1, 4), hue(2), pe->snaps & 2u, "KEEP B")) edit_store(1);
     float m = pe->morph;
     const bool both = pe->snaps == 3;
-    if (slider(ID(2), a, both ? t->pal[2] : rgb_lerp(t->card, t->pal[2], 0.3f), &m, "MORPH A - B", both ? "" : "KEEP BOTH FIRST") && both && m != pe->morph)
+    if (slider(ID(2), a, both ? hue(2) : rgb_lerp(t->card, hue(2), 0.3f), &m, "MORPH A - B", both ? "" : "KEEP BOTH FIRST") && both && m != pe->morph)
         edit_morph_to(m);
     a = row(r, rows, 4, GAP);
-    if (button(ID(0), col(a, 2, 0, GAP), t->pal[4], true, "MUTATE")) edit_mutate_now();
-    if (button(ID(1), col(a, 2, 1, GAP), t->pal[0], false, "RESET THE SHAPING")) edit_reset_now();
+    if (button(ID(0), col(a, 2, 0, GAP), hue(4), ACT, "MUTATE")) edit_mutate_now();
+    if (button(ID(1), col(a, 2, 1, GAP), hue(0), ACT, "RESET THE SHAPING")) edit_reset_now();
 }
 
 // ---------------------------------------------------------------- the kit
@@ -436,8 +436,8 @@ static void sub_voice(R r) {
 static void kit_page(R r) {
     const Theme *t = ui_theme();
     R head = cut_top(&r, 42, GAP);
-    if (icon_button(ID(0), cut_left(&head, 46, 2), t->pal[3], true, IC_LEFT)) kit_change(-1);
-    if (icon_button(ID(1), cut_right(&head, 46, 2), t->pal[3], true, IC_RIGHT)) kit_change(1);
+    if (icon_button(ID(0), cut_left(&head, 46, 2), hue(3), ACT, IC_LEFT)) kit_change(-1);
+    if (icon_button(ID(1), cut_right(&head, 46, 2), hue(3), ACT, IC_RIGHT)) kit_change(1);
     card(head, t->card, false);
     textf(head.x + head.w / 2, head.y + head.h / 2 - 1.5f, 15, opaque(ink_on(t, t->card)), CENTER, head.w - 16, "%s KIT%s", drum_kit_name(g_app.kit.kit),
           g_app.kit.edited ? " (YOURS)" : "");
@@ -448,7 +448,7 @@ static void kit_page(R r) {
     else ed = cut_bottom(&r, 4 * 48, GAP);
     const int l = g_app.kit_lane;
     const DrumLane *d = &g_app.kit.lane[l];
-    const uint32_t face = t->pal[(l + l / 2) % THEME_PALETTE];
+    const uint32_t face = hue(l + l / 2);
     R a = row(ed, 4, 0, GAP);
     if (icon_repeat(ID(2), cut_left(&a, 46, 2), face, IC_LEFT)) kit_step(-1);
     if (icon_repeat(ID(3), cut_right(&a, 46, 2), face, IC_RIGHT)) kit_step(1);
@@ -478,19 +478,20 @@ static void kit_page(R r) {
             if (!g_app.seq.playing) kit_hear(l);
         }
     }
-    if (button(ID(7), row(ed, 4, 3, GAP), t->pal[2], false, "USE THE MIC SOUND'S SAMPLE")) kit_lane_from_mic();
+    if (button(ID(7), row(ed, 4, 3, GAP), hue(2), ACT, "USE THE MIC SOUND'S SAMPLE")) kit_lane_from_mic();
 
     const int cols = 2;
     for (int k = 0; k < DRUM_LANES; k++) {
         const R c = col(row(r, DRUM_LANES / cols, k / cols, GAP), cols, k % cols, GAP);
-        const uint32_t pal = t->pal[(k + k / 2) % THEME_PALETTE];
+        const uint32_t pal = hue(k + k / 2);
         const bool on = k == l, hit = g_app.drum_flash[k] > 0;
         if (claim(ID(10 + k), c)) {
             g_app.kit_lane = k;
             kit_hear(k);
         }
-        const uint32_t f = hit ? rgb_lerp(pal, 0xFFFFFF, 0.6f) : on ? pal : rgb_lerp(t->card, pal, 0.25f);
+        const uint32_t f = hit ? rgb_lerp(pal, 0xFFFFFF, 0.6f) : on ? pal : t->card;
         card(c, f, on || hit);
+        if (!on && !hit) corner(c, pal);
         const float o = on || hit ? 2 : 0;
         const u32 i2 = opaque(ink_on(t, f));
         const bool tall = c.h > 52;
@@ -517,16 +518,16 @@ void page_sound(R r) {
         subs = cut_top(&r, 40, GAP);
     }
     for (int k = 0; k < SUBS; k++)
-        if (button_now(ID(k), col(subs, SUBS, k, 4), t->pal[4], s_sub == (Sub)k, kSub[k])) s_sub = (Sub)k;
-    if (button(ID(0), cut_right(&top, 70, GAP), t->pal[3], false, "SAVED")) library_open(LIB_SOUNDS, -1);
-    if (icon_button(ID(1), cut_right(&top, 46, GAP), t->pal[2], false, IC_DICE)) {
+        if (button_now(ID(k), col(subs, SUBS, k, 4), hue(4), s_sub == (Sub)k, kSub[k])) s_sub = (Sub)k;
+    if (button(ID(0), cut_right(&top, 70, GAP), hue(3), ACT, "SAVED")) library_open(LIB_SOUNDS, -1);
+    if (icon_button(ID(1), cut_right(&top, 46, GAP), hue(2), ACT, IC_DICE)) {
         roll_sound();
         audition(music_degree_note(0) + 12 * g_app.octave);
     }
     const bool bank = sound_get(g_app.sound)->kind == SOUND_BANK;
     int d = 0;
-    if (icon_button(ID(2), cut_left(&top, 42, 2), face_of_part(), true, IC_LEFT)) d = -1;
-    if (icon_button(ID(3), cut_right(&top, 42, 2), face_of_part(), true, IC_RIGHT)) d = 1;
+    if (icon_button(ID(2), cut_left(&top, 42, 2), face_of_part(), ACT, IC_LEFT)) d = -1;
+    if (icon_button(ID(3), cut_right(&top, 42, 2), face_of_part(), ACT, IC_RIGHT)) d = 1;
     if (d) {
         if (bank) change_patch(g_app.patch + d);
         else select_sound(g_app.sound + d);

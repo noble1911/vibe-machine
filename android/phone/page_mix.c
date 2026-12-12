@@ -18,7 +18,7 @@ static bool s_master;  // the master's picked, rather than the current track
 static void strip(R r, int k) {
     const Theme *t = ui_theme();
     const bool on = k == MASTER ? s_master : !s_master && g_phone.track == k;
-    const uint32_t face = k == MASTER ? t->pal[4] : track_rgb(k);
+    const uint32_t face = k == MASTER ? hue(4) : track_rgb(k);
     char name[20];
     if (k == MASTER) snprintf(name, sizeof(name), "MASTER");
     else if (k == MIX_DRUMS) snprintf(name, sizeof(name), "DRUMS");
@@ -38,8 +38,8 @@ static void strip(R r, int k) {
     }
     const bool muted = (g_app.seq.muted >> k) & 1u, solo = (g_app.mix_solo >> k) & 1u;
     const R ms = cut_bottom(&r, g_phone.wide ? 40 : 84, 4);
-    if (button_now(ID(k), g_phone.wide ? col(ms, 2, 0, 4) : row(ms, 2, 0, 4), t->pal[0], muted, "MUTE")) mix_mute(k);
-    if (button_now(ID(k), g_phone.wide ? col(ms, 2, 1, 4) : row(ms, 2, 1, 4), t->pal[3], solo, "SOLO")) mix_solo(k);
+    if (button_now(ID(k), g_phone.wide ? col(ms, 2, 0, 4) : row(ms, 2, 0, 4), hue(0), muted, "MUTE")) mix_mute(k);
+    if (button_now(ID(k), g_phone.wide ? col(ms, 2, 1, 4) : row(ms, 2, 1, 4), hue(3), solo, "SOLO")) mix_solo(k);
     if (fader(ID(k), r, face, &g_app.mix[k].level, mix_default_value(k, MIX_GRAB_FADER), g_app.mix_meter[k], !mix_audible(k))) mix_apply(k);
 }
 
@@ -64,7 +64,7 @@ static void knob(int id, R r, int k, MixKnob i) {
 }
 
 static void master_knob(int id, R r, EngineParam p) {
-    const uint32_t face = ui_theme()->pal[4];
+    const uint32_t face = hue(4);
     float v = g_app.params[p];
     char val[16];
     if (p == PARAM_TONE) tone_label(val, sizeof(val), v);
@@ -77,7 +77,7 @@ static void mixdown(R r) {
     const int s = (int)g_app.mixdown_secs;
     if (g_app.mixdown) snprintf(label, sizeof(label), "%s %d:%02d - TAP TO STOP", g_app.mixdown == 2 ? "ECHOES" : "RECORDING", s / 60, s % 60);
     else snprintf(label, sizeof(label), "MIXDOWN: SAVE IT AS A WAV");
-    if (button(ID(0), r, ui_theme()->pal[0], g_app.mixdown && ((g_tick / 20) & 1), label)) mixdown_button();
+    if (button(ID(0), r, hue(0), g_app.mixdown && ((g_tick / 20) & 1) ? ON : ACT, label)) mixdown_button();
 }
 
 static void knobs(R r) {

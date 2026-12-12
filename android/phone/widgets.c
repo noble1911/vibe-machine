@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "motif.h"
@@ -144,7 +145,18 @@ Finger *held(int id) {
 
 // --------------------------------------------------------------- drawing
 
-uint32_t track_rgb(int track) { return ui_theme()->pal[(track * 2 + 1) % THEME_PALETTE]; }
+uint32_t hue(int i) {
+    const Theme *t = ui_theme();
+    for (int k = 0; k < THEME_PALETTE; k++) {
+        const uint32_t c = t->pal[(i + k) % THEME_PALETTE];
+        int d = 0;
+        for (int s = 0; s <= 16; s += 8) d += abs((int)(c >> s & 0xFF) - (int)(t->card >> s & 0xFF));
+        if (d > 60) return c;
+    }
+    return t->ink;
+}
+
+uint32_t track_rgb(int track) { return hue(track * 2 + 1); }
 
 // The font's em is 27.6 units at scale 1, its capitals' middle 14.2 down.
 void text(float x, float cy, float size, u32 c, Align a, float max_w, const char *s) {
@@ -171,6 +183,11 @@ void card(R r, uint32_t face, bool sunk) {
     const Theme *t = ui_theme();
     const float d = sunk ? SHADOW * 0.7f : 0.0f;
     sh_card(r.x + d, r.y + d, r.w - SHADOW, r.h - SHADOW, opaque(face), opaque(t->ink), sunk ? 0.0f : SHADOW);
+}
+void corner(R r, uint32_t rgb) {
+    const float s = fminf(14, r.h * 0.36f), x = r.x + r.w - SHADOW - 2, y = r.y + r.h - SHADOW - 2;
+    const u32 c = opaque(rgb);
+    C2D_DrawTriangle(x, y - s, c, x, y, c, x - s, y, c, 0.5f);
 }
 void flat(R r, uint32_t face, uint32_t edge) {
     sh_rect(r.x, r.y, r.w, r.h, opaque(edge));
@@ -288,39 +305,39 @@ static int press(int id, R r) {
 
 static uint32_t lit(uint32_t face) { return rgb_lerp(face, 0xFFFFFF, 0.35f); }
 
-// A sticker that's lit when it's on; off, it's the plain card colour.
-static void sticker(R r, uint32_t face, bool on, bool down, const char *label, int ic) {
+static void sticker(R r, uint32_t face, int on, bool down, const char *label, int ic) {
     const Theme *t = ui_theme();
-    uint32_t f = on ? face : rgb_lerp(t->card, face, 0.14f);
-    if (down) f = lit(face);
-    card(r, f, on || down);
-    const float d = on || down ? SHADOW * 0.7f : 0.0f, cx = r.x + (r.w - SHADOW) / 2 + d, cy = r.y + (r.h - SHADOW) / 2 + d;
+    const bool sunk = on == ON || down;
+    const uint32_t f = down ? lit(face) : on ? face : t->card;
+    card(r, f, sunk);
+    if (!on && !down) corner(r, face);
+    const float d = sunk ? SHADOW * 0.7f : 0.0f, cx = r.x + (r.w - SHADOW) / 2 + d, cy = r.y + (r.h - SHADOW) / 2 + d;
     const u32 ink = opaque(ink_on(t, f));
     const float size = fminf(15.0f, r.h * 0.42f);
     if (label) text(cx, cy, size, ink, CENTER, r.w - SHADOW - 8, label);
     else icon((Icon)ic, cx, cy, fminf(22.0f, fminf(r.w, r.h) * 0.55f), ink, opaque(f));
 }
 
-static bool press_sticker(int id, R r, uint32_t face, bool on, const char *label, int ic, bool now) {
+static bool press_sticker(int id, R r, uint32_t face, int on, const char *label, int ic, bool now) {
     const int p = press(id, r);
     sticker(r, face, on, p == 1 || p == 2, label, ic);
     return now ? p == 2 : p == 3;
 }
-bool button(int id, R r, uint32_t face, bool on, const char *label) { return press_sticker(id, r, face, on, label, 0, false); }
-bool button_now(int id, R r, uint32_t face, bool on, const char *label) { return press_sticker(id, r, face, on, label, 0, true); }
-bool icon_button(int id, R r, uint32_t face, bool on, Icon ic) { return press_sticker(id, r, face, on, NULL, ic, false); }
-bool icon_button_now(int id, R r, uint32_t face, bool on, Icon ic) { return press_sticker(id, r, face, on, NULL, ic, true); }
+bool button(int id, R r, uint32_t face, int on, const char *label) { return press_sticker(id, r, face, on, label, 0, false); }
+bool button_now(int id, R r, uint32_t face, int on, const char *label) { return press_sticker(id, r, face, on, label, 0, true); }
+bool icon_button(int id, R r, uint32_t face, int on, Icon ic) { return press_sticker(id, r, face, on, NULL, ic, false); }
+bool icon_button_now(int id, R r, uint32_t face, int on, Icon ic) { return press_sticker(id, r, face, on, NULL, ic, true); }
 
 bool icon_repeat(int id, R r, uint32_t face, Icon ic) {
     const int p = press(id, r);
-    sticker(r, face, false, p == 1 || p == 2, NULL, ic);
+    sticker(r, face, ACT, p == 1 || p == 2, NULL, ic);
     if (p == 2) return true;
     const Finger *f = p == 1 ? held(id) : NULL;
     const unsigned age = f ? g_tick - f->t : 0;
     return age > 24 && age % (age > 100 ? 2 : 4) == 0;
 }
 
-int hold_button(int id, R r, uint32_t face, bool on, const char *label) {
+int hold_button(int id, R r, uint32_t face, int on, const char *label) {
     const int p = press(id, r);
     sticker(r, face, on, p == 1 || p == 2, label, 0);
     Finger *f = held(id);
@@ -405,8 +422,9 @@ bool fader(int id, R r, uint32_t face, float *v, float def, float meter, bool di
     sh_rect(x + 5, dy - 0.75f, w - 10, 1.5f, rgba(t->ink, 0x60));  // where def is
     const float cy = y + 11 + travel * (1.0f - *v);
     const R cap = {x + 4, cy - 11, w - 8, 22};
-    flat(cap, f ? lit(face) : dim ? t->card : face, t->ink);
-    sh_rect(cap.x + 4, cy - 1, cap.w - 8, 2, opaque(t->ink));
+    const uint32_t cf = f ? lit(face) : dim ? t->card : face;
+    flat(cap, cf, t->ink);
+    sh_rect(cap.x + 4, cy - 1, cap.w - 8, 2, opaque(ink_on(t, cf)));
     return set;
 }
 

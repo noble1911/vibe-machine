@@ -67,6 +67,9 @@ Finger *held(int id);        // the finger id has (its last frame included), or 
 
 // --------------------------------------------------------------- drawing
 extern unsigned g_tick;  // frames, for animation
+// The theme's colours by number, any number. One that can't be told from a
+// plain card (some themes have white) gives way to the next.
+uint32_t hue(int i);
 static inline u32 opaque(uint32_t rgb) { return rgba(rgb, 0xFF); }
 uint32_t track_rgb(int track);  // parts 0..2, then the drums
 
@@ -75,6 +78,7 @@ typedef enum { LEFT, CENTER, RIGHT } Align;
 void text(float x, float cy, float size, u32 c, Align a, float max_w, const char *s);
 void textf(float x, float cy, float size, u32 c, Align a, float max_w, const char *fmt, ...);
 void card(R r, uint32_t face, bool sunk);  // a sticker with its hard shadow; returns nothing to press
+void corner(R r, uint32_t rgb);  // a card's bottom right corner, in this colour
 void flat(R r, uint32_t face, uint32_t edge);  // no shadow
 void burst(float x, float y, int n, float size);  // motifs fly out (the pads, the drums)
 void bursts_draw(void);
@@ -86,13 +90,17 @@ typedef enum { IC_PLAY, IC_STOP, IC_REC, IC_MINUS, IC_PLUS, IC_LEFT, IC_RIGHT, I
 void icon(Icon i, float cx, float cy, float s, u32 c, u32 back);
 
 // --------------------------------------------------------------- controls
-bool button(int id, R r, uint32_t face, bool on, const char *label);       // on release
-bool button_now(int id, R r, uint32_t face, bool on, const char *label);   // as it's touched
-bool icon_button(int id, R r, uint32_t face, bool on, Icon ic);
-bool icon_button_now(int id, R r, uint32_t face, bool on, Icon ic);
+// How a button looks: a switch that's off is a plain card with a corner in
+// its colour, one that's on is filled and pressed in; something to do, rather
+// than to switch, is always in its colour. (A bool will do for the switches.)
+enum { OFF, ON, ACT };
+bool button(int id, R r, uint32_t face, int on, const char *label);       // on release
+bool button_now(int id, R r, uint32_t face, int on, const char *label);   // as it's touched
+bool icon_button(int id, R r, uint32_t face, int on, Icon ic);
+bool icon_button_now(int id, R r, uint32_t face, int on, Icon ic);
 bool icon_repeat(int id, R r, uint32_t face, Icon ic);  // repeats while held
 // Tap, or hold: 1 tapped, 2 held long enough (once; a bar fills meanwhile).
-int hold_button(int id, R r, uint32_t face, bool on, const char *label);
+int hold_button(int id, R r, uint32_t face, int on, const char *label);
 // A finger anywhere along it sets it. True while it's being set.
 bool slider(int id, R r, uint32_t face, float *v, const char *label, const char *value);
 bool slider_mid(int id, R r, uint32_t face, float *v, const char *label, const char *value);  // filled from the middle

@@ -23,10 +23,10 @@ static void song_row(int i, R r, bool pressed) {
     const Theme *t = ui_theme();
     const SongInfo *s = &g_app.songs[i];
     const bool on = i == g_app.song_sel, open = !strcmp(s->name, g_app.song_name);
-    const uint32_t face = on ? t->pal[1] : t->card;
-    if (on || pressed || (i & 1)) sh_rect(r.x, r.y, r.w, r.h, on ? opaque(face) : rgba(t->pal[1], pressed ? 0x80 : 0x18));
+    const uint32_t face = on ? hue(1) : t->card;
+    if (on || pressed || (i & 1)) sh_rect(r.x, r.y, r.w, r.h, on ? opaque(face) : rgba(hue(1), pressed ? 0x80 : 0x18));
     const u32 ink = opaque(ink_on(t, face));
-    sh_floppy(r.x + 12, r.y + r.h / 2 - 11, 22, opaque(t->pal[(i + 2) % THEME_PALETTE]), opaque(t->card), opaque(t->ink));
+    sh_floppy(r.x + 12, r.y + r.h / 2 - 11, 22, opaque(hue(i + 2)), opaque(t->card), opaque(t->ink));
     text(r.x + 46, r.y + r.h / 2, 16, ink, LEFT, r.w - 150, s->name);
     if (s->bpm <= 0) return;  // (not read yet)
     textf(r.x + r.w - 14, r.y + r.h * 0.34f, 12, ink, RIGHT, 100, "%d BPM", s->bpm);
@@ -58,21 +58,21 @@ static void song_buttons(R r) {
     const SongInfo *s = picked();
     char q[64];
     const R a = row(r, 2, 0, GAP), b = row(r, 2, 1, GAP);
-    if (button(ID(0), col(a, 2, 0, GAP), t->pal[3], g_app.song_dirty, "SAVE")) {
+    if (button(ID(0), col(a, 2, 0, GAP), hue(3), g_app.song_dirty ? ACT : OFF, "SAVE")) {
         if (g_app.song_name[0]) song_save();
         else name_it();
     }
-    if (button(ID(1), col(a, 2, 1, GAP), t->pal[3], false, "SAVE AS...")) name_it();
-    if (button(ID(2), col(b, 3, 0, GAP), t->pal[1], s != NULL, "LOAD") && s) {
+    if (button(ID(1), col(a, 2, 1, GAP), hue(3), ACT, "SAVE AS...")) name_it();
+    if (button(ID(2), col(b, 3, 0, GAP), hue(1), s ? ACT : OFF, "LOAD") && s) {
         snprintf(q, sizeof(q), "LOAD %s? YOUR CHANGES AREN'T SAVED.", s->name);
         if (g_app.song_dirty) ask(q, "LOAD", load_now);
         else load_now();
     }
-    if (button(ID(3), col(b, 3, 1, GAP), t->pal[2], false, "NEW")) {
+    if (button(ID(3), col(b, 3, 1, GAP), hue(2), ACT, "NEW")) {
         if (g_app.song_dirty) ask("NEW SONG? YOUR CHANGES AREN'T SAVED.", "NEW SONG", new_now);
         else new_now();
     }
-    if (button(ID(4), col(b, 3, 2, GAP), t->pal[0], false, "DELETE") && s) {
+    if (button(ID(4), col(b, 3, 2, GAP), hue(0), s ? ACT : OFF, "DELETE") && s) {
         snprintf(q, sizeof(q), "DELETE %s?", s->name);
         ask(q, "DELETE", delete_now);
     }
@@ -81,12 +81,12 @@ static void song_buttons(R r) {
 static void extras(R r) {
     const Theme *t = ui_theme();
     const R a = row(r, 2, 0, GAP), b = row(r, 2, 1, GAP);
-    if (button(ID(0), col(a, 2, 0, GAP), t->pal[4], false, "SAMPLES")) library_open(LIB_SAMPLES, -1);
-    if (button(ID(1), col(a, 2, 1, GAP), t->pal[4], false, "SAVED SOUNDS")) library_open(LIB_SOUNDS, -1);
+    if (button(ID(0), col(a, 2, 0, GAP), hue(4), ACT, "SAMPLES")) library_open(LIB_SAMPLES, -1);
+    if (button(ID(1), col(a, 2, 1, GAP), hue(4), ACT, "SAVED SOUNDS")) library_open(LIB_SOUNDS, -1);
     char label[40];
     snprintf(label, sizeof(label), "LOOK: %s", t->name);
-    if (button(ID(2), col(b, 2, 0, GAP), t->pal[0], true, label)) theme_next();
-    if (button(ID(3), col(b, 2, 1, GAP), t->pal[2], false, "3DS LAYOUT")) ask("SWITCH TO THE 3DS'S TWO SCREENS?", "SWITCH", old_layout);
+    if (button(ID(2), col(b, 2, 0, GAP), hue(0), ACT, label)) theme_next();
+    if (button(ID(3), col(b, 2, 1, GAP), hue(2), ACT, "3DS LAYOUT")) ask("SWITCH TO THE 3DS'S TWO SCREENS?", "SWITCH", old_layout);
 }
 
 void page_songs(R r) {
