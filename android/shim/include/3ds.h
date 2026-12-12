@@ -182,6 +182,10 @@ u32 ndspChnGetSamplePos(int id);
 const char *vm_romfs_path(const char *name);
 // True once after the app goes into the background: save now.
 bool vm_android_save_requested(void);
+// Copy new mixdowns to the phone's Music folder, in the background; what came
+// of it is a message to show, once (false: none).
+void vm_android_share_mixes(void);
+bool vm_android_mixes_message(char *out, size_t n);
 
 // ----------------------------------------------------------------- swkbd
 // The 3DS's keyboard applet names songs. Not yet on Android: the name the

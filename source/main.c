@@ -1113,6 +1113,9 @@ static void mixdown_finish(void) {
     else
         snprintf(msg, sizeof(msg), "MIX SAVED: %d:%02d IN MIXES", s / 60, s % 60);
     notice(msg);
+#ifdef __ANDROID__
+    if (ok) vm_android_share_mixes();  // to Music, where the phone can find it
+#endif
 }
 
 static void stop_transports(void);
@@ -1144,6 +1147,10 @@ static void mixdown_button(void) {
 
 // Once a frame.
 static void mixdown_tick(void) {
+#ifdef __ANDROID__
+    char msg[sizeof(s_app.notice)];
+    if (vm_android_mixes_message(msg, sizeof(msg))) notice(msg);
+#endif
 #ifdef VM_RECORD
     if (s_rec_on) mixdown_drain();
 #endif

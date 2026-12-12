@@ -31,10 +31,22 @@ named for it: `vm-ui` (main.c's loop) and `vm-thread<n>`. Android only
 counts key events toward an input ANR here: a touch the loop is slow to
 take never raised one in testing, a key (a gamepad's, a keyboard's) did.
 
+Leaving and coming back: the stream is closed in the background and a new one
+opened on return. Phones can drop a paused stream without saying so, which
+left the app silent. A stream that stops calling back for a second is
+reopened too, and an open that fails is tried again twice a second
+(`ndsp_android_service`).
+
+Mixdowns: `main.c` writes them in the app's own folder, which Android 11 and
+later hide even from file managers. `mixes_android.c` copies each one to the
+shared `Music/Vibe Machine` through MediaStore (Android 10 and later, no
+permission), after a mixdown and at launch for any not copied yet
+(`mixes/.in-music` lists those that have been).
+
 Files: `android/shim/` (`3ds.h`, `citro2d.h`, and `sys.c` locks, threads
 and clock; `gfx_gles.c` drawing and text; `ndsp_aaudio.c` sound;
 `platform.c` lifecycle, layout, input and the button strip; `anr_report.c`;
-`mic_android.c`),
+`mixes_android.c`; `mic_android.c`),
 `android/app/` (Gradle, CMake, manifest, icons).
 
 ## The plan

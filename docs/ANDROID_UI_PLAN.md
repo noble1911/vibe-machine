@@ -143,6 +143,9 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 
 ## Log
 
+- 2026-12-12: three fixes from the phone: every other tap was ignored (tabs,
+  steps and buttons too; the real cause of the dropped notes), no sound after
+  coming back to the app, and mixdowns now also go to Music/Vibe Machine.
 - 2026-12-12: the 3DS UI's note keys take several fingers at once (fast
   playing dropped every other note). `adb emu event send` injects
   multi-finger touches on the emulator (`sendevent` is refused there).
