@@ -45,30 +45,31 @@ STORY=1` runs exactly these steps through the real touchscreen code.)*
 The whole journey, in the order you'd do it. Each step links to the part of
 this tutorial that explains it in depth.
 
-1. **Drums.** SOUND → SONGS → **NEW** (hold) for an empty song, and set
-   the **KEY** on the SOUND page (say A MINOR). Then go to **SEQ**. Tap kicks on the first drum lane, under the thin accent row
-   (steps 1, 5, 9, 11, 13), snares on the next one down (5 and 13), and
-   **drag along the third (hats)** to fill all 16.
-   Press **START**. ([The SEQ page](#5-the-seq-page-making-beats))
-2. **Bass.** **SYNTH** → part **1** → the **SQUELCH** tile. Back on SEQ,
-   tap **GRID** (it becomes **ROLL**) and draw a bass line in the low rows: tap to place a note,
-   keep dragging right to make it longer. ([Piano roll](#the-piano-roll))
-3. **Chords.** In the roll's header tap part **2**; on SYNTH pick **JUNO**.
-   Draw three notes stacked on the same step and stretch them across 4–8
-   steps: that's a chord. ([Parts](#6-parts-three-instruments-at-once))
-4. **Lead.** Part **3** (BELL by default): a few high notes on top, or turn
-   on **ARP** (SOUND page), record (●) and hold a chord with **L** for a bar:
-   the arpeggiator writes the lead for you.
-5. **Mix.** **MIX** page: drag the drums' **CRSH** knob up a little, the
-   bass's **DRV** up, the chords' **PAN** a bit to one side and their fader
-   down a touch. ([MIX](#9-the-mix-page-balancing-the-parts))
-6. **A variation.** On SEQ, **hold B** to copy pattern A into it (B is now
-   playing), then change it: an extra kick, a snare fill at the end.
+1. **Drums.** SOUND → SONGS → **NEW** (hold) for an empty song. Then go to
+   **SEQ**. Tap kicks on the first drum lane, under the thin accent row
+   (steps 1, 5, 9, 13), and press **START**. Add claps (5 and 13), and
+   **drag** to paint pairs of hats (3 and 4, 7 and 8...), with an open hat on
+   the first of each pair and a few rims. Then slide **SWING** up.
+   ([The SEQ page](#5-the-seq-page-making-beats))
+2. **Bass.** Part **1** is a **JUNO** in a new song; on **SYNTH**, pick its
+   second patch, Brass Swell. On SEQ, tap **GRID** (it becomes **ROLL**) and
+   tap four low Cs between the kicks (3, 7, 11, 15). Drag right as you place
+   one to make it longer. ([Piano roll](#the-piano-roll))
+3. **Chords.** In the roll's header tap part **2**, a **PLUCK**. Put four notes
+   on the same step (G, B, C, E): that's a chord. Repeat it on steps 4, 10
+   and 13. ([Parts](#6-parts-three-instruments-at-once))
+4. **A second bar.** **Hold BAR**: the pattern is now two bars, and the new
+   one starts as a copy. Tap **BAR** to see it, and move its chords: A, C, E, F, then
+   G, B, D, F to lead back. An extra kick on the last step turns it round.
+5. **Mix.** **MIX** page: **SOLO** each part to check it on its own, then
+   everything together. ([MIX](#9-the-mix-page-balancing-the-parts))
+6. **A variation.** On SEQ, **hold B** to copy pattern A into it (B plays
+   next), then change it: a fill at the end, and a crash at the start.
 7. **Movement.** Turn on **●** (record) on SEQ, go to **FX**, pick
-   **SWEEP** and drag across the pad for a bar: the filter sweep is now
+   **SWEEP** and drag across the pad as it plays: the filter sweep is now
    part of pattern B. Turn ● off. ([Recording FX moves](#recording-fx-moves-automation))
-8. **Arrange.** **Hold SONG**. Tap **+**, pick **A**, tap it again for ×2
-   and drop the drums with **D** (an intro); then A×2, B×4, A×2, B×2. Leave
+8. **Arrange.** **Hold SONG**. Tap **+**, pick **A** and drop the
+   drums with **D** (an intro); then A, B×2 (tap the row again), A, B. Leave
    the end on **ENDS**. ([The SONG sheet](#the-song-sheet-arranging))
 9. **Save.** SOUND → SONGS → **SAVE AS**, and give it a name.
    ([Songs](#12-songs-saving-your-work))

@@ -30,14 +30,17 @@ int main(int argc, char **argv) {
         if (!hits && !p->count && !fx && !punch) continue;
         printf("slot %c: %d bar(s), %d drum hits, %d notes, %d FX steps, %d PUNCH steps\n", 'A' + i, seq_bars(p), hits,
                p->count, fx, punch);
-        for (int l = 0; l < 4; l++) {
-            printf("   lane %d ", l);
-            for (int s = 0; s < seq_len(p); s++) putchar((p->drums[s] >> l) & 1 ? 'x' : '.');
+        for (int l = 0; l < DRUM_LANES; l++) {
+            printf("   %-6s ", drum_lane_name(l));
+            for (int s = 0; s < seq_len(p); s++) putchar(!((p->drums[s] >> l) & 1) ? '.' : seq_drum_again(p, s, l) ? '2' : seq_drum_late(p, s, l) ? 'l' : 'x');
             putchar('\n');
         }
+        printf("   accent ");
+        for (int s = 0; s < seq_len(p); s++) putchar((p->accents >> s) & 1 ? 'x' : '.');
+        putchar('\n');
         for (int n = 0; n < p->count; n++)
-            printf("   note part %d step %2d pitch %d len %d vel %d\n", p->notes[n].part + 1, p->notes[n].step + 1,
-                   p->notes[n].pitch, p->notes[n].len, p->notes[n].vel);
+            printf("   note part %d step %2d pitch %d len %d vel %d flags %d\n", p->notes[n].part + 1, p->notes[n].step + 1,
+                   p->notes[n].pitch, p->notes[n].len, p->notes[n].vel, p->notes[n].flags);
         if (fx) {
             printf("   fx ");
             for (int s = 0; s < seq_len(p); s++) putchar(p->fx[s] ? '0' + p->fx[s] : '.');

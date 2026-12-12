@@ -28,7 +28,7 @@ play.
 
 ## From nothing to a finished song
 
-[![Vibe Machine making a song from nothing: drums, bass, chords, lead, mix, variation, a recorded filter sweep, arrangement, save and mixdown](docs/media/zero-to-song.gif)](docs/media/zero-to-song.mp4)
+[![Vibe Machine making a song from nothing: drums, bass, chords, a second bar, mix, variation, a recorded filter sweep, arrangement, save and mixdown](docs/media/zero-to-song.gif)](docs/media/zero-to-song.mp4)
 
 **[▶ Watch the full video, with sound](docs/media/zero-to-song.mp4)** (2½
 minutes). That's the app playing itself: the story build (`make STORY=1`)
