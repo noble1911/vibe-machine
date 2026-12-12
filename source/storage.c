@@ -200,6 +200,11 @@ static void encode(Writer *w, const SaveState *st) {
             const uint8_t b[2] = {(uint8_t)(m & 0xFF), (uint8_t)(m >> 8)};
             put(w, b, 2);
         }
+    // Still version 18, so builds that stop reading here still open the song:
+    // the tape's tempo and loops.
+    const uint8_t tape[2] = {(uint8_t)(st->tape_bpm & 0xFF), (uint8_t)(st->tape_bpm >> 8)};
+    put(w, tape, 2);
+    put(w, st->tape_loop, TAPE_TRACKS);
 }
 
 static void get_edit(Reader *r, SynthEdit *e) {
@@ -382,6 +387,15 @@ static void decode(Reader *r, SaveState *st, int version) {
                 get(r, b, 2);
                 st->slots[i].punch[s] = (uint16_t)(b[0] | b[1] << 8);
             }
+    if (version >= 18 && r->ok && r->pos < r->n) {  // the tape's tempo and loops (not in the first version-18 songs)
+        uint8_t b[2];
+        get(r, b, 2);
+        get(r, st->tape_loop, TAPE_TRACKS);
+        st->tape_bpm = b[0] | b[1] << 8;
+        if (st->tape_bpm && (st->tape_bpm < SEQ_BPM_MIN || st->tape_bpm > SEQ_BPM_MAX)) st->tape_bpm = 0;
+        for (int t = 0; t < TAPE_TRACKS; t++)
+            if (st->tape_loop[t] > TAPE_LOOP_MAX) st->tape_loop[t] = 0;
+    }
 }
 
 // --- writing files safely -----------------------------------------------

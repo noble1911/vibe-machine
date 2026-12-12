@@ -181,6 +181,10 @@ static void fill_wavebuf(ndspWaveBuf *wb) {
         else if (!s_clk.playing)
             fx_auto_step(0, 0.0f, 0.0f, false);
         s_clk = s_clk_next;
+        // The tape goes by the step itself, not by when its notes come out (a
+        // block later): so a take, which hears them a block late, plays back
+        // in time with them.
+        tape_clock(s_clk.bpm, s_clk.playing, s_clk.fired, s_clk.step, s_clk.bars);
         memcpy(dst, block, (size_t)frames * 2 * sizeof(int16_t));
         tape_play_block(dst, frames, engine_sample_rate());  // the tape plays along...
         punch_process(dst, frames);                          // ...PUNCH-ins and the performance FX go

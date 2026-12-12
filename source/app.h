@@ -132,6 +132,8 @@ typedef struct {
     bool tape_link;             // tape PLAY / REWIND also drive the sequencer
     int tape_hold_track;        // track sticker being held (to clear), or -1
     float tape_hold;            // 0..1 progress of that hold
+    bool tape_tools;            // TAPE shows its tools sheet (bounce, loop, sample)
+    char tape_sample[SONG_NAME_MAX + 1];  // the bar last saved as a sample ("" = none): tape_bar_use()
 
     // Songs
     char song_name[SONG_NAME_MAX + 1];  // "" until saved or loaded

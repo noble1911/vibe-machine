@@ -652,6 +652,14 @@ static void touch_begin(int x, int y) {
     if (g_app.page == PAGE_TAPE) {
         int hit = ui_hit_tape(x, y);
         s_touch = TOUCH_IGNORE;
+        if (g_app.tape_tools && hit == TAPE_HIT_WINDOW) {
+            const int tool = ui_hit_tape_tools(x, y);
+            if (tool >= TAPE_TOOL_USE) tape_bar_use(tool - TAPE_TOOL_USE);
+            else if (tool == TAPE_TOOL_SAMPLE) tape_bar_to_sample();
+            else if (tool == TAPE_TOOL_LOOP) tape_loop_next(g_app.tape.track);
+            else if (tool >= TAPE_TOOL_BOUNCE) bounce(tool - TAPE_TOOL_BOUNCE < TAPE_SOURCES ? tool - TAPE_TOOL_BOUNCE : TAPE_SRC_ALL);
+            return;
+        }
         // A track's source chip changes the source once that track is
         // picked; until then it's just part of the sticker (pick / hold to wipe).
         if (hit >= TAPE_HIT_SOURCE && hit - TAPE_HIT_SOURCE != g_app.tape.track)
@@ -672,8 +680,8 @@ static void touch_begin(int x, int y) {
             s_touch = TOUCH_TAPE_SCRUB;
         } else if (hit == TAPE_HIT_SPEED) {
             s_touch = TOUCH_TAPE_SPEED;
-        } else if (hit == TAPE_HIT_SAMPLE) {
-            grab_from_tape();
+        } else if (hit == TAPE_HIT_TOOLS) {
+            g_app.tape_tools = !g_app.tape_tools;
         } else if (hit != TAPE_HIT_NONE) {
             tape_button(hit);
         }
@@ -980,7 +988,7 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         case TOUCH_PUNCH: punch_pad_move(ui_hit_punch_pad(tp.px, tp.py)); break;
         case TOUCH_TAPE_SCRUB: {
             // Drag the tape like a record: 1 px of finger = 1 px of tape.
-            const float secs_per_px = TAPE_WIN_SECONDS / TAPE_WIN_W;
+            const float secs_per_px = TAPE_WIN_BARS * g_app.tape.bar / TAPE_WIN_W;
             float v = -(tp.px - s_scrub_last_x) * secs_per_px * 60.0f;
             s_scrub_v = s_scrub_v * 0.5f + v * 0.5f;
             tape_scrub(true, s_scrub_v);
@@ -1036,7 +1044,7 @@ static void handle_touch(u32 down, u32 held, u32 up) {
             break;
         case TOUCH_TAPE_TRACK:
             if (s_tape_hold_frames < TAPE_WIPE_FRAMES && ++s_tape_hold_frames == TAPE_WIPE_FRAMES) {
-                tape_clear(g_app.tape_hold_track);
+                tape_wipe(g_app.tape_hold_track);
                 ui_key_struck(g_app.tape_hold_track * 2, PLAY_DRUM);  // poof
             }
             g_app.tape_hold = (float)s_tape_hold_frames / TAPE_WIPE_FRAMES;

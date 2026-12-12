@@ -77,7 +77,7 @@ this tutorial that explains it in depth.
     It stops by itself at the end. Copy the file off the SD card: done.
     ([MIXDOWN](#mixdown-your-song-as-a-wav))
 
-**Going further:** record your voice or grab a bar from the tape into the
+**Going further:** record your voice into the
 [sampler](#8-the-sampler-mic) and **CHOP** it into slices; layer
 performances on the [tape](#11-the-tape-page-recording-tracks); play the FX
 live during the mixdown. Hold ✕ on SEQ to **undo** your last pattern edits.
@@ -504,7 +504,7 @@ remove one; **BACK** returns to SYNTH. They're small files in
 ## 8. The sampler: MIC
 
 The **MIC** sound plays a sample: your voice, a sound you tapped into the
-microphone, a bar grabbed from the tape, or a WAV from the library. Tap the
+microphone, a bar of the tape, or a WAV from the library. Tap the
 **MIC** tile on **SYNTH** and the pad becomes a **sample editor**.
 
 **Getting a sample in:**
@@ -513,8 +513,8 @@ microphone, a bar grabbed from the tape, or a WAV from the library. Tap the
   microphone, for up to 4 seconds. Let go and the take is tidied up
   (silence trimmed, level evened out).
 - **From the tape**: on the TAPE page, put the playhead in a bar and tap
-  **SAMPLE**. That bar of the picked track becomes the sample (bars count
-  from the start of the tape, where SEQ LINK starts the beat).
+  **TOOLS** → **SAVE BAR**. That bar of the picked track goes into the sample
+  library ("TAPE 1 BAR 3"), and you can put it straight onto a part.
 - **LIB** (the floppy): the **sample library**. Pick one and tap **LOAD**.
 
 **Editing it:**
@@ -753,7 +753,7 @@ the song. ✕ on SEQ clears them along with the rest of the pattern.
 
 ![TAPE page](images/tape.png)
 
-A four-track tape, 60 seconds long, that loops. Think of it as a
+A four-track tape, 60 seconds long, measured in **bars**. Think of it as a
 multitrack recorder for **performances**: you play a pass, it goes on
 tape, and the tape plays it back while you play the next one. (For
 recording a sound to play on the keys, use the **MIC** sound:
@@ -782,7 +782,8 @@ then tap its chip to change the source:
 4. Play. The other tracks play back while you record, so you can layer.
 5. Tap **■** to stop. The tape is saved when it stops (in the background:
    you can carry on playing while it writes). A take that reaches
-   the end of the tape (60 seconds) stops there by itself.
+   the end of the tape (60 seconds) stops there by itself; one on a track
+   that [loops](#a-track-can-loop) stops once it has been round, and plays.
 
 If the source was one strip, that strip is **muted live** when the take
 ends, so you hear it once, from the tape, instead of twice. A notice says
@@ -791,12 +792,61 @@ to hear both, or to record it again. (A take of a strip that's muted would
 be silent, so you get a warning when one starts.)
 
 The window shows all four tracks scrolling past the playhead (red while
-recording).
+recording), with a numbered line at each bar and a tick at each beat. The
+counter reads bar and beat: **5.2** is the second beat of bar 5.
+
+### Bounce: turn a part into audio
+
+The quickest way to get a synth part onto tape. It frees the part to do
+something else, saves CPU, and gives you audio to scratch, reverse and sample.
+
+1. Tap **TOOLS**. The top row is **BOUNCE**: parts **1**, **2**, **3**, the
+   **DRUM**s, or **ALL** of it.
+2. Tap one. If nothing was playing, the pattern starts. It's recorded onto an
+   empty tape track for exactly one time round the pattern, starting on its
+   first beat (the chip blinks slowly while it waits, and quickly while it
+   records).
+3. That's it. As the pattern comes round, the tape track takes over, looping,
+   and the live part is muted. The chip stays lit.
+
+Tap a lit chip and the part is **live again** (the tape track is muted); tap it
+once more to bounce it afresh, after changing the pattern, say. Tap a blinking
+one, or stop, and the bounce is cancelled. Wiping the track also brings the part
+back.
+
+A single part or the drums are recorded as the MIX page's strip plays them, so
+without the master echo and reverb: they come back a little drier. **ALL** has
+everything in it, the other tape tracks included, and mutes them as it takes
+over.
+
+### A track can loop
+
+**TOOLS** → the second row's first button is the picked track's loop: **NO
+LOOP** runs the whole tape; tap for the pattern's length, then twice that, and
+so on up to 16 bars. The track repeats its first 1, 2, 4, 8 or 16 bars while the
+others run on, and a thick line marks where it goes round. A bounce sets this
+for you.
+
+Set a loop on an **empty** track before recording and the take ends itself: it
+goes round once from where you came in, then plays.
+
+### A bar as a sample
+
+**TOOLS** → **SAVE BAR** saves the bar under the playhead on the picked track to
+your samples, named after where it came from. The third row then puts it on
+part **1**, **2** or **3**: its sound becomes SAMPLE, playing that bar from any key.
+
+### Changing the tempo
+
+The tape remembers the tempo it was recorded at. With **SEQ LINK** on, it
+speeds up and slows down with the song and stays on the beat. It works like a
+record: faster is also **higher**, slower is **lower**. A few BPM either way is
+hardly heard; for a big change, go live again, change the tempo and bounce again.
+Wipe all four tracks and the tape takes the song's tempo afresh.
 
 ### Building a song layer by layer
 
-1. Track **1**, source **DRUMS**: ● ▶, let the beat play a few bars, ■.
-   The live drums mute; the tape has them now.
+1. **TOOLS** → bounce the **DRUM**s. They loop from the tape now, on track 1.
 2. Track **2**, source **PART 1**: record a bass line over the taped drums.
 3. Track **3**, source **PART 2**: chords. Now every layer is on tape, and
    you're free to change the patterns, sounds or effects without losing
@@ -817,8 +867,10 @@ recording).
 - **Hold a track sticker** for about a second to **wipe** it. A bar fills
   while you hold.
 - **SEQ LINK** on: **START** plays the tape from the top along with the
-  beat (and stops it), so your taped layers always play along. Off: the
-  tape and sequencer start and stop independently.
+  beat (and stops it), so your taped layers always play along, at the song's
+  tempo. Scratched away from the beat, it falls back in at the next bar. Off:
+  the tape and sequencer start and stop independently, and the tape keeps its
+  own tempo.
 
 ## 12. Songs: saving your work
 
@@ -980,7 +1032,11 @@ play / stop and close for a moment. Back closes it too.
 - **MIX**: faders, MUTE and SOLO, and sliders for the track you pick.
   MIXDOWN is at the top, and the WAV lands in the phone's **Music/Vibe
   Machine**.
-- **TAPE**: the four-track. Drag the tape to scrub.
+- **TAPE**: the [four-track](#11-the-tape-page-recording-tracks). Drag the tape
+  to scrub. **BOUNCE...** turns a part, the drums or everything into audio that
+  loops in its place, and shows what's on tape; **BAR TO SAMPLE** saves the bar
+  under the playhead and offers it to a part; **1: NO LOOP** sets how many bars
+  the picked track loops. **WITH THE BEAT** is the 3DS's SEQ LINK.
 - **SONGS**: save, load, start another, and delete. Names are typed on the
   keyboard that appears. Your samples and saved sounds are here too, and
   **LOOK** changes the theme.

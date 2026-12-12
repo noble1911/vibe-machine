@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "core.h"
 #include "grooves.h"
 #include "motif.h"
 #include "tape.h"
@@ -1714,6 +1715,42 @@ static void draw_tape_tracks(const AppState *app) {
     sticker(TAPE_TRK_X, TAPE_LINK_Y, TAPE_TRK_W, TAPE_LINK_H, lf, false, app->tape_link ? "SEQ LINK" : "NO LINK");
 }
 
+// TOOLS: the sheet over the window.
+static void draw_tape_tools(const AppState *app) {
+    const Theme *t = ui_theme();
+    const TapeStatus *tp = &app->tape;
+    sh_card(TAPE_WIN_X, TAPE_WIN_Y, TAPE_WIN_W, TAPE_WIN_H, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 3);
+    const u32 ink = rgba(ink_on(t, t->card), 0xFF);
+    static const char *const kRow[3] = {"BOUNCE", "TRACK", "SAMPLE"};
+    for (int r = 0; r < 3; r++) ui_text(TAPE_WIN_X + 5, TAPE_TOOL_Y + r * TAPE_TOOL_ROW + 4, 0.36f, ink, 0, "%s", kRow[r]);
+    for (int k = 0; k <= TAPE_SOURCES; k++) {
+        static const char *const kName[] = {"1", "2", "3", "DRUM", "ALL"};
+        const BounceState st = bounce_state(k < TAPE_SOURCES ? k : TAPE_SRC_ALL, NULL);
+        const bool busy = st == BOUNCE_WAIT || st == BOUNCE_REC;
+        const uint32_t rgb = k < PARTS ? part_rgb(t, k) : colourful(t, k);
+        const bool lit = st == BOUNCE_ON_TAPE || (busy && ((s_frame / (st == BOUNCE_REC ? 8 : 20)) & 1));
+        const float x = TAPE_TOOL_X + k * TAPE_TOOL_PITCH;
+        sticker(x, TAPE_TOOL_Y, TAPE_TOOL_W, TAPE_TOOL_H, lit ? rgb : t->card, lit, kName[k]);
+        if (!lit) sh_rect(x + 3, TAPE_TOOL_Y + TAPE_TOOL_H - 4, TAPE_TOOL_W - 6, 2, rgba(rgb, 0xFF));
+    }
+    const float y1 = TAPE_TOOL_Y + TAPE_TOOL_ROW, y2 = y1 + TAPE_TOOL_ROW;
+    char label[24];
+    const int loop = tp->loop[tp->track];
+    if (loop) snprintf(label, sizeof(label), "%d: LOOP %d", tp->track + 1, loop);
+    else snprintf(label, sizeof(label), "%d: NO LOOP", tp->track + 1);
+    sticker(TAPE_TOOL_X, y1, TAPE_TOOL_PITCH + TAPE_TOOL_W, TAPE_TOOL_H, loop ? t->pal[tp->track % THEME_PALETTE] : t->card, loop > 0, label);
+    sticker(TAPE_TOOL_X + 2 * TAPE_TOOL_PITCH, y1, 2 * TAPE_TOOL_PITCH + TAPE_TOOL_W, TAPE_TOOL_H, colourful(t, 1), false, "SAVE BAR");
+    if (!app->tape_sample[0]) {
+        ui_text(TAPE_TOOL_X, y2 + 4, 0.34f, ink, 0, "save a bar, play it on a part");
+        return;
+    }
+    for (int k = 0; k < PARTS; k++) {
+        char n[2] = {(char)('1' + k), 0};
+        sticker(TAPE_TOOL_X + k * TAPE_TOOL_PITCH, y2, TAPE_TOOL_W, TAPE_TOOL_H, part_rgb(t, k), false, n);
+    }
+    ui_text(TAPE_TOOL_X + PARTS * TAPE_TOOL_PITCH + 1, y2 + 5, 0.3f, ink, 0, "%s", app->tape_sample);
+}
+
 static void draw_tape_window(const AppState *app) {
     const Theme *t = ui_theme();
     const TapeStatus *tp = &app->tape;
@@ -1723,7 +1760,7 @@ static void draw_tape_window(const AppState *app) {
         ui_text(x0 + w / 2, y0 + h / 2 - 8, 0.45f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter, "no memory for tape");
         return;
     }
-    const float lane_h = (h - 6) / TAPE_TRACKS, px_per_s = w / TAPE_WIN_SECONDS;
+    const float lane_h = (h - 6) / TAPE_TRACKS, bar = tp->bar > 0 ? tp->bar : 2, px_per_s = w / (TAPE_WIN_BARS * bar);
     for (int k = 0; k < TAPE_TRACKS; k++) {
         const float mid = y0 + 3 + lane_h * (k + 0.5f);
         if (tp->track == k) sh_rect(x0 + 2, mid - lane_h / 2, w - 4, lane_h, rgba(t->pal[k % THEME_PALETTE], 0x22));
@@ -1731,17 +1768,25 @@ static void draw_tape_window(const AppState *app) {
         // The lanes scroll past a fixed playhead in the middle.
         for (float px = 3; px < w - 3; px += 2) {
             float secs = tp->seconds + (px - w / 2) / px_per_s;
-            int block = (int)floorf(secs * TAPE_RATE / TAPE_PEAK_BLOCK);
+            if (secs < 0 || secs >= tp->length) continue;
+            int block = (int)(secs * TAPE_RATE / TAPE_PEAK_BLOCK);
             float pk = tape_peak(k, block) * (lane_h / 2 - 1);
             if (pk >= 0.5f) sh_rect(x0 + px, mid - pk, 1.5f, pk * 2, rgba(t->pal[k % THEME_PALETTE], a));
         }
         sh_rect(x0 + 3, mid, w - 6, 1, rgba(t->ink, 0x18));
     }
-    // Second ticks and the playhead.
-    for (int sx = -4; sx <= 4; sx++) {
-        float secs = floorf(tp->seconds) + sx;
-        float px = w / 2 + (secs - tp->seconds) * px_per_s;
-        if (px > 2 && px < w - 2) sh_rect(x0 + px, y0 + 2, 1, 4, rgba(t->ink, 0x80));
+    // The beats, the bars (numbered), where the picked track's loop goes round; and the playhead.
+    const int here = (int)(tp->seconds / bar * 4), loop = tp->loop[tp->track];
+    for (int q = here - 9; q <= here + 9; q++) {
+        const float px = w / 2 + (q * bar / 4 - tp->seconds) * px_per_s;
+        if (q < 0 || px < 2 || px > w - 3 || q * bar / 4 > tp->length + 0.01f) continue;
+        if (q % 4) {
+            sh_rect(x0 + px, y0 + 2, 1, 3, rgba(t->ink, 0x80));
+            continue;
+        }
+        const bool round = loop && (q / 4) % loop == 0;
+        sh_rect(x0 + px, y0 + 2, round ? 2 : 1, h - 5, rgba(t->ink, round ? 0xC0 : 0x40));
+        if (px < w - 16) ui_text(x0 + px + 3, y0 + 1, 0.3f, rgba(ink_on(t, t->card), 0xFF), 0, "%d", q / 4 + 1);
     }
     sh_rect(x0 + w / 2 - 1, y0 + 2, 2, h - 4, rgba(tp->recording ? t->pal[0] : t->ink, 0xFF));
     sh_tri(x0 + w / 2, y0 + 5, 4, 1.5708f, rgba(tp->recording ? t->pal[0] : t->ink, 0xFF));
@@ -1775,23 +1820,17 @@ static void draw_tape_transport(const AppState *app) {
 
     // Counter, with two reels that turn at the tape's speed.
     sh_card(TAPE_TIME_X, TAPE_BTN_Y, TAPE_TIME_W, TAPE_BTN_H, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 2);
-    int whole = (int)tp->seconds;
-    ui_text(TAPE_TIME_X + 27, TAPE_BTN_Y + 3, 0.42f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter, "%02d:%02d.%d",
-            whole / 60, whole % 60, (int)((tp->seconds - whole) * 10));
+    int bar, beat;
+    tape_where(&bar, &beat);
+    ui_text(TAPE_TIME_X + 24, TAPE_BTN_Y + 3, 0.42f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter, "%d.%d", bar, beat);
     static float reel;
     reel += tp->speed * 0.12f;
     draw_reel(TAPE_TIME_X + TAPE_TIME_W - 30, cy, 8, reel, t->pal[1]);
     draw_reel(TAPE_TIME_X + TAPE_TIME_W - 11, cy, 8, reel * 0.8f, t->pal[2]);
 
-    // SAMPLE: a little waveform with scissors-ish snip marks.
-    const uint32_t sf = colourful(t, 1);
-    sticker(TAPE_SMP_X, TAPE_BTN_Y, TAPE_SMP_W, TAPE_BTN_H, sf, false, 0);
-    const u32 si = rgba(ink_on(t, sf), 0xFF);
-    for (int i = 0; i < 7; i++) {
-        float hh = 2.0f + ((i * 5 + 3) % 7);
-        sh_rect(TAPE_SMP_X + 5 + i * 4, cy - 3 - hh / 2, 2, hh, si);
-    }
-    ui_text(TAPE_SMP_X + TAPE_SMP_W / 2.0f, TAPE_BTN_Y + 10, 0.28f, si, C2D_AlignCenter, "SAMPLE");
+    sticker(TAPE_SMP_X, TAPE_BTN_Y, TAPE_SMP_W, TAPE_BTN_H, tp->bounce && ((s_frame / 12) & 1) ? t->card : colourful(t, 1), app->tape_tools, 0);
+    ui_text(TAPE_SMP_X + TAPE_SMP_W / 2.0f + (app->tape_tools ? 2 : 0), TAPE_BTN_Y + (app->tape_tools ? 7 : 5), 0.36f,
+            rgba(ink_on(t, colourful(t, 1)), 0xFF), C2D_AlignCenter, "TOOLS");
 
     // Speed strip: reverse on the left, stop in the middle, normal at 3/4.
     const float sx = TAPE_WIN_X, sw = TAPE_WIN_W;
@@ -1814,7 +1853,7 @@ static void draw_tape_transport(const AppState *app) {
 
 static void draw_tape_page(const AppState *app) {
     draw_tape_tracks(app);
-    draw_tape_window(app);
+    app->tape_tools ? draw_tape_tools(app) : draw_tape_window(app);
     draw_tape_transport(app);
 }
 

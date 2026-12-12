@@ -161,10 +161,14 @@ static void song_label(char *out, size_t len) {
 static bool status(char *out, size_t len) {
     const SeqStatus *st = &g_app.seq;
     const int secs = (int)g_app.mixdown_secs;
+    const TapeStatus *tp = &g_app.tape;
+    int bar, beat;
+    tape_where(&bar, &beat);
     if (g_app.mixdown) snprintf(out, len, "%s %d:%02d", g_app.mixdown == 2 ? "TAIL" : "MIXDOWN", secs / 60, secs % 60);
-    else if (g_app.tape_armed) snprintf(out, len, "TAPE %d %s", g_app.tape.track + 1, g_app.tape.recording ? "REC" : "ARMED");
+    else if (tp->bounce) snprintf(out, len, tp->bounce == TAPE_BOUNCE_REC ? "BOUNCING" : "BOUNCE NEXT");
+    else if (g_app.tape_armed) snprintf(out, len, "TAPE %d %s", tp->track + 1, tp->recording ? "REC" : "ARMED");
     else if (st->song && st->arr_row >= 0 && g_app.arr.count > 0) snprintf(out, len, "SONG %d/%d", st->arr_row + 1, g_app.arr.count);
-    else if (g_app.tape.playing && (g_app.tape.used[0] || g_app.tape.used[1] || g_app.tape.used[2] || g_app.tape.used[3])) snprintf(out, len, "TAPE %d:%02d", (int)g_app.tape.seconds / 60, (int)g_app.tape.seconds % 60);
+    else if (tp->playing && (tp->used[0] || tp->used[1] || tp->used[2] || tp->used[3])) snprintf(out, len, "TAPE BAR %d", bar);
     else return false;
     return true;
 }
@@ -193,8 +197,9 @@ static void beats(R r) {
     card(c, face, false);
     const u32 ink = opaque(ink_on(t, face));
     const float h = c.h - 3, cx = c.x + c.w / 2 - 1.5f;
-    textf(cx, c.y + h * (bars > 1 ? 0.27f : 0.35f), 15, ink, CENTER, c.w - 8, "BAR %d/%d", bar + 1, bars);
-    textf(cx, c.y + h * (bars > 1 ? 0.57f : 0.72f), 9, ink, CENTER, c.w - 8, rec ? st->playing ? "RECORDING %c" : "REC: PRESS PLAY" : "PATTERN %c",
+    const bool low = h < 34;  // (sideways)
+    textf(cx, c.y + h * (bars > 1 ? 0.27f : 0.35f), low ? 13 : 15, ink, CENTER, c.w - 8, "BAR %d/%d", bar + 1, bars);
+    textf(cx, c.y + h * (bars > 1 ? 0.57f : 0.74f), low ? 8 : 9, ink, CENTER, c.w - 8, rec ? st->playing ? "RECORDING %c" : "REC: PRESS PLAY" : "PATTERN %c",
           'A' + st->slot);
     const R blocks = {c.x + 7, c.y + h * 0.74f, c.w - 17, h * 0.16f};
     for (int k = 0; bars > 1 && k < bars; k++) {  // one for each bar of the pattern
@@ -501,7 +506,7 @@ static void lib_sheet(R r) {
     const R in = {r.x + 2, r.y + 2, r.w - 7, r.h - 7};
     if (!g_app.song_count)
         text(in.x + in.w / 2, in.y + in.h / 2, 14, opaque(ink_on(t, t->card)), CENTER, in.w - 20,
-             sounds ? "NONE YET: SAVE ONE AND IT'S HERE FOR EVERY SONG" : "NONE YET: RECORD ONE, OR GRAB IT FROM THE TAPE");
+             sounds ? "NONE YET: SAVE ONE AND IT'S HERE FOR EVERY SONG" : "NONE YET: RECORD ONE, OR SAVE A BAR OF THE TAPE");
     const int hit = list(ID(3), in, &s_lib_scroll, g_app.song_count, 42, lib_row);
     if (hit >= 0) g_app.song_sel = hit;
 }

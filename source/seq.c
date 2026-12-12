@@ -48,6 +48,7 @@ static uint32_t s_ends;
 static bool s_end_pending;  // the arrangement is over: stop at this bar line
 static float s_swing;
 static uint8_t s_muted;  // bit n = part n muted; bit PARTS = the drums
+static uint8_t s_mute_next;  // muted from the pattern's next step 0 on
 
 // Hits recorded slightly early (into the coming step) already sounded live;
 // skip them once when that step fires so they are not heard twice.
@@ -290,6 +291,10 @@ static int fire_step(int step, Event *ev, int n) {
     const bool accent = (p->accents >> step) & 1ull;
     uint8_t hits = p->drums[step] & (uint8_t)~s_skip_drums[step];
     s_skip_drums[step] = 0;
+    if (step == 0 && s_mute_next) {
+        s_muted |= s_mute_next;
+        s_mute_next = 0;
+    }
     // An arrangement row can drop parts out on top of the mixer's mutes.
     const uint8_t muted = s_muted | (arranging() && s_arr_row >= 0 ? s_arr.rows[s_arr_row].mutes : 0);
     if ((muted >> PARTS) & 1u) hits = 0;
@@ -438,6 +443,7 @@ void seq_advance(int frames, int rate) {
     }
     s_clock.playing = s_playing;
     s_clock.bpm = s_bpm;
+    s_clock.bars = seq_bars(&s_pats[s_cur]);
     if (!s_playing) s_clock.punch = 0;
     UNLOCK(&s_lock);
 
@@ -452,6 +458,7 @@ void seq_toggle_play(void) {
     LOCK(&s_lock);
     s_playing = !s_playing;
     if (s_playing) s_start_pending = true;
+    s_mute_next = 0;
     s_queued = -1;
     memset(s_skip_drums, 0, sizeof(s_skip_drums));
     s_nskip = 0;
@@ -513,6 +520,12 @@ void seq_set_part_mute(int part, bool muted) {
         s_muted |= (uint8_t)(1u << part);
     else
         s_muted &= (uint8_t)~(1u << part);
+    UNLOCK(&s_lock);
+}
+
+void seq_mute_next(uint8_t parts) {
+    LOCK(&s_lock);
+    s_mute_next = s_playing ? parts : 0;
     UNLOCK(&s_lock);
 }
 

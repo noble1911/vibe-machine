@@ -14,6 +14,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "core.h"
 #include "motif.h"
 #include "patch_names.h"
 #include "shapes.h"
@@ -450,9 +451,10 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
     const TapeStatus *tp = &app->tape;
     if (tp->playing || tp->used[0] || tp->used[1] || tp->used[2] || tp->used[3]) {
         // Tape counter in the title bar, with a blinking dot while recording.
-        int whole = (int)tp->seconds;
-        ui_text(wx + ww - 8, wy + 1, 0.4f, rgba(ink_on(t, t->pal[0]), 0xFF), C2D_AlignRight, "TAPE %d  %02d:%02d.%d %s",
-                tp->track + 1, whole / 60, whole % 60, (int)((tp->seconds - whole) * 10),
+        int tape_bar, tape_beat;
+        tape_where(&tape_bar, &tape_beat);
+        ui_text(wx + ww - 8, wy + 1, 0.4f, rgba(ink_on(t, t->pal[0]), 0xFF), C2D_AlignRight, "TAPE %d  BAR %d.%d %s",
+                tp->track + 1, tape_bar, tape_beat,
                 tp->recording ? "REC" : tp->playing ? (tp->speed < 0 ? "REV" : "PLAY") : "");
         if (tp->recording && ((s_frame / 12) & 1)) sh_circle(wx + ww - 150, wy + 8.5f, 3.5f, rgba(t->ink, 0xFF));
     } else {

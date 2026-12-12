@@ -316,6 +316,15 @@ int ui_hit_fx_sticker(int x, int y) {
     return -1;
 }
 
+int ui_hit_tape_tools(int x, int y) {
+    const int row = y < TAPE_TOOL_Y - 2 ? -1 : (y - TAPE_TOOL_Y + 2) / TAPE_TOOL_ROW;
+    if (x < TAPE_TOOL_X - 1 || row < 0 || row > 2) return TAPE_TOOL_NONE;
+    const int k = (x - TAPE_TOOL_X + 1) / TAPE_TOOL_PITCH;
+    if (row == 0) return k <= TAPE_SOURCES ? TAPE_TOOL_BOUNCE + k : TAPE_TOOL_NONE;
+    if (row == 1) return k < 2 ? TAPE_TOOL_LOOP : TAPE_TOOL_SAMPLE;
+    return k < PARTS ? TAPE_TOOL_USE + k : TAPE_TOOL_NONE;
+}
+
 int ui_hit_tape(int x, int y) {
     for (int t = 0; t < TAPE_TRACKS; t++) {
         int ty = TAPE_TRK_Y0 + t * TAPE_TRK_PITCH;
@@ -329,7 +338,7 @@ int ui_hit_tape(int x, int y) {
     if (in_box(x, y, TAPE_REW_X - 2, TAPE_BTN_Y - 2, TAPE_BTN_W + 3, TAPE_BTN_H + 3)) return TAPE_HIT_REW;
     if (in_box(x, y, TAPE_PLAY_X - 1, TAPE_BTN_Y - 2, TAPE_BTN_W + 2, TAPE_BTN_H + 3)) return TAPE_HIT_PLAY;
     if (in_box(x, y, TAPE_REC_X - 1, TAPE_BTN_Y - 2, TAPE_BTN_W + 2, TAPE_BTN_H + 3)) return TAPE_HIT_REC;
-    if (in_box(x, y, TAPE_SMP_X - 2, TAPE_BTN_Y - 2, TAPE_SMP_W + 4, TAPE_BTN_H + 3)) return TAPE_HIT_SAMPLE;
+    if (in_box(x, y, TAPE_SMP_X - 2, TAPE_BTN_Y - 2, TAPE_SMP_W + 4, TAPE_BTN_H + 3)) return TAPE_HIT_TOOLS;
     if (in_box(x, y, TAPE_WIN_X, TAPE_SPEED_Y - 2, TAPE_WIN_W, TAPE_SPEED_H + 6)) return TAPE_HIT_SPEED;
     return TAPE_HIT_NONE;
 }

@@ -19,7 +19,8 @@ roll with 8 pattern slots and song mode, a mixer with drive, crush, tone, pan an
 echo / reverb sends on every part, four performance effects you play with the stylus
 on an XY pad plus sixteen beat-locked punch-in effects (loops, shuffle, reverse,
 scratch, octaves, riser, gate, kills, a dub echo) you can hold or sequence,
-and a 4-track tape recorder,
+and a 4-track tape recorder that turns any part into audio with one tap, loops it and
+follows the tempo,
 all on an original 3DS, with stereoscopic 3D visuals that dance to what you
 play.
 
@@ -62,7 +63,7 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 | ![PUNCH-ins on steps](docs/images/punch-steps.png) | Put punch-ins on steps with the strip under the pads (or record them live): the pattern plays them, exactly on their 16ths, and they're saved with the song. |
 | ![FX automation playing a recorded sweep](docs/images/fx-auto.png) | Record your FX moves into a pattern and it plays them back: the strip along the pad shows which steps have one. |
 | ![FX page, CRUSH with the top screen pixelating](docs/images/fx-crush.png) | The top screen reacts to the effects: it pixelates, freezes, glitches and slows down with the tape. |
-| ![TAPE page](docs/images/tape.png) | **TAPE**: four 60-second tracks that record everything, or one part or the drums at a time (which then mute live, so you hear them once). Scratch the tape, play it in reverse, vary its speed. |
+| ![TAPE page](docs/images/tape.png) | **TAPE**: four 60-second tracks that record everything, or one part or the drums at a time (which then mute live, so you hear them once). One tap bounces a part for exactly one pass of the pattern and loops it in its place. Scratch the tape, play it in reverse, vary its speed; it follows the song's tempo, like a record. |
 | ![SONGS page](docs/images/songs.png) | **SONGS**: save, load and manage named songs, with tapes and MIC takes included. |
 
 ## Quick start
@@ -198,7 +199,7 @@ runs eight probes:
 | sound | Every sound makes a note, at a matched level, and both of its macros audibly change it; chopped samples play the right slice on each key; EDIT: an untouched edit changes nothing, CUTOFF darkens, a slow ATTACK swells, the LFO wobbles, MONO plays one note, UNISON still sounds on fewer voices, GLIDE slides, DRAW plays in tune and bends two semitones; every sound survives a full edit; every lane of all seven drum kits plays, TUNE and LEVEL work, a lane plays your own sample, the closed hat chokes the open one |
 | fx | Bypass is bit-exact; sweep darkens and brightens; crush quantises; stutter repeats at exactly the tempo-synced length; tape stops and recovers. PUNCH: bypass is bit-exact (and again once DUB has rung out); a press, a quick tap or a sequenced step engages exactly on the next 1/16 (at once when stopped); every LOOP and TRIPLET repeats at exactly its note length, held past the ring's length; REVERSE is the last beat backwards, sample for sample; SHUFFLE permutes the bar's 16ths and repeats the new bar exactly; SCRATCH repeats every beat; OCTAVE UP / DOWN play at 2× / ½×; RISER climbs; GATE opens and shuts on its 16ths; the kills cut what they should; LO-FI dulls and crackles; DUB echoes a dotted 1/8 later, ping-pong; effects combine in order; none of the sixteen clicks going in or out |
 | seq | 16ths land on time, to the sample; sequenced PUNCH-ins reach the audio thread on their step; swing gaps are right; accents hit harder; a queued pattern switches on the bar line; song mode chains the right slots; piano-roll notes hold for their length (over the bar line too), chords sound together, live notes keep the length you held and land where they were heard; a 1/32 arpeggio records every note; slides survive copying; a crowded step never leaves a note hanging; muted parts and drums stay silent |
-| tape | Playback at pitch, an octave up at 2×, reverse, mute, wipe; a track set to one strip records just that strip; a save marks the version it read, so recording on meanwhile keeps the track unsaved |
+| tape | Playback at pitch, an octave up at 2×, reverse, mute, wipe; a track set to one strip records just that strip; a save marks the version it read, so recording on meanwhile keeps the track unsaved; a bounce starts on the pattern's first step, records exactly one pass and loops it without a click; the tape keeps up with a new tempo, doesn't drift, and finds the beat again after a scratch |
 | logic | Save files (their safe writing: a cut-off save always leaves one that loads; and older ones still loading), WAV files, dice grooves (always in key), the ready-made patterns in every key and scale, MIC take tidying, sample START/END and slices, resampling, CHOP cuts (uneven, kept in order, pushed by START, auto-cut at the hits, zero-crossing snap; chopped notes keep their slices when the key changes), drum kits, EDIT morph and mutate, drawn waves, presets |
 | songs | Song names, listing (sorted, hundreds of songs), save, load, overwrite, delete; the sample library's listing |
 | dual | AMY's oscillators split between two threads at a voice boundary render exactly (bit for bit) what one thread does, however the split moves; the pipeline (one core rendering the next block while the other mixes this one) renders the same, one block later |

@@ -362,7 +362,15 @@ typedef enum {
 #define TAPE_WIN_Y 26
 #define TAPE_WIN_W 234
 #define TAPE_WIN_H 80
-#define TAPE_WIN_SECONDS 8.0f  // seconds of tape visible in the window
+#define TAPE_WIN_BARS 4.0f  // bars of tape visible in the window
+// TOOLS, over the window: bounce to tape; the track's loop, a bar to a
+// sample; that sample onto a part.
+#define TAPE_TOOL_X 126      // the chips, right of each row's label
+#define TAPE_TOOL_PITCH 37
+#define TAPE_TOOL_W 34
+#define TAPE_TOOL_Y 31
+#define TAPE_TOOL_ROW 24
+#define TAPE_TOOL_H 19
 #define TAPE_BTN_Y 110
 #define TAPE_BTN_H 22
 #define TAPE_REW_X 82
@@ -371,7 +379,7 @@ typedef enum {
 #define TAPE_BTN_W 32
 #define TAPE_TIME_X 190
 #define TAPE_TIME_W 84
-#define TAPE_SMP_X 278      // SAMPLE: the bar under the playhead -> the MIC sound
+#define TAPE_SMP_X 278      // TOOLS
 #define TAPE_SMP_W 38
 #define TAPE_SPEED_Y 136
 #define TAPE_SPEED_H 22
@@ -462,7 +470,7 @@ typedef enum {
     TAPE_HIT_LINK,
     TAPE_HIT_WINDOW,
     TAPE_HIT_SPEED,
-    TAPE_HIT_SAMPLE,
+    TAPE_HIT_TOOLS,
     TAPE_HIT_TRACK,  // + track index
     TAPE_HIT_MUTE = TAPE_HIT_TRACK + TAPE_TRACKS,  // + track index
     TAPE_HIT_SOURCE = TAPE_HIT_MUTE + TAPE_TRACKS,  // + track index
@@ -553,7 +561,16 @@ bool ui_hit_songs_button(int x, int y);  // on the SOUND page
 int ui_hit_mix(int x, int y, int *strip);
 bool ui_hit_mixdown(int x, int y);
 int ui_hit_songs(int x, int y, bool confirming);  // a SongHit (rows offset by index)
-int ui_hit_tape(int x, int y);  // a TapeHit (tracks / mutes offset by index)
+int ui_hit_tape(int x, int y);
+// The open TOOLS sheet.
+enum {
+    TAPE_TOOL_NONE = -1,
+    TAPE_TOOL_BOUNCE,  // + part 0..2, MIX_DRUMS, then everything
+    TAPE_TOOL_LOOP = TAPE_TOOL_BOUNCE + TAPE_SOURCES + 1,
+    TAPE_TOOL_SAMPLE,
+    TAPE_TOOL_USE,     // + part
+};
+int ui_hit_tape_tools(int x, int y);  // a TapeHit (tracks / mutes offset by index)
 float ui_tape_speed_at(int x);  // speed strip position -> -2..2 (snaps to -1, 0, 1)
 // The TAPE page shows REC armed and the speed knob from these.
 void ui_tape_ui_state(bool armed, float speed);

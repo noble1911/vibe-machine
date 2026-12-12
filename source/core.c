@@ -475,7 +475,19 @@ void tape_source_next(int k) {
     tape_set_source(k, src == TAPE_SRC_ALL ? MIX_DRUMS : src == MIX_DRUMS ? 0 : src + 1 < PARTS ? src + 1 : TAPE_SRC_ALL);
 }
 
+static struct {
+    bool on;
+    int src, track, slot, bars;
+    uint32_t takes;
+    bool muting;
+} s_bnc;
+static void bounce_stop(const char *msg);
+
 void tape_button(int hit) {
+    if (s_bnc.on && hit != TAPE_HIT_LINK) {  // any of them ends a bounce; STOP still stops
+        bounce_stop("BOUNCE CANCELLED");
+        if (hit != TAPE_HIT_PLAY) return;
+    }
     switch (hit) {
         case TAPE_HIT_REW:
             tape_rewind();
@@ -496,9 +508,35 @@ void tape_button(int hit) {
             g_app.tape_armed = !g_app.tape_armed;
             tape_record(g_app.tape_armed);
             break;
-        case TAPE_HIT_LINK: g_app.tape_link = !g_app.tape_link; break;
+        case TAPE_HIT_LINK:
+            if (s_bnc.on) bounce_stop("BOUNCE CANCELLED");
+            g_app.tape_link = !g_app.tape_link;
+            break;
         default: break;
     }
+}
+
+void tape_where(int *bar, int *beat) {
+    const TapeStatus *tp = &g_app.tape;
+    const float beats = tp->bar > 0.0f ? tp->seconds / tp->bar * 4.0f : 0.0f;
+    *bar = (int)beats / 4 + 1;
+    *beat = (int)beats % 4 + 1;
+}
+
+void tape_loop_next(int track) {
+    const TapeStatus tp = tape_status();
+    if (tp.recording || tp.bounce) {
+        notice("STOP RECORDING FIRST");
+        return;
+    }
+    const int pat = seq_bars(&g_app.pattern), now = tp.loop[track];
+    int next = now == 0 ? pat : now * 2 > TAPE_LOOP_MAX || now * 2 * tp.bar > TAPE_SECONDS ? 1 : now * 2;
+    if (now && next == pat) next = 0;  // been through them all
+    tape_set_loop(track, next);
+    char msg[sizeof(g_app.notice)];
+    if (next > 1) snprintf(msg, sizeof(msg), "TAPE %c LOOPS ITS FIRST %d BARS", '1' + track, next & 31);
+    else snprintf(msg, sizeof(msg), next ? "TAPE %c LOOPS ITS FIRST BAR" : "TAPE %c PLAYS THE WHOLE TAPE", '1' + track);
+    notice(msg);
 }
 
 // Tape tracks are WAV files next to the state file. They are written when
@@ -735,7 +773,7 @@ void reload_take(void) {
     engine_load_sample(s_take_buf, s_take_frames, SAMPLER_RATE, &g_app.sample_edit);
 }
 
-// A new take for the MIC sound (recorded, grabbed from tape or loaded from
+// A new take for the MIC sound (recorded or loaded from
 // the library). It plays whole; CHOP stays as it was, so a bar grabbed
 // into a chopped sampler is ready to play as slices.
 static bool use_take(const int16_t *data, int frames) {
@@ -788,6 +826,20 @@ void roll_sound(void) {
 static uint32_t s_song_track_gen[TAPE_TRACKS];
 static uint32_t s_song_mic_gen;
 
+// The tape's tempo and loops: only with something on it (an empty tape has
+// no tempo of its own).
+static void capture_tape(SaveState *st) {
+    const TapeStatus tp = tape_status();
+    st->tape_bpm = tp.used[0] || tp.used[1] || tp.used[2] || tp.used[3] ? tp.bpm : 0;
+    for (int t = 0; t < TAPE_TRACKS; t++) st->tape_loop[t] = (uint8_t)tp.loop[t];
+}
+// ...and back. After the tracks themselves: wiping one makes it run the
+// whole tape, and an empty tape takes the sequencer's tempo.
+static void restore_tape(const SaveState *st) {
+    tape_set_bpm(st->tape_bpm ? st->tape_bpm : st->bpm);  // (an older song was taped at the tempo it has)
+    for (int t = 0; t < TAPE_TRACKS; t++) tape_set_loop(t, st->tape_loop[t]);
+}
+
 static void capture(SaveState *st) {
     memset(st, 0, sizeof(*st));  // zero padding too, so states compare with memcmp
     const SeqStatus seq = seq_status();  // live, not last frame's copy
@@ -814,6 +866,7 @@ static void capture(SaveState *st) {
     st->key_scale = (uint8_t)g_app.key_scale;
     st->arp = g_app.arp;
     seq_get_arrangement(&st->arr);
+    capture_tape(st);
     for (int t = 0; t < TAPE_TRACKS; t++)
         if (tp.muted[t]) st->tape_muted |= (uint8_t)(1u << t);
     memcpy(st->params, g_app.params, sizeof(st->params));
@@ -1099,6 +1152,183 @@ static void strip_name(int strip, char *out, size_t len) {
         snprintf(out, len, "PART %c", '1' + strip);
 }
 
+// --- BOUNCE: a part becomes audio on the tape, and carries on in its place.
+
+#define ALL_STRIPS ((1u << MIX_STRIPS) - 1)
+static uint8_t s_all_parts = ALL_STRIPS;  // what played live / from tape before EVERYTHING was bounced
+static uint8_t s_all_tapes;
+
+static const char *source_name(int src) {
+    static const char *const kName[TAPE_SOURCES] = {"PART 1", "PART 2", "PART 3", "DRUMS"};
+    return src >= 0 && src < TAPE_SOURCES ? kName[src] : "EVERYTHING";
+}
+
+// The track with a looping take of `src` on it, or -1.
+static int bounced_track(const TapeStatus *tp, int src) {
+    for (int t = 0; t < TAPE_TRACKS; t++)
+        if (tp->used[t] && tp->loop[t] && tp->source[t] == src) return t;
+    return -1;
+}
+
+BounceState bounce_state(int src, int *track) {
+    const TapeStatus *tp = &g_app.tape;
+    const int t = s_bnc.on && s_bnc.src == src ? s_bnc.track : bounced_track(tp, src);
+    if (track) *track = t;
+    if (s_bnc.on && s_bnc.src == src) return tp->bounce == TAPE_BOUNCE_REC ? BOUNCE_REC : BOUNCE_WAIT;
+    const uint8_t live = src >= 0 ? (uint8_t)(1u << src) : ALL_STRIPS;
+    return t >= 0 && !tp->muted[t] && (g_app.seq.muted & live) == live ? BOUNCE_ON_TAPE : BOUNCE_LIVE;
+}
+
+static void bounce_stop(const char *msg) {
+    tape_bounce_cancel();
+    seq_mute_next(0);
+    tape_clear(s_bnc.track);
+    s_bnc.on = false;
+    notice(msg);
+}
+
+static void go_live(int src, int track) {
+    tape_mute(track, true);
+    for (int k = 0; k < MIX_STRIPS; k++)
+        if (src == k || (src < 0 && ((s_all_parts >> k) & 1u))) seq_set_part_mute(k, false);
+    for (int t = 0; src < 0 && t < TAPE_TRACKS; t++)
+        if (t != track && ((s_all_tapes >> t) & 1u)) tape_mute(t, false);
+}
+
+void tape_wipe(int track) {
+    if (s_bnc.on && s_bnc.track == track) {
+        bounce_stop("BOUNCE CANCELLED");
+        return;
+    }
+    int t;
+    const int src = g_app.tape.source[track];
+    if (bounce_state(src, &t) == BOUNCE_ON_TAPE && t == track) {
+        go_live(src, track);
+        tape_mute(track, false);  // (empty, and ready for the next thing)
+    }
+    tape_clear(track);
+}
+
+void bounce(int src) {
+    if (src < 0 || src >= TAPE_SOURCES) src = TAPE_SRC_ALL;
+    char msg[sizeof(g_app.notice)];
+    if (s_bnc.on) {
+        bounce_stop("BOUNCE CANCELLED");
+        return;
+    }
+    if (g_app.mixdown || g_app.tape.recording) {
+        notice(g_app.mixdown ? "WAIT FOR THE MIXDOWN" : "STOP RECORDING FIRST");
+        return;
+    }
+    const TapeStatus tp = tape_status();
+    if (!tp.ok) return;
+    int track;
+    if (bounce_state(src, &track) == BOUNCE_ON_TAPE) {
+        go_live(src, track);
+        snprintf(msg, sizeof(msg), "%s: LIVE AGAIN", source_name(src));
+        notice(msg);
+        return;
+    }
+    const SeqStatus seq = seq_status();
+    const uint8_t muted = seq.muted;
+    const int slot = seq.queued >= 0 ? seq.queued : seq.slot;
+    SeqPattern pat;
+    seq_get_slot(slot, &pat);
+    bool any = false;
+    if (src < 0 || src == MIX_DRUMS)
+        for (int s = 0; s < seq_len(&pat); s++) any |= pat.drums[s] != 0;
+    if (src != MIX_DRUMS)
+        for (int i = 0; i < pat.count; i++) any |= pat.notes[i].step < seq_len(&pat) && (src < 0 || pat.notes[i].part == src);
+    track = bounced_track(&tp, src);
+    for (int t = 0; src < 0 && t < TAPE_TRACKS; t++) any |= t != track && tp.used[t] && !tp.muted[t];
+    if (!any) {
+        snprintf(msg, sizeof(msg), src < 0 ? "THIS PATTERN IS EMPTY" : "NOTHING FOR %s IN THIS PATTERN", source_name(src));
+        notice(msg);
+        return;
+    }
+    if (track < 0 && !tp.used[tp.track]) track = tp.track;
+    for (int t = 0; track < 0 && t < TAPE_TRACKS; t++)
+        if (!tp.used[t]) track = t;
+    if (track < 0) {
+        notice("NO EMPTY TAPE TRACK: WIPE ONE");
+        return;
+    }
+    if (src < 0) {
+        s_all_parts = (uint8_t)(~muted & ALL_STRIPS);
+        s_all_tapes = 0;
+        for (int t = 0; t < TAPE_TRACKS; t++)
+            if (t != track && tp.used[t] && !tp.muted[t]) s_all_tapes |= (uint8_t)(1u << t);
+    } else {
+        seq_set_part_mute(src, false);
+        if (g_app.mix_solo && !((g_app.mix_solo >> src) & 1u)) g_app.mix_solo = 0;
+    }
+    g_app.tape_armed = false;
+    tape_record(false);
+    tape_clear(track);
+    tape_set_source(track, src);
+    tape_mute(track, false);
+    tape_select(track);
+    tape_scrub(false, 0.0f);
+    tape_speed(1.0f);
+    g_app.tape_link = true;
+    tape_follow(true);
+    seq_set_song(false);  // this pattern, round and round
+    s_bnc.on = true;
+    s_bnc.src = src;
+    s_bnc.track = track;
+    s_bnc.slot = slot;
+    s_bnc.bars = seq_bars(&pat);
+    s_bnc.takes = tp.takes;
+    s_bnc.muting = false;
+    // Stopped, it plays once first: what rings over from the pattern's end
+    // then starts the loop, as it will every time round.
+    tape_bounce(track, s_bnc.bars, seq.playing ? 0 : 1, src < 0);
+    if (!seq.playing) tape_rewind();
+    tape_play(true);
+    if (!seq.playing) seq_toggle_play();
+    snprintf(msg, sizeof(msg), "%.10s TO TAPE %c: LET IT PLAY", source_name(src), '1' + track);
+    notice(msg);
+}
+
+// Once a frame.
+static void bounce_tick(void) {
+    static uint32_t takes;
+    const TapeStatus tp = tape_status();
+    const bool done = tp.takes != takes;
+    takes = tp.takes;
+    char msg[sizeof(g_app.notice)];
+    if (!s_bnc.on) {
+        if (done) {  // a take on a looping track has been round: it stopped recording
+            g_app.tape_armed = false;
+            if (tp.source[tp.track] < 0) {
+                snprintf(msg, sizeof(msg), "TAKE DONE: TAPE %c LOOPS IT", '1' + tp.track);
+                notice(msg);
+            }
+        }
+        return;
+    }
+    const uint8_t live = s_bnc.src >= 0 ? (uint8_t)(1u << s_bnc.src) : ALL_STRIPS;
+    if (tp.takes != s_bnc.takes) {
+        s_bnc.on = false;
+        for (int k = 0; k < MIX_STRIPS; k++)  // (the sequencer has, on the beat; unless it just stopped)
+            if ((live >> k) & 1u) seq_set_part_mute(k, true);
+        snprintf(msg, sizeof(msg), "%s: NOW FROM TAPE %c", source_name(s_bnc.src),
+                 '1' + s_bnc.track);
+        notice(msg);
+        return;
+    }
+    const SeqStatus seq = seq_status();
+    if (!seq.playing || !tp.playing) {
+        bounce_stop("STOPPED: NOTHING BOUNCED");
+    } else if (seq.song || g_app.mixdown || tp.scrubbing || (seq.queued >= 0 && seq.queued != s_bnc.slot) ||
+               (seq.queued < 0 && seq.slot != s_bnc.slot) || seq.slot_bars[seq.slot] != s_bnc.bars) {
+        bounce_stop("BOUNCE CANCELLED");
+    } else if (tp.bounce == TAPE_BOUNCE_REC && !s_bnc.muting) {
+        s_bnc.muting = true;
+        seq_mute_next(live);  // when the pattern comes round, the tape has it
+    }
+}
+
 // Once a frame. A take of one strip is that strip "printed" to tape: when
 // it ends, the live strip is muted so you hear it once, from the tape (unmute
 // it on MIX to hear both, or to record it again). And a take of a muted
@@ -1107,6 +1337,12 @@ static void watch_takes(void) {
     static bool was_recording;
     static int track;
     const bool rec = g_app.tape.recording;
+    static bool bouncing;  // (bounce_tick's business)
+    bouncing = s_bnc.on || (bouncing && was_recording);
+    if (bouncing) {
+        was_recording = rec;
+        return;
+    }
     if (rec && !was_recording) {
         track = g_app.tape.track;
         const int src = g_app.tape.source[track];
@@ -1194,6 +1430,7 @@ void refresh_songs(void) {
 }
 
 static void stop_transports(void) {
+    if (s_bnc.on) bounce_stop("BOUNCE CANCELLED");
     if (seq_status().playing) seq_toggle_play();
     tape_play(false);
     release_all();
@@ -1280,6 +1517,7 @@ static bool load_song(const char *name) {
         tape_set_dirty(t);  // the autosaved copy should follow this song now
     }
     free(buf);
+    restore_tape(&st);
     song_path(SONGS_ROOT, name, "mic.wav", path, sizeof(path));
     int rate = 0, frames = wav_read(path, s_take_buf, SAMPLER_MAX_FRAMES, &rate);
     s_mic_gen++;
@@ -1334,7 +1572,7 @@ void new_song(void) {
         tape_mute(t, false);
     }
     g_app.arr_sel = -1;
-    g_app.arr_view = g_app.groove_view = false;
+    g_app.arr_view = g_app.groove_view = g_app.tape_tools = false;
     g_app.octave = 0;
     for (int k = 0; k < GROOVE_KINDS; k++) g_app.groove_sel[k] = -1;
     for (int k = 0; k < FX_COUNT; k++) g_app.fx_x[k] = g_app.fx_y[k] = 0.5f;
@@ -1374,6 +1612,7 @@ static void run_job(void) {
     g_app.busy = NULL;
 }
 
+static SaveState s_restored_tape;  // (its tape fields; zero: nothing restored)
 static bool s_restored_unsaved, s_restored_mic_changed;
 static uint8_t s_restored_tape_changed;
 
@@ -1719,35 +1958,66 @@ void audition(int pitch) {
     s_audition_frames = AUDITION_FRAMES;
 }
 
-// TAPE's SAMPLE: the bar under the playhead on the picked track becomes the
-// MIC sound's take. (Bars count from the tape's start, where SEQ LINK
-// starts the beat.)
-void grab_from_tape(void) {
+// The bar under the tape's playhead, on the picked track, as a file in the
+// SAMPLES library, at the tempo it plays at now. Then onto a part if you like.
+static int16_t s_bar_take[SAMPLER_MAX_FRAMES];
+static int s_bar_frames;
+
+bool tape_bar_to_sample(void) {
     const TapeStatus tp = tape_status();
     char msg[sizeof(g_app.notice)];
-    if (tp.recording) {
+    if (tp.recording || tp.bounce) {
         notice("STOP RECORDING FIRST");
-        return;
+        return false;
     }
     int len = 0;
     const int16_t *data = tape_track_data(tp.track, &len);
-    const float bar = 240.0f / (float)(g_app.seq.bpm > 0 ? g_app.seq.bpm : 120);
-    const int bar_no = (int)(fmodf(tp.seconds, (float)TAPE_SECONDS) / bar);
-    int a = (int)(bar_no * bar * TAPE_RATE), n = (int)((bar < SAMPLER_SECONDS ? bar : SAMPLER_SECONDS) * TAPE_RATE);
+    const float bar = tp.bar * TAPE_RATE;
+    const int bar_no = (int)((float)tape_track_frame(tp.track, tp.seconds) / bar), a = (int)(bar_no * bar + 0.5f);
+    int n = (int)(bar + 0.5f);
     if (!data || !tp.used[tp.track] || a >= len) {
         snprintf(msg, sizeof(msg), "NOTHING ON TAPE %c THERE", '1' + tp.track);
         notice(msg);
-        return;
+        return false;
     }
     if (a + n > len) n = len - a;
-    static int16_t buf[SAMPLER_MAX_FRAMES];
-    int m = sampler_resample(data + a, n, TAPE_RATE, buf, SAMPLER_MAX_FRAMES, SAMPLER_RATE);
-    sampler_normalise(buf, m);
-    if (m < SAMPLER_RATE / 20 || !use_take(buf, m)) {
-        notice("COULDN'T GRAB THAT");
-        return;
+    const int rate = g_app.tape_link && tp.bpm > 0 ? TAPE_RATE * seq_status().bpm / tp.bpm : TAPE_RATE;
+    int16_t *buf = malloc((size_t)n * sizeof(int16_t));
+    if (!buf) {
+        notice("NOT ENOUGH MEMORY");
+        return false;
     }
-    snprintf(msg, sizeof(msg), "TAPE %c BAR %d -> MIC SOUND", '1' + tp.track, bar_no + 1 > 99 ? 99 : bar_no + 1);
+    memcpy(buf, data + a, (size_t)n * sizeof(int16_t));
+    sampler_normalise(buf, n);
+    char name[SONG_NAME_MAX + 1], file[64], path[160];
+    mkdir(SAMPLES_ROOT, 0777);
+    for (int i = 1; i < 100; i++) {
+        if (i == 1) snprintf(name, sizeof(name), "TAPE %c BAR %u", '1' + tp.track, (unsigned)(bar_no + 1) % 100);
+        else snprintf(name, sizeof(name), "TAPE %c BAR %u-%d", '1' + tp.track, (unsigned)(bar_no + 1) % 100, i);
+        sample_file_for(name, file, sizeof(file));
+        sample_path(SAMPLES_ROOT, file, path, sizeof(path));
+        if (!file_exists(path)) break;
+    }
+    const bool ok = wav_write(path, buf, n, rate);
+    s_bar_frames = sampler_resample(buf, n, rate, s_bar_take, SAMPLER_MAX_FRAMES, SAMPLER_RATE);
+    free(buf);
+    if (!ok) {
+        notice("SAVE FAILED");
+        return false;
+    }
+    memcpy(g_app.tape_sample, name, sizeof(name));
+    if (g_app.page == PAGE_SONGS && g_app.lib_samples) refresh_songs();
+    snprintf(msg, sizeof(msg), "SAVED IN SAMPLES: %s", name);
+    notice(msg);
+    return true;
+}
+
+void tape_bar_use(int part) {
+    if (!g_app.tape_sample[0] || !part_take(part, s_bar_take, s_bar_frames)) return;
+    switch_part(part);
+    select_sound(sound_sample_index());
+    char msg[sizeof(g_app.notice)];
+    snprintf(msg, sizeof(msg), "%s ON PART %d", g_app.tape_sample, part + 1);
     notice(msg);
 }
 
@@ -2452,6 +2722,7 @@ void core_init(void) {
 #ifndef VM_DEMO
             load_lanes(STORAGE_DIR);  // the drum lanes' own samples
 #endif
+            s_restored_tape = st;
             s_restored_unsaved = st.unsaved;
             s_restored_tape_changed = st.tape_changed;
             s_restored_mic_changed = st.mic_changed;
@@ -2475,6 +2746,9 @@ void core_init(void) {
 #ifndef VM_DEMO
     load_tape();  // needs the tape memory from tape_init
 #endif
+    restore_tape(&s_restored_tape);
+    capture_tape(&s_saved);
+    capture_tape(&s_seen);
     g_app.audio_ok = audio_out_init();
     g_app.mic_ok = mic_init();
     mkdir(SONGS_ROOT, 0777);
@@ -2514,7 +2788,9 @@ void core_frame_begin(void) {
             ends = g_app.tape.ends;
         }
     }
+    tape_follow(g_app.tape_link);
     watch_takes();
+    bounce_tick();
 }
 
 void core_frame_end(void) {

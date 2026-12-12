@@ -92,7 +92,6 @@ void take_hear(float pos);  // the slice under pos (0..1), or the whole region
 void take_drag(int grab, float pos);  // g_app.smp_grab's START / END / cut to pos
 void take_drop(int grab);             // ...let go: onto a zero crossing
 void part_sample_from_mic(void);
-void grab_from_tape(void);
 
 // ----------------------------------------------------------------- transport
 void start_pressed(void);   // play / stop (with SEQ LINK, the tape too)
@@ -100,6 +99,17 @@ void tape_button(int hit);  // TAPE_HIT_REW / PLAY / REC / LINK (ui.h)
 void tape_speed(float speed);
 float tape_speed_now(void);
 void tape_source_next(int track);
+void tape_wipe(int track);       // (a part that was bounced there plays live again)
+void tape_loop_next(int track);  // whole tape -> the pattern's length -> twice that... -> whole tape
+// Turn a part, the drums (MIX_DRUMS) or everything (TAPE_SRC_ALL) into audio:
+// one pass of the pattern onto a tape track, which then loops it in place of
+// the live one. Again while it's at it: cancel. Again after: live again.
+typedef enum { BOUNCE_LIVE, BOUNCE_WAIT, BOUNCE_REC, BOUNCE_ON_TAPE } BounceState;
+void bounce(int src);
+BounceState bounce_state(int src, int *track);  // track (may be NULL): where it's going, or is
+void tape_where(int *bar, int *beat);     // the playhead, both from 1
+bool tape_bar_to_sample(void);  // the bar under it on the picked track -> the SAMPLES library
+void tape_bar_use(int part);    // ...and from there onto a part's SAMPLE sound
 
 // --------------------------------------------------------------- the pattern
 // The grid and the roll show one bar: column c is step page_step(c).

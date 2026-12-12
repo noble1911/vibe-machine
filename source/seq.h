@@ -138,6 +138,7 @@ typedef struct {
     uint16_t punch;
     uint8_t fx, fx_x, fx_y;  // the fired step's recorded FX-pad move (fx: FxKind + 1, or 0)
     int bpm;
+    int bars;                // the pattern's length
 } SeqClock;
 SeqClock seq_clock(void);
 
@@ -150,6 +151,10 @@ void seq_set_song(bool on);
 void seq_set_arrangement(const SeqArrangement *a);
 void seq_get_arrangement(SeqArrangement *out);
 void seq_set_part_mute(int part, bool muted);  // part PARTS = the drums
+// Mute these parts as well (bit n = part n, bit PARTS = the drums) exactly
+// when the pattern next starts again: something else (the tape) takes over
+// on that beat. 0, or stopping, forgets it.
+void seq_mute_next(uint8_t parts);
 void seq_clear(void);                       // the current slot
 void seq_reset(void);  // a new song: empty slots, starter groove in A, no swing / song
 void seq_set_pattern(const SeqPattern *p);  // the current slot

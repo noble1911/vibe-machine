@@ -645,6 +645,35 @@ int main(void) {
               "PUNCH-ins copy into a pattern's new bars");
     }
 
+    {   // seq_mute_next: silent from the pattern's next start, not before
+        seq_init(record);
+        seq_set_bpm(120);
+        SeqPattern p = only_lane(1);
+        memset(p.drums, 0, sizeof(p.drums));
+        p.len = 16;
+        p.drums[0] = p.drums[14] = 1;
+        seq_put_slot(0, &p);
+        s_nhits = 0;
+        seq_toggle_play();
+        run(0.5);
+        seq_mute_next(1u << PARTS);
+        run(1.4);  // step 14 is at 1.75 s
+        const int before = s_nhits;
+        const bool not_yet = !seq_status().muted;
+        run(2.0);
+        seq_toggle_play();
+        check(before == 2 && not_yet && s_nhits == 2 && seq_status().muted == 1u << PARTS,
+              "a mute can wait for the pattern to come round");
+        seq_set_part_mute(PARTS, false);
+        seq_toggle_play();
+        seq_mute_next(1u << PARTS);
+        seq_toggle_play();
+        seq_toggle_play();
+        run(2.5);
+        seq_toggle_play();
+        check(!seq_status().muted, "...and stopping forgets it");
+    }
+
     printf(fails ? "\n%d sequencer problem(s)\n" : "\nall sequencer OK\n", fails);
     return fails ? 1 : 0;
 }

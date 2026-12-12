@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 #define SAMPLER_RATE 16364           // the 3DS mic's 16.36 kHz mode
-#define SAMPLER_SECONDS 4            // a take, or a bar grabbed from tape (down to 60 BPM)
+#define SAMPLER_SECONDS 4            // a take, or a bar of the tape (down to 60 BPM)
 #define SAMPLER_MAX_FRAMES (SAMPLER_RATE * SAMPLER_SECONDS)
 #define SAMPLER_PRESET 200           // AMY memory PCM preset the MIC sound plays (START..END)
 #define SAMPLER_MAX_SLICES 8         // CHOP: slice k is preset SAMPLER_PRESET + 1 + k

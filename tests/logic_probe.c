@@ -71,6 +71,9 @@ int main(void) {
     a.arr.rows[1] = (SeqArrRow){1, 2, 1u << PARTS};
     a.arr.rows[2] = (SeqArrRow){7, 8, 0x5};
     a.tape_muted = 0x9;
+    a.tape_bpm = 133;  // taped slower than it plays now
+    const uint8_t loops[TAPE_TRACKS] = {0, 4, 16, 1};
+    memcpy(a.tape_loop, loops, sizeof(loops));
     a.key_root = 9;   // A
     a.key_scale = 6;  // minor pentatonic
     a.arp = (SeqArp){true, ARP_UPDOWN, ARP_32ND, 2};
@@ -110,7 +113,26 @@ int main(void) {
         fclose(v18);
         uint16_t head[2];
         memcpy(head, file + 4, 4);
-        const size_t punch_bytes = SEQ_SLOTS * SEQ_STEPS_MAX * 2, pay = head[1] - punch_bytes;
+        const size_t tape_bytes = 2 + TAPE_TRACKS, punch_bytes = SEQ_SLOTS * SEQ_STEPS_MAX * 2;
+        {   // A version-18 song from before the tape had a tempo: just shorter.
+            const size_t pay18 = head[1] - tape_bytes;
+            uint16_t h18[2] = {18, (uint16_t)pay18};
+            uint32_t h = 2166136261u;
+            for (size_t i = 0; i < pay18; i++) h = (h ^ file[8 + i]) * 16777619u;
+            FILE *o = fopen("build/v18.vms", "wb");
+            fwrite("VIBE", 1, 4, o);
+            fwrite(h18, 2, 2, o);
+            fwrite(file + 8, 1, pay18, o);
+            fwrite(&h, 4, 1, o);
+            fclose(o);
+            SaveState old, want = a;
+            want.tape_bpm = 0;
+            memset(want.tape_loop, 0, sizeof(want.tape_loop));
+            memset(&old, 0, sizeof(old));
+            check(storage_load("build/v18.vms", &old) && memcmp(&old, &want, sizeof(old)) == 0,
+                  "a song from before the tape had a tempo loads");
+        }
+        const size_t pay = head[1] - punch_bytes - tape_bytes;
         head[0] = 17;
         head[1] = (uint16_t)pay;
         memcpy(file + 4, head, 4);
@@ -121,9 +143,11 @@ int main(void) {
         fwrite(file, 1, 8 + pay + 4, v17);
         fclose(v17);
         SaveState old, want = a;
+        want.tape_bpm = 0;
+        memset(want.tape_loop, 0, sizeof(want.tape_loop));
         for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].punch, 0, sizeof(want.slots[i].punch));
         memset(&old, 0, sizeof(old));
-        check(got == 8 + (size_t)head[1] + punch_bytes + 4 && storage_load("build/v17.vms", &old) &&
+        check(got == 8 + (size_t)head[1] + punch_bytes + tape_bytes + 4 && storage_load("build/v17.vms", &old) &&
                   memcmp(&old, &want, sizeof(old)) == 0,
               "a version-17 song loads, with no PUNCH-ins");
     }
