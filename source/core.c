@@ -1027,11 +1027,31 @@ static void mixdown_tick(void) {
 // ------------------------------------------------------- SONG sheet ----
 
 // A pattern tapped on the SONG sheet: the picked row plays it.
-static void arr_assign(int slot) {
+void arr_set_slot(int slot) {
     SeqArrangement a;
     seq_get_arrangement(&a);
     if (g_app.arr_sel < 0 || g_app.arr_sel >= a.count) return;
     a.rows[g_app.arr_sel].slot = (uint8_t)slot;
+    seq_set_arrangement(&a);
+}
+
+void arr_set_reps(int reps) {
+    SeqArrangement a;
+    seq_get_arrangement(&a);
+    if (g_app.arr_sel < 0 || g_app.arr_sel >= a.count) return;
+    a.rows[g_app.arr_sel].reps = (uint8_t)(reps < 1 ? 1 : reps > SEQ_ARR_REPS_MAX ? SEQ_ARR_REPS_MAX : reps);
+    seq_set_arrangement(&a);
+}
+
+void arr_move(int dir) {
+    SeqArrangement a;
+    seq_get_arrangement(&a);
+    const int from = g_app.arr_sel, to = from + dir;
+    if (from < 0 || from >= a.count || to < 0 || to >= a.count) return;
+    const SeqArrRow r = a.rows[from];
+    a.rows[from] = a.rows[to];
+    a.rows[to] = r;
+    g_app.arr_sel = to;
     seq_set_arrangement(&a);
 }
 
@@ -1981,6 +2001,36 @@ void dice_pattern(void) {
     for (int k = 0; k < MUSIC_KEYS; k += 2) ui_seq_struck(k, k & 2);  // celebrate the roll
 }
 
+// The same, for one track only: a part's notes, or (PARTS) the drums.
+void clear_track(int track) {
+    undo_before_edit();
+    SeqPattern p = g_app.pattern;
+    if (track < PARTS) {
+        p.count = 0;
+        seq_set_part_pattern(track, &p);
+        return;
+    }
+    memset(p.drums, 0, sizeof(p.drums));
+    p.accents = 0;
+    seq_set_pattern(&p);
+}
+
+void dice_track(int track) {
+    undo_before_edit();
+    SeqPattern p = g_app.pattern, d;
+    dice_groove(&d, (uint32_t)svcGetSystemTick() ^ (g_app.frame * 2654435761u), g_app.octave);
+    repeat_bar(&d, seq_len(&p));
+    if (track < PARTS) {
+        memcpy(d.drums, p.drums, sizeof(d.drums));
+        d.accents = p.accents;
+        seq_set_part_pattern(track, &d);
+        return;
+    }
+    memcpy(p.drums, d.drums, sizeof(p.drums));
+    p.accents = d.accents;
+    seq_set_pattern(&p);
+}
+
 void record_toggle(void) { seq_set_recording(!g_app.seq.recording); }
 
 void pattern_length_next(void) {
@@ -2001,7 +2051,7 @@ void pattern_copy_to(int slot) {
 
 void pattern_slot(int slot) {
     seq_select_slot(slot);
-    if (g_app.arr_view) arr_assign(slot);  // SONG sheet: the picked row plays this slot
+    if (g_app.arr_view) arr_set_slot(slot);  // SONG sheet: the picked row plays this slot
 }
 
 void song_toggle(void) {

@@ -108,12 +108,17 @@ bool cell_on(int step, int row);              // row: 0 the part, 1.. the drum l
 void paint_cell(int step, int row, bool on);  // (the part's row gets the last note you played)
 void clear_pattern(void);                     // the roll: this part's notes; the grid: everything
 void dice_pattern(void);
+void clear_track(int track);  // a part's notes, or (PARTS) the drums and accents
+void dice_track(int track);   // ...new ones
 void record_toggle(void);
 void pattern_length_next(void);  // 1 -> 2 -> 4 bars
 void pattern_copy_to(int slot);
 void pattern_slot(int slot);  // play / edit this one (and give it to the picked arrangement row)
 void song_toggle(void);       // SONG mode
 void arr_hit(int hit);        // an ArrHit (ui.h) on the SONG sheet
+void arr_set_slot(int slot);  // the picked arrangement row: its pattern...
+void arr_set_reps(int reps);  // ...how many times...
+void arr_move(int dir);       // ...and its place in the song
 int roll_pitch(int row);      // the pitch of a row on screen
 void roll_scroll_by(int rows);
 

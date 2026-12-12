@@ -327,7 +327,7 @@ static void toast(void) {
     if (g_app.notice_frames > 0) {
         const float a = fminf(1.0f, fminf(g_app.notice_frames / 12.0f, g_app.notice_age / 6.0f));
         const float w = fminf(gfx_android_text_width(g_app.notice, 14.0f / 27.6f) + 32, s_w - 24), h = 38;
-        const float x = (s_w - w) / 2, y = s_h * 0.16f - (1 - a) * 20;
+        const float x = (s_w - w) / 2, y = s_h - g_phone.bottom - (g_phone.wide ? 58 : 118) + (1 - a) * 20;
         sh_rect(x + 4, y + 4, w, h, rgba(t->ink, (uint8_t)(0xFF * a)));
         sh_rect(x, y, w, h, rgba(t->ink, (uint8_t)(0xFF * a)));
         sh_rect(x + 2, y + 2, w - 4, h - 4, rgba(t->card, (uint8_t)(0xFF * a)));
