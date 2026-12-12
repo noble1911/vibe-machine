@@ -16,7 +16,10 @@
 // The queue is single-producer (the audio thread) single-consumer (AAudio's
 // callback), lock-free. If the device goes away (headphones unplugged,
 // Bluetooth), AAudio reports an error on its own thread; the stream is
-// reopened from the main loop (ndsp_android_service).
+// reopened from the main loop (ndsp_android_service). Not every loss is
+// reported (a paused stream can be taken away silently), so the app closes
+// its stream in the background and opens a new one when it's back, and a
+// stream whose callback has gone quiet for a second is reopened too.
 
 #include <3ds.h>
 
@@ -40,6 +43,12 @@ static ndspWaveBuf *s_playing;
 static u32 s_pos;            // frames of s_playing already played
 static volatile u32 s_pos_pub;  // s_pos for ndspChnGetSamplePos
 static volatile bool s_lost;
+static bool s_wanted;        // between ndspInit and ndspExit (main thread, as the rest here)
+static bool s_background;
+static u32 s_calls;          // callbacks so far (atomic): the stream is alive
+static u32 s_calls_seen;
+static u64 s_alive_at, s_tried_at;  // ticks: the last sign of life, the last try to open
+static int32_t s_xruns;
 
 static ndspWaveBuf *s_held[QUEUE];  // played buffers waiting to go back (the callback's own)
 static u32 s_held_n;
@@ -85,6 +94,7 @@ static aaudio_data_callback_result_t data_cb(AAudioStream *st, void *user, void 
         }
     }
     s_pos_pub = s_pos;
+    __atomic_add_fetch(&s_calls, 1, __ATOMIC_RELAXED);
     if (s_cb) s_cb(s_cb_data);
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
@@ -97,6 +107,9 @@ static void error_cb(AAudioStream *st, void *user, aaudio_result_t err) {
 }
 
 static bool open_stream(void) {
+    s_tried_at = s_alive_at = svcGetSystemTick();
+    s_xruns = 0;
+    s_lost = false;
     AAudioStreamBuilder *b;
     if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return false;
     AAudioStreamBuilder_setDirection(b, AAUDIO_DIRECTION_OUTPUT);
@@ -131,55 +144,70 @@ static bool open_stream(void) {
     return true;
 }
 
+// Main thread only. What was queued stays queued, for the next stream. A
+// buffer cut off mid-play counts as played.
+static void close_stream(void) {
+    if (!s_stream) return;
+    AAudioStream_requestStop(s_stream);
+    AAudioStream_close(s_stream);  // (its callback has finished)
+    s_stream = NULL;
+    if (s_playing) {
+        s_playing->status = VM_WBUF_HELD;
+        if (s_held_n < QUEUE) s_held[s_held_n++] = s_playing;
+        s_playing = NULL;
+        s_pos = 0;
+    }
+}
+
 Result ndspInit(void) {
     s_head = s_tail = 0;
     s_held_n = 0;
     s_released = 0;
     s_playing = NULL;
-    s_lost = false;
-    return open_stream() ? 0 : -1;
+    s_background = false;
+    s_wanted = open_stream();
+    return s_wanted ? 0 : -1;
 }
 
 void ndspExit(void) {
-    if (s_stream) {
-        AAudioStream_requestStop(s_stream);
-        AAudioStream_close(s_stream);
-        s_stream = NULL;
-    }
+    s_wanted = false;
+    close_stream();
     s_cb = NULL;
 }
 
-// Main loop, once a frame: reopen a stream the system took away.
+// Main loop, once a frame: see that the sound is still running.
 void ndsp_android_service(void) {
-    {  // underruns, in the log (adb logcat -s VibeMachine), as they happen
-        static int32_t s_xruns;
-        const int32_t x = s_stream ? AAudioStream_getXRunCount(s_stream) : 0;
-        if (x > s_xruns) LOG("audio underruns: %d", (int)x);
+    if (!s_wanted || s_background) return;
+    const u64 now = svcGetSystemTick();
+    if (s_stream) {
+        const int32_t x = AAudioStream_getXRunCount(s_stream);
+        if (x > s_xruns) LOG("audio underruns: %d", (int)x);  // (adb logcat -s VibeMachine)
         s_xruns = x;
+        const u32 calls = __atomic_load_n(&s_calls, __ATOMIC_RELAXED);
+        if (calls != s_calls_seen) {
+            s_calls_seen = calls;
+            s_alive_at = now;
+        } else if (now - s_alive_at > SYSCLOCK_ARM11) {
+            LOG("audio stream silent for a second (state %d): reopening", (int)AAudioStream_getState(s_stream));
+            s_lost = true;
+        }
+        if (!s_lost) return;
+        close_stream();
+        open_stream();
+    } else if (now - s_tried_at > SYSCLOCK_ARM11 / 2) {  // it wouldn't open: keep trying
+        open_stream();
     }
-    if (!s_lost || !s_stream) return;
-    s_lost = false;
-    AAudioStream_close(s_stream);  // (its callback has stopped)
-    s_stream = NULL;
-    // What was queued is still queued (the new stream plays it). A buffer
-    // cut off mid-play is finished, so audio_out.c refills it.
-    if (s_playing) {
-        s_held[s_held_n++] = s_playing;
-        s_playing = NULL;
-    }
-    while (s_held_n > 0) {
-        __atomic_add_fetch(&s_released, 1, __ATOMIC_ACQ_REL);
-        __atomic_store_n(&s_held[--s_held_n]->status, NDSP_WBUF_DONE, __ATOMIC_RELEASE);
-    }
-    open_stream();
 }
 
-// Background: stop and start the stream with the app (no sound while it
-// can't be seen, as on a 3DS with its lid shut).
+// The app goes to the background: no sound while it can't be seen, as on a
+// 3DS with its lid shut. Back: a new stream (the old one may be dead by now,
+// or the sound may go somewhere else).
 void ndsp_android_pause(bool paused) {
-    if (!s_stream) return;
-    if (paused) AAudioStream_requestPause(s_stream);
-    else AAudioStream_requestStart(s_stream);
+    if (paused == s_background) return;
+    s_background = paused;
+    if (!s_wanted) return;
+    if (paused) close_stream();
+    else if (!s_stream) open_stream();  // (if it fails, ndsp_android_service tries again)
 }
 
 void ndspSetOutputMode(ndspOutputMode mode) { (void)mode; }
@@ -197,9 +225,7 @@ void ndspChnSetRate(int id, float rate) {
     if (rate == s_rate) return;
     s_rate = rate;  // (set before any buffer is queued: reopen at this rate)
     if (s_stream) {
-        AAudioStream_requestStop(s_stream);
-        AAudioStream_close(s_stream);
-        s_stream = NULL;
+        close_stream();
         open_stream();
     }
 }
