@@ -168,7 +168,7 @@ static void drum_pads(int id, R r, int cols, int rows) {
 }
 
 void pads_strip(R *page) {
-    const R r = cut_bottom(page, g_phone.wide ? 56 : 64, GAP);
+    const R r = section_bottom(page, g_phone.wide ? 50 : 60, NULL);
     if (g_phone.track == DRUMS) drum_pads(ID(0), r, DRUM_LANES, 1);
     else note_pads(ID(0), r, r.w > 600 ? 15 : 8, 1, scale_len() * g_app.octave);
 }
@@ -235,19 +235,19 @@ void page_play(R r) {
     char key[24];
     key_name(key, sizeof(key));
     if (g_phone.wide) {
-        R c = cut_top(&r, 42, GAP);
+        R c = section(&r, 40, NULL);
         if (drums) {
             sound_stepper(c);
         } else {
-            sound_stepper(cut_left(&c, c.w * 0.4f, GAP));
+            sound_stepper(cut_left(&c, c.w * 0.4f, 14));
             octave_stepper(cut_left(&c, 138, GAP));
             if (button(ID(0), col(c, 2, 0, GAP), hue(0), g_phone.chords, "CHORDS")) g_phone.chords = !g_phone.chords;
             if (button(ID(1), col(c, 2, 1, GAP), hue(g_app.arp.on ? 0 : 2), g_app.arp.on ? ON : ACT, key)) sheet_open(key_sheet, 420, 380, "KEY AND ARP");
         }
     } else {
-        sound_stepper(cut_top(&r, 42, GAP));
+        sound_stepper(section(&r, 40, drums ? "DRUM KIT" : "SOUND"));
         if (!drums) {
-            R c = cut_top(&r, 42, GAP);
+            R c = section(&r, 40, "PADS");
             octave_stepper(cut_left(&c, 138, GAP));
             if (button(ID(2), cut_left(&c, c.w * 0.42f, GAP), hue(0), g_phone.chords, "CHORDS")) g_phone.chords = !g_phone.chords;
             if (button(ID(3), c, hue(g_app.arp.on ? 0 : 2), g_app.arp.on ? ON : ACT, key)) sheet_open(key_sheet, 420, 380, "KEY AND ARP");

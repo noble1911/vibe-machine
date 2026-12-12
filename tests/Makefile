@@ -9,12 +9,13 @@ CFLAGS := -O2 -DAMY_NO_MINIAUDIO -DAMY_WAVETABLE -DBLOCK_SIZE_BITS=7 -DGAMMA9001
 LIBS := -lm -lpthread
 
 .PHONY: all clean
-all: build/dual_probe build/sound_probe build/fx_probe build/logic_probe build/tape_probe build/seq_probe build/songs_probe build/mix_probe build/core_probe
+all: build/dual_probe build/sound_probe build/fx_probe build/logic_probe build/tape_probe build/seq_probe build/songs_probe build/mix_probe build/mixes_probe build/core_probe
 	./build/sound_probe
 	./build/fx_probe
 	./build/logic_probe
 	./build/tape_probe
 	./build/seq_probe
+	./build/mixes_probe
 	./build/songs_probe
 	./build/mix_probe
 	./build/core_probe
@@ -40,7 +41,11 @@ build/tape_probe: tape_probe.c ../source/tape.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
-build/seq_probe: seq_probe.c ../source/seq.c ../source/music.c
+build/seq_probe: seq_probe.c ../source/seq.c ../source/music.c ../source/click.c
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
+
+build/mixes_probe: mixes_probe.c ../source/mixes.c ../source/wav.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
@@ -80,7 +85,7 @@ build/dual_probe: dual_probe.c probe_platform.c ../source/amy_split.c ../source/
 # core.c, the app's state and actions, with everything it stands on but the
 # screens, the audio output and the mic. Its <3ds.h> is the Android shim's.
 CORE_SRC := core engine amy_split mixer sounds tables synthedit sampler music drums drawwave seq fx punch tape dice grooves \
-	storage songs samples presets wav
+	storage songs samples presets wav mixes click
 SHIM := ../android/shim
 build/core_probe: core_probe.c probe_platform.c $(SHIM)/sys.c $(addprefix ../source/,$(addsuffix .c,$(CORE_SRC))) $(AMY_DUAL_OBJ)
 	@mkdir -p build

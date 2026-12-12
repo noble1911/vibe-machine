@@ -38,6 +38,7 @@ void ui_set_theme(int index) {
 }
 
 int ui_theme_count(void) { return theme_count(); }
+const char *ui_theme_name(int index) { return theme_get(index)->name; }
 
 const Theme *ui_theme(void) { return theme_get(s_theme); }
 
@@ -129,8 +130,8 @@ int ui_hit_sound_rows(int x, int y) {
     return SND_HIT_NONE;
 }
 
-bool ui_hit_theme(int x, int y) {
-    return x >= THEME_X - 4 && x < THEME_X + THEME_W + 4 && y >= THEME_Y - 4 && y < THEME_Y + THEME_H + 30;
+bool ui_hit_menu(int x, int y) {
+    return x >= MENU_X - 4 && x < MENU_X + MENU_W + 4 && y >= MENU_Y - 4 && y < MENU_Y + MENU_H + 26;
 }
 
 
@@ -156,7 +157,7 @@ SeqButton ui_hit_seq_button(int x, int y) {
     return SEQ_BTN_NONE;
 }
 
-bool ui_hit_seq_cell(int x, int y, int *step, int *row) {
+bool ui_hit_seq_cell(int x, int y, int cells, int *step, int *row) {
     if (x < SEQ_GRID_X || x >= SEQ_GRID_X + SEQ_STEPS * SEQ_CELL_W) return false;
     int s = (x - SEQ_GRID_X) / SEQ_CELL_W;
     if (y >= SEQ_SYNTH_Y - 2 && y < SEQ_SYNTH_Y + SEQ_SYNTH_H + 1) {
@@ -170,7 +171,7 @@ bool ui_hit_seq_cell(int x, int y, int *step, int *row) {
         return true;
     }
     if (y >= SEQ_DRUM_Y && y < SEQ_DRUM_Y + SEQ_LANES * SEQ_DRUM_PITCH) {
-        *step = s;
+        *step = (x - SEQ_GRID_X) * cells / (SEQ_STEPS * SEQ_CELL_W);
         *row = 1 + (y - SEQ_DRUM_Y) / SEQ_DRUM_PITCH;
         return true;
     }
@@ -316,6 +317,15 @@ int ui_hit_fx_sticker(int x, int y) {
     return -1;
 }
 
+int ui_hit_tape_tools(int x, int y) {
+    const int row = y < TAPE_TOOL_Y - 2 ? -1 : (y - TAPE_TOOL_Y + 2) / TAPE_TOOL_ROW;
+    if (x < TAPE_TOOL_X - 1 || row < 0 || row > 2) return TAPE_TOOL_NONE;
+    const int k = (x - TAPE_TOOL_X + 1) / TAPE_TOOL_PITCH;
+    if (row == 0) return k <= TAPE_SOURCES ? TAPE_TOOL_BOUNCE + k : TAPE_TOOL_NONE;
+    if (row == 1) return k < 2 ? TAPE_TOOL_LOOP : TAPE_TOOL_SAMPLE;
+    return k < PARTS ? TAPE_TOOL_USE + k : TAPE_TOOL_NONE;
+}
+
 int ui_hit_tape(int x, int y) {
     for (int t = 0; t < TAPE_TRACKS; t++) {
         int ty = TAPE_TRK_Y0 + t * TAPE_TRK_PITCH;
@@ -329,7 +339,7 @@ int ui_hit_tape(int x, int y) {
     if (in_box(x, y, TAPE_REW_X - 2, TAPE_BTN_Y - 2, TAPE_BTN_W + 3, TAPE_BTN_H + 3)) return TAPE_HIT_REW;
     if (in_box(x, y, TAPE_PLAY_X - 1, TAPE_BTN_Y - 2, TAPE_BTN_W + 2, TAPE_BTN_H + 3)) return TAPE_HIT_PLAY;
     if (in_box(x, y, TAPE_REC_X - 1, TAPE_BTN_Y - 2, TAPE_BTN_W + 2, TAPE_BTN_H + 3)) return TAPE_HIT_REC;
-    if (in_box(x, y, TAPE_SMP_X - 2, TAPE_BTN_Y - 2, TAPE_SMP_W + 4, TAPE_BTN_H + 3)) return TAPE_HIT_SAMPLE;
+    if (in_box(x, y, TAPE_SMP_X - 2, TAPE_BTN_Y - 2, TAPE_SMP_W + 4, TAPE_BTN_H + 3)) return TAPE_HIT_TOOLS;
     if (in_box(x, y, TAPE_WIN_X, TAPE_SPEED_Y - 2, TAPE_WIN_W, TAPE_SPEED_H + 6)) return TAPE_HIT_SPEED;
     return TAPE_HIT_NONE;
 }
@@ -342,15 +352,28 @@ float ui_tape_speed_at(int x) {
     return s;
 }
 
+int ui_hit_quant(int x, int y) {
+    if (y >= GRV_HEAD_Y - 2 && y < GRV_HEAD_Y + GRV_HEAD_H + 2) return x >= GRV_CLOSE_X - 3 ? QNT_HIT_CLOSE : QNT_HIT_NONE;
+    if (y >= QNT_Y - 3 && y < QNT_Y + QNT_H + 4) {
+        const int k = (x - QNT_X0 + 2) / QNT_PITCH;
+        return k >= 0 && k < SEQ_Q_COUNT ? QNT_HIT_GRID + k : QNT_HIT_NONE;
+    }
+    if (y >= QNT_TIDY_Y - 3 && y < QNT_TIDY_Y + QNT_TIDY_H + 4) return x < QNT_X0 + QNT_TIDY_PITCH ? QNT_HIT_PART : QNT_HIT_DRUMS;
+    return QNT_HIT_NONE;
+}
+
 int ui_hit_groove(int x, int y) {
     if (y >= GRV_HEAD_Y - 2 && y < GRV_HEAD_Y + GRV_HEAD_H + 2) {
         if (x >= GRV_CLOSE_X - 3) return GRV_HIT_CLOSE;
         if (x >= GRV_SND_X - 2) return x < GRV_SND_X + GRV_SND_W + 1 ? GRV_HIT_SOUND : GRV_HIT_NONE;
-        const int k = (x - GRV_TAB_X0 + 1) / GRV_TAB_PITCH;
-        return k < 4 ? GRV_HIT_TAB + k : GRV_HIT_NONE;
+        if (x >= GRV_BPM_X - 1) return GRV_HIT_BPM;
+        if (x >= GRV_NAME_X + GRV_NAME_W / 2) return GRV_HIT_NEXT;  // (the name's halves too)
+        return GRV_HIT_PREV;
     }
     if (y < GRV_Y0 - 1 || y >= GRV_Y0 + 6 * GRV_PITCH_Y) return GRV_HIT_NONE;
-    return GRV_HIT_ROW + (y - GRV_Y0 + 1) / GRV_PITCH_Y * 2 + (x >= GRV_X0 + GRV_PITCH_X - 2);
+    // Drums and keys on the left, bass and synth on the right, three rows each.
+    const int r = (y - GRV_Y0 + 1) / GRV_PITCH_Y, right = x >= GRV_X0 + GRV_PITCH_X - 2;
+    return GRV_HIT_ROW + (r / 3 * 2 + right) * 3 + r % 3;
 }
 
 int ui_hit_arr(int x, int y) {
@@ -483,17 +506,17 @@ bool ui_hit_roll_keys(int x, int y) {
     return in_box(x, y, ROLL_KEYS_X - 3, ROLL_Y0, ROLL_KEYS_W + 4, ROLL_ROWS * ROLL_ROW_H);
 }
 
-bool ui_roll_cell(int x, int y, int *step, int *row) {
+bool ui_roll_cell(int x, int y, int cells, int *cell, int *row) {
     if (!in_box(x, y, ROLL_X0, ROLL_Y0, SEQ_STEPS * ROLL_CELL_W, ROLL_ROWS * ROLL_ROW_H)) return false;
-    ui_roll_cell_clamped(x, y, step, row);
+    ui_roll_cell_clamped(x, y, cells, cell, row);
     return true;
 }
 
-void ui_roll_cell_clamped(int x, int y, int *step, int *row) {
-    int s = (x - ROLL_X0) / ROLL_CELL_W, r = ROLL_ROWS - 1 - (y - ROLL_Y0) / ROLL_ROW_H;
+void ui_roll_cell_clamped(int x, int y, int cells, int *cell, int *row) {
+    int s = (x - ROLL_X0) * cells / (SEQ_STEPS * ROLL_CELL_W), r = ROLL_ROWS - 1 - (y - ROLL_Y0) / ROLL_ROW_H;
     if (x < ROLL_X0) s = 0;
     if (y < ROLL_Y0) r = ROLL_ROWS - 1;
-    *step = s < 0 ? 0 : s >= SEQ_STEPS ? SEQ_STEPS - 1 : s;
+    *cell = s < 0 ? 0 : s >= cells ? cells - 1 : s;
     *row = r < 0 ? 0 : r >= ROLL_ROWS ? ROLL_ROWS - 1 : r;
 }
 

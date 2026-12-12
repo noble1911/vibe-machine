@@ -40,6 +40,8 @@ jobs:
           make STORY=1 RECORD=1 -j"$(nproc)" && make clean
           make DEMO=1 -j"$(nproc)" && make clean
       - name: Build
+        env:
+          VM_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0-dev' }}
         run: make -j"$(nproc)"
 
       - name: Collect licences

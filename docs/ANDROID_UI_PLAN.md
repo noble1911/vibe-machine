@@ -135,6 +135,22 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 
 ## Log
 
+- 2026-12-12: HOME (`page_home.c`; the 3DS's is `ui_home.c`): continue, new,
+  load, your mixes, options, about. The theme and the layout moved there from
+  SONGS; metronome, count-in, calm backgrounds and keep screen on are new.
+  Options are the app's (`options.cfg`), so a song no longer brings its theme.
+- 2026-12-12: sliders and faders have the 3DS's patterned fills. The drum grid
+  and the roll draw at 1/32 and in triplets when GRID is set to them.
+- 2026-12-12: QUANTIZE (`seq_set_quantize`, `quantize_track`) and the ready-made
+  patterns by genre, twelve of each in twelve genres, on both. Hits can now
+  start part way into a step (`late`). On PATTERN: GRID 1/16, and RIFFS.
+- 2026-12-12: the tape counts in bars and follows the tempo; one-tap BOUNCE,
+  loops, and BAR TO SAMPLE (`page_tape.c`; the 3DS's TOOLS sheet).
+- 2026-12-12: from the user's test of v0.3.0-beta: where the music is was
+  missing, so `beats()` puts the bar, the four beats and the steps under the
+  transport on every page (and on the stage while recording), and PATTERN has
+  pads to record with. Rows ran together, so controls are grouped in labelled
+  panels (`section()`), and the transport and the tabs sit on bands.
 - 2026-12-12: ready-made patterns (`source/grooves.c`, `groove_pick`) on both:
   RIFFS on the PATTERN page, hold the SEQ dice on the 3DS. Built in and
   original; reading the user's own .mid files isn't built.

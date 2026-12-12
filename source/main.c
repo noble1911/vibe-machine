@@ -17,6 +17,7 @@
 #include "core.h"
 #include "dice.h"
 #include "engine.h"
+#include "grooves.h"
 #include "mic.h"
 #include "music.h"
 #include "samples.h"
@@ -64,6 +65,7 @@ typedef enum {
     TOUCH_SLOT,
     TOUCH_SWING,
     TOUCH_SONG_HOLD,
+    TOUCH_HOME_HOLD,    // HOME: g_app.home_hold
     TOUCH_ROLL_NOTE,
     TOUCH_ROLL_KEYS,
     TOUCH_PART_HOLD,
@@ -307,6 +309,52 @@ static void songs_touch(int x, int y) {
     }
 }
 
+// ---------------------------------------------------------------- HOME ----
+
+static unsigned s_home_hold_frames;
+
+static void home_hold_done(int hit) {
+    if (hit == HOME_HIT_NEW) home_new_song();
+    if (hit == HOME_HIT_DELETE) mix_remove(g_app.mix_sel);
+}
+
+static void home_touch(int x, int y) {
+    s_touch = TOUCH_IGNORE;
+    if (g_app.busy) return;
+    const int hit = ui_hit_home(x, y);
+    switch (hit) {
+        case HOME_HIT_CONTINUE: g_app.page = PAGE_SOUND; return;
+        case HOME_HIT_LOAD: open_library(false); return;
+        case HOME_HIT_MIXES: home_open(HOME_MIXES); return;
+        case HOME_HIT_OPTIONS: home_open(HOME_OPTIONS); return;
+        case HOME_HIT_ABOUT: home_open(HOME_ABOUT); return;
+        case HOME_HIT_BACK: home_open(HOME_MENU); return;
+        case HOME_HIT_UP:
+            if (g_app.mix_scroll > 0) g_app.mix_scroll--;
+            return;
+        case HOME_HIT_DOWN:
+            if (g_app.mix_scroll + HOME_MIX_ROWS < g_app.mix_count) g_app.mix_scroll++;
+            return;
+        case HOME_HIT_NEW:
+            if (!g_app.song_dirty) {
+                home_new_song();
+                return;
+            }
+            break;  // unsaved changes: held
+        case HOME_HIT_DELETE:
+            if (g_app.mix_sel < 0) return;
+            break;
+        default:
+            if (hit < HOME_HIT_ROW) return;
+            if (g_app.home == HOME_OPTIONS) option_step(hit - HOME_HIT_ROW, x >= 160 && x < 236 ? -1 : 1);  // (the value's left half: back)
+            else mix_toggle(g_app.mix_scroll + hit - HOME_HIT_ROW);
+            return;
+    }
+    g_app.home_hold = hit;
+    s_home_hold_frames = 0;
+    s_touch = TOUCH_HOME_HOLD;
+}
+
 static unsigned s_slot_frames;
 static unsigned s_part_hold_frames;
 
@@ -375,40 +423,42 @@ static void roll_begin(int x, int y) {
     }
     if (ui_hit_roll_keys(x, y)) {
         int step, row;
-        ui_roll_cell_clamped(ROLL_X0, y, &step, &row);
+        ui_roll_cell_clamped(ROLL_X0, y, SEQ_STEPS, &step, &row);
         audition(roll_pitch(row));
         s_keys_last_y = y;
         s_touch = TOUCH_ROLL_KEYS;
         return;
     }
-    int step, row;
-    if (!ui_roll_cell(x, y, &step, &row)) {
+    const int cells = grid_cells();
+    int cell, row;
+    if (!ui_roll_cell(x, y, cells, &cell, &row)) {
         s_touch = TOUCH_IGNORE;
         return;
     }
     // R + tap a note: SLIDE on / off.
-    const bool right_half = (x - ROLL_X0) % ROLL_CELL_W >= ROLL_CELL_W / 2;
-    roll_press(page_step(step), row, right_half, g_app.mode == PLAY_DRUM ? ROLL_TOOL_SLIDE : ROLL_TOOL_DRAW);
+    const int bar_w = SEQ_STEPS * ROLL_CELL_W;
+    const bool right_half = (x - ROLL_X0) * cells % bar_w >= bar_w / 2;
+    roll_press(page_cell(cell, cells), row, right_half, g_app.mode == PLAY_DRUM ? ROLL_TOOL_SLIDE : ROLL_TOOL_DRAW);
     s_touch = TOUCH_ROLL_NOTE;
 }
 
 static void roll_drag(int x, int y) {
-    int step, row;
-    ui_roll_cell_clamped(x, y, &step, &row);
-    roll_move(page_step(step), row);
+    int cell, row;
+    ui_roll_cell_clamped(x, y, grid_cells(), &cell, &row);
+    roll_move(page_cell(cell, grid_cells()), row);
 }
 
 // --------------------------------------------------------------- input ----
 
 static void paint_strip_cell(int column, int row) {
-    paint_cell(page_step(column), row, s_paint_on);
+    paint_cell(page_cell(column, row_cells(row)), row, s_paint_on);
     s_paint_step = column;
 }
 
 static void press_button(SeqButton b) {
     switch (b) {
         case SEQ_BTN_PLAY: seq_toggle_play(); break;
-        case SEQ_BTN_REC: record_toggle(); break;
+        case SEQ_BTN_REC: g_app.rec_hold = 0; break;  // on release (a hold is QUANTIZE)
         case SEQ_BTN_BPM_DOWN: seq_set_bpm(g_app.seq.bpm - 1); break;
         case SEQ_BTN_BPM_UP: seq_set_bpm(g_app.seq.bpm + 1); break;
         case SEQ_BTN_CLEAR: break;  // on release (a hold is undo)
@@ -629,6 +679,10 @@ static void draw_touch(int x, int y) {
 }
 
 static void touch_begin(int x, int y) {
+    if (g_app.page == PAGE_HOME) {
+        home_touch(x, y);
+        return;
+    }
     int tab = ui_hit_tab(x, y);
     if (tab >= 0) {
         g_app.page = (Page)tab;
@@ -652,6 +706,14 @@ static void touch_begin(int x, int y) {
     if (g_app.page == PAGE_TAPE) {
         int hit = ui_hit_tape(x, y);
         s_touch = TOUCH_IGNORE;
+        if (g_app.tape_tools && hit == TAPE_HIT_WINDOW) {
+            const int tool = ui_hit_tape_tools(x, y);
+            if (tool >= TAPE_TOOL_USE) tape_bar_use(tool - TAPE_TOOL_USE);
+            else if (tool == TAPE_TOOL_SAMPLE) tape_bar_to_sample();
+            else if (tool == TAPE_TOOL_LOOP) tape_loop_next(g_app.tape.track);
+            else if (tool >= TAPE_TOOL_BOUNCE) bounce(tool - TAPE_TOOL_BOUNCE < TAPE_SOURCES ? tool - TAPE_TOOL_BOUNCE : TAPE_SRC_ALL);
+            return;
+        }
         // A track's source chip changes the source once that track is
         // picked; until then it's just part of the sticker (pick / hold to wipe).
         if (hit >= TAPE_HIT_SOURCE && hit - TAPE_HIT_SOURCE != g_app.tape.track)
@@ -672,8 +734,8 @@ static void touch_begin(int x, int y) {
             s_touch = TOUCH_TAPE_SCRUB;
         } else if (hit == TAPE_HIT_SPEED) {
             s_touch = TOUCH_TAPE_SPEED;
-        } else if (hit == TAPE_HIT_SAMPLE) {
-            grab_from_tape();
+        } else if (hit == TAPE_HIT_TOOLS) {
+            g_app.tape_tools = !g_app.tape_tools;
         } else if (hit != TAPE_HIT_NONE) {
             tape_button(hit);
         }
@@ -784,8 +846,8 @@ static void touch_begin(int x, int y) {
             s_touch = TOUCH_IGNORE;
             return;
         }
-        if (ui_hit_theme(x, y)) {
-            theme_next();
+        if (ui_hit_menu(x, y)) {
+            home_open(HOME_MENU);
             s_touch = TOUCH_IGNORE;
             return;
         }
@@ -799,8 +861,8 @@ static void touch_begin(int x, int y) {
             g_app.bar_hold = 0;
             s_touch = TOUCH_BAR_BTN;
         } else if (slot == SEQ_HIT_ROLL) {
-            g_app.roll_view = g_app.arr_view || g_app.groove_view ? true : !g_app.roll_view;
-            g_app.arr_view = g_app.groove_view = false;
+            g_app.roll_view = g_app.arr_view || g_app.groove_view || g_app.quant_view ? true : !g_app.roll_view;
+            g_app.arr_view = g_app.groove_view = g_app.quant_view = false;
             s_touch = TOUCH_IGNORE;
         } else if (slot == SEQ_HIT_SONG) {  // tap: SONG on/off; hold: the SONG sheet
             g_app.song_btn_hold = 0;
@@ -823,12 +885,22 @@ static void touch_begin(int x, int y) {
         s_touch = TOUCH_BUTTON;
         return;
     }
+    if (g_app.quant_view) {
+        const int hit = ui_hit_quant(x, y);
+        if (hit == QNT_HIT_CLOSE) g_app.quant_view = false;
+        else if (hit == QNT_HIT_PART || hit == QNT_HIT_DRUMS) quantize_track(hit == QNT_HIT_DRUMS ? PARTS : g_app.part);
+        else if (hit >= QNT_HIT_GRID) seq_set_quantize(hit - QNT_HIT_GRID);
+        s_touch = TOUCH_IGNORE;
+        return;
+    }
     if (g_app.groove_view) {
         const int hit = ui_hit_groove(x, y);
         if (hit == GRV_HIT_CLOSE) g_app.groove_view = false;
         else if (hit == GRV_HIT_SOUND) g_app.groove_sounds = !g_app.groove_sounds;
-        else if (hit >= GRV_HIT_ROW) groove_pick(g_app.groove_kind, hit - GRV_HIT_ROW);
-        else if (hit >= GRV_HIT_TAB) g_app.groove_kind = hit - GRV_HIT_TAB;
+        else if (hit == GRV_HIT_PREV) g_app.groove_genre = (g_app.groove_genre + GROOVE_GENRES - 1) % GROOVE_GENRES;
+        else if (hit == GRV_HIT_NEXT) g_app.groove_genre = (g_app.groove_genre + 1) % GROOVE_GENRES;
+        else if (hit == GRV_HIT_BPM) groove_tempo(g_app.groove_genre);
+        else if (hit >= GRV_HIT_ROW) groove_pick(g_app.groove_genre, hit - GRV_HIT_ROW);
         s_touch = TOUCH_IGNORE;
         return;
     }
@@ -847,11 +919,11 @@ static void touch_begin(int x, int y) {
         return;
     }
     int step, row;
-    if (ui_hit_seq_cell(x, y, &step, &row)) {
+    if (ui_hit_seq_cell(x, y, grid_cells(), &step, &row)) {
         // The first cell decides: paint "on" over empty cells, "off" over
         // full ones, for the rest of the drag along this row.
         s_paint_row = row;
-        s_paint_on = !cell_on(page_step(step), row);
+        s_paint_on = !cell_on(page_cell(step, row_cells(row)), row);
         undo_touch();  // the whole stroke is one undo
         paint_strip_cell(step, row);
         s_touch = TOUCH_CELLS;
@@ -882,6 +954,8 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         g_app.clear_hold_t = 0.0f;
         if (s_touch == TOUCH_BUTTON && s_button == SEQ_BTN_DICE && g_app.dice_hold >= 0) dice_pattern();
         g_app.dice_hold = -1;
+        if (s_touch == TOUCH_BUTTON && s_button == SEQ_BTN_REC && g_app.rec_hold >= 0) record_toggle();
+        g_app.rec_hold = -1;
         if (s_touch == TOUCH_SONG_BTN && g_app.song_btn_hold >= 0) song_toggle();
         g_app.song_btn_hold = -1;
         if (s_touch == TOUCH_BAR_BTN && g_app.bar_hold >= 0)
@@ -894,8 +968,8 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         if (s_touch == TOUCH_SMP) take_drop(g_app.smp_grab);  // START / END / a cut lands on a zero crossing
         g_app.smp_grab = 0;
         g_app.slot_hold_t = 0.0f;
-        g_app.song_hold = -1;
-        g_app.song_hold_t = 0.0f;
+        g_app.song_hold = g_app.home_hold = -1;
+        g_app.song_hold_t = g_app.home_hold_t = 0.0f;
         g_app.pad_touch = false;
         g_app.edit_grab = -1;
         g_app.kit_grab = 0;
@@ -926,7 +1000,7 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         }
         case TOUCH_CELLS: {
             int step, row;
-            if (ui_hit_seq_cell(tp.px, tp.py, &step, &row) && row == s_paint_row && step != s_paint_step)
+            if (ui_hit_seq_cell(tp.px, tp.py, grid_cells(), &step, &row) && row == s_paint_row && step != s_paint_step)
                 paint_strip_cell(step, row);
             break;
         }
@@ -980,7 +1054,7 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         case TOUCH_PUNCH: punch_pad_move(ui_hit_punch_pad(tp.px, tp.py)); break;
         case TOUCH_TAPE_SCRUB: {
             // Drag the tape like a record: 1 px of finger = 1 px of tape.
-            const float secs_per_px = TAPE_WIN_SECONDS / TAPE_WIN_W;
+            const float secs_per_px = TAPE_WIN_BARS * g_app.tape.bar / TAPE_WIN_W;
             float v = -(tp.px - s_scrub_last_x) * secs_per_px * 60.0f;
             s_scrub_v = s_scrub_v * 0.5f + v * 0.5f;
             tape_scrub(true, s_scrub_v);
@@ -1000,7 +1074,7 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         case TOUCH_SONG_BTN:
             if (g_app.song_btn_hold >= 0 && ++g_app.song_btn_hold >= SONG_SHEET_FRAMES) {
                 g_app.arr_view = !g_app.arr_view;
-                g_app.groove_view = false;
+                g_app.groove_view = g_app.quant_view = false;
                 if (g_app.arr_view) seq_set_song(true);  // you're arranging a song
                 g_app.song_btn_hold = -1;  // done: the release does nothing
             }
@@ -1025,6 +1099,10 @@ static void handle_touch(u32 down, u32 held, u32 up) {
                 song_hold_done(g_app.song_hold);
             g_app.song_hold_t = (float)s_song_hold_frames / SONG_HOLD_FRAMES;
             break;
+        case TOUCH_HOME_HOLD:
+            if (s_home_hold_frames < SONG_HOLD_FRAMES && ++s_home_hold_frames == SONG_HOLD_FRAMES) home_hold_done(g_app.home_hold);
+            g_app.home_hold_t = (float)s_home_hold_frames / SONG_HOLD_FRAMES;
+            break;
         case TOUCH_SLOT:
             if (s_slot_frames < SLOT_COPY_FRAMES && ++s_slot_frames == SLOT_COPY_FRAMES) {
                 pattern_copy_to(g_app.slot_hold);
@@ -1036,7 +1114,7 @@ static void handle_touch(u32 down, u32 held, u32 up) {
             break;
         case TOUCH_TAPE_TRACK:
             if (s_tape_hold_frames < TAPE_WIPE_FRAMES && ++s_tape_hold_frames == TAPE_WIPE_FRAMES) {
-                tape_clear(g_app.tape_hold_track);
+                tape_wipe(g_app.tape_hold_track);
                 ui_key_struck(g_app.tape_hold_track * 2, PLAY_DRUM);  // poof
             }
             g_app.tape_hold = (float)s_tape_hold_frames / TAPE_WIPE_FRAMES;
@@ -1047,8 +1125,13 @@ static void handle_touch(u32 down, u32 held, u32 up) {
                 g_app.clear_hold_t = s_button_frames / (float)UNDO_HOLD_FRAMES;
                 if (s_button_frames == UNDO_HOLD_FRAMES) undo_step((s_keys_held & KEY_L) != 0);
             }
+            if (s_button == SEQ_BTN_REC && g_app.rec_hold >= 0 && ++g_app.rec_hold >= SONG_SHEET_FRAMES) {
+                g_app.quant_view = !g_app.quant_view;
+                g_app.rec_hold = -1;  // done: the release does nothing
+            }
             if (s_button == SEQ_BTN_DICE && g_app.dice_hold >= 0 && ++g_app.dice_hold >= SONG_SHEET_FRAMES) {
                 g_app.groove_view = !g_app.groove_view;
+                g_app.quant_view = false;
                 g_app.dice_hold = -1;  // done: the release does nothing
             }
             if ((s_button == SEQ_BTN_BPM_DOWN || s_button == SEQ_BTN_BPM_UP) && s_button_frames > REPEAT_DELAY &&
@@ -1068,6 +1151,12 @@ static void handle_buttons(u32 down, u32 held, u32 up, u32 repeat) {
     for (int k = 0; k < MUSIC_KEYS; k++) {
         if (down & kKeyButtons[k]) source_press(k, k);
         if (up & kKeyButtons[k]) source_release(k);
+    }
+
+    // HOME: the keys play (and stir the scene), but nothing changes unseen.
+    if (g_app.page == PAGE_HOME) {
+        const u32 off = KEY_SELECT | KEY_CPAD_UP | KEY_CPAD_DOWN | KEY_CPAD_LEFT | KEY_CPAD_RIGHT;
+        down &= ~off, held &= ~off, up &= ~off, repeat &= ~off;
     }
 
     // SELECT held: the circle pad bends the pitch (springs back when you
@@ -1258,6 +1347,7 @@ static void story_scroll_chords(void) { g_app.roll_scroll = music_roll_row(57, f
 #endif
 
 #ifdef VM_TOUR
+static void next_theme(void) { theme_next(); }
 // --- the feature tour (make STORY=1 TOUR=1): every feature, one at a time ---
 
 #define EDITX (SYN_TILE_X0 + SYN_EDIT_W / 2)
@@ -1356,8 +1446,8 @@ static const StoryEv kStory[] = {
     TAP(ARPX(0), ARPROWY),
 
     CAP(6, "NINE COLOUR THEMES"),
-    TAP(THEME_X + THEME_W / 2, THEME_Y + THEME_H / 2), WAIT(30),
-    TAP(THEME_X + THEME_W / 2, THEME_Y + THEME_H / 2), WAIT(30),
+    CALL(next_theme), WAIT(30),
+    CALL(next_theme), WAIT(30),
 
     CAP(7, "STEP SEQUENCER: TAP IN A BEAT"),
     TAP(TABX(PAGE_SEQ), TABY),
@@ -1956,7 +2046,7 @@ int main(void) {
         }
         if (g_app.frame % 300 == 299) tape_select((int)((g_app.frame / 300) % TAPE_TRACKS));
         if (g_app.frame % 480 == 479) theme_next();
-        g_app.page = (Page)((g_app.frame / 120) % (PAGE_COUNT + 1));  // + SONGS
+        g_app.page = (Page)((g_app.frame / 120) % (PAGE_COUNT + 2));  // + SONGS and HOME
         if (g_app.frame == 40 || g_app.frame == 50 || g_app.frame == 60) {
             char nm[SONG_NAME_MAX + 1];
             song_random_name(g_app.frame * 7919u, nm);

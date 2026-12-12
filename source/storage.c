@@ -14,7 +14,7 @@
                    // 12: FX automation; 13: patterns of 1-4 bars, 128 notes; 14: key, arp;
                    // 15: mixer ECHO / VERB sends; 16: note flags (slide), synth EDIT, DRAW waves;
                    // 17: CHOP cut points; 18: PUNCH-ins per step
-#define MAX_PAYLOAD 12288
+#define MAX_PAYLOAD 20480
 
 typedef struct {
     uint8_t buf[MAX_PAYLOAD];
@@ -118,6 +118,16 @@ static void get_pattern(Reader *r, SeqPattern *p, int version) {
     }
 }
 
+// A value for each step, mostly nothing: which steps have one, and those.
+static void put_some(Writer *w, const uint32_t v[SEQ_STEPS_MAX]) {
+    uint64_t some = 0;
+    for (int s = 0; s < SEQ_STEPS_MAX; s++)
+        if (v[s]) some |= 1ull << s;
+    put(w, &some, 8);
+    for (int s = 0; s < SEQ_STEPS_MAX; s++)
+        if (v[s]) put(w, &v[s], 4);
+}
+
 static void put_edit(Writer *w, const SynthEdit *e) {
     put(w, e->p, sizeof(e->p));
     put(w, &e->set, sizeof(e->set));
@@ -200,6 +210,24 @@ static void encode(Writer *w, const SaveState *st) {
             const uint8_t b[2] = {(uint8_t)(m & 0xFF), (uint8_t)(m >> 8)};
             put(w, b, 2);
         }
+    // Still version 18, so builds that stop reading here still open the song:
+    // the tape's tempo and loops.
+    const uint8_t tape[2] = {(uint8_t)(st->tape_bpm & 0xFF), (uint8_t)(st->tape_bpm >> 8)};
+    put(w, tape, 2);
+    put(w, st->tape_loop, TAPE_TRACKS);
+    // QUANTIZE, and the drums that aren't quite on their step: for each slot
+    // which steps have some, and those.
+    const uint8_t q = (uint8_t)st->quantize;
+    put(w, &q, 1);
+    for (int i = 0; i < SEQ_SLOTS; i++) put_some(w, st->slots[i].late);
+    for (int i = 0; i < SEQ_SLOTS; i++) put_some(w, st->slots[i].again);  // ...and a lane's second hit on a step
+}
+
+static void get_some(Reader *r, uint32_t v[SEQ_STEPS_MAX]) {
+    uint64_t some = 0;
+    get(r, &some, 8);
+    for (int s = 0; s < SEQ_STEPS_MAX; s++)
+        if ((some >> s) & 1ull) get(r, &v[s], 4);
 }
 
 static void get_edit(Reader *r, SynthEdit *e) {
@@ -382,6 +410,24 @@ static void decode(Reader *r, SaveState *st, int version) {
                 get(r, b, 2);
                 st->slots[i].punch[s] = (uint16_t)(b[0] | b[1] << 8);
             }
+    if (version >= 18 && r->ok && r->pos < r->n) {  // the tape's tempo and loops (not in the first version-18 songs)
+        uint8_t b[2];
+        get(r, b, 2);
+        get(r, st->tape_loop, TAPE_TRACKS);
+        st->tape_bpm = b[0] | b[1] << 8;
+        if (st->tape_bpm && (st->tape_bpm < SEQ_BPM_MIN || st->tape_bpm > SEQ_BPM_MAX)) st->tape_bpm = 0;
+        for (int t = 0; t < TAPE_TRACKS; t++)
+            if (st->tape_loop[t] > TAPE_LOOP_MAX) st->tape_loop[t] = 0;
+    }
+    st->quantize = SEQ_Q_16TH;
+    if (version >= 18 && r->ok && r->pos < r->n) {
+        uint8_t q;
+        get(r, &q, 1);
+        if (q < SEQ_Q_COUNT) st->quantize = q;
+        for (int i = 0; i < SEQ_SLOTS; i++) get_some(r, st->slots[i].late);
+        if (r->ok && r->pos < r->n)
+            for (int i = 0; i < SEQ_SLOTS; i++) get_some(r, st->slots[i].again);
+    }
 }
 
 // --- writing files safely -----------------------------------------------

@@ -10,6 +10,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -25,7 +26,7 @@
 #define BAR_H 48.0f
 
 Phone g_phone;
-static bool s_on = true, s_loaded;
+static bool s_on = true, s_loaded, s_awake;
 static float s_w, s_h, s_top;  // the window, in dp, and what a camera takes off its top
 static R s_bar_extra;   // landscape: what's left of the top bar, for the tracks
 
@@ -36,7 +37,7 @@ static R s_bar_extra;   // landscape: what's left of the top bar, for the tracks
 static void settings_save(void) {
     FILE *f = fopen(SETTINGS, "w");
     if (!f) return;
-    fprintf(f, "ui=%s\nchords=%d\n", s_on ? "phone" : "3ds", g_phone.chords);
+    fprintf(f, "ui=%s\nchords=%d\nawake=%d\n", s_on ? "phone" : "3ds", g_phone.chords, s_awake);
     fclose(f);
 }
 static void settings_load(void) {
@@ -47,8 +48,17 @@ static void settings_load(void) {
     while (fgets(line, sizeof(line), f)) {
         if (!strncmp(line, "ui=3ds", 6)) s_on = false;
         if (!strncmp(line, "chords=1", 8)) g_phone.chords = true;
+        if (!strncmp(line, "awake=1", 7)) s_awake = true;
     }
     fclose(f);
+    if (s_awake) platform_awake(true);
+}
+
+bool phone_awake(void) { return s_awake; }
+void phone_set_awake(bool on) {
+    s_awake = on;
+    platform_awake(on);
+    settings_save();
 }
 
 bool phone_on(void) {
@@ -61,12 +71,12 @@ void phone_set(bool on) {
     s_on = on;
     release_all();
     touch_all_up();
-    g_app.page = PAGE_SOUND;
+    if (g_app.page != PAGE_HOME) g_app.page = PAGE_SOUND;
     g_app.roll_rows = ROLL_ROWS;  // (the 3DS's lists show fewer rows: Pattern and Songs set their own)
     g_app.song_rows = SONG_ROWS;
     g_app.arr_view = false;
     roll_scroll_by(0);
-    if (on) go_tab(TAB_PLAY);
+    if (on && g_app.page != PAGE_HOME) go_tab(TAB_PLAY);
     settings_save();
 }
 
@@ -103,7 +113,7 @@ void key_name(char *out, size_t len) {
 }
 
 void track_row(R *r) {
-    const R bar = s_bar_extra.w > 0 ? s_bar_extra : cut_top(r, 44, GAP);
+    const R bar = s_bar_extra.w > 0 ? s_bar_extra : section(r, 40, "TRACK");
     for (int k = 0; k < TRACKS; k++) {
         const R c = col(bar, TRACKS, k, GAP);
         const bool on = g_phone.track == k, muted = (g_app.seq.muted >> k) & 1u;
@@ -142,7 +152,7 @@ static int16_t s_scope[SCOPE_POINTS];
 
 // The 3DS's top screen (its scene, not its stickers), filling r: the part of
 // it around the waveform, where the bursts fly.
-static void scene(R r) {
+void phone_scene(R r) {
     const float dp = platform_dp(), k = fmaxf(r.w / TOP_W, r.h / 124);
     clip(r);
     gfx_android_view(r.x + r.w / 2 - TOP_W / 2.0f * k, r.y + r.h / 2 - 100 * k, k);
@@ -156,6 +166,74 @@ static void song_label(char *out, size_t len) {
     snprintf(out, len, "%s%s", g_app.song_name[0] ? g_app.song_name : "NEW SONG", g_app.song_dirty ? " *" : "");
 }
 
+// What else is going on: the song's row, the tape, the mixdown.
+static bool status(char *out, size_t len) {
+    const SeqStatus *st = &g_app.seq;
+    const int secs = (int)g_app.mixdown_secs;
+    const TapeStatus *tp = &g_app.tape;
+    int bar, beat;
+    tape_where(&bar, &beat);
+    if (g_app.mixdown) snprintf(out, len, "%s %d:%02d", g_app.mixdown == 2 ? "TAIL" : "MIXDOWN", secs / 60, secs % 60);
+    else if (tp->bounce) snprintf(out, len, tp->bounce == TAPE_BOUNCE_REC ? "BOUNCING" : "BOUNCE NEXT");
+    else if (g_app.tape_armed) snprintf(out, len, "TAPE %d %s", tp->track + 1, tp->recording ? "REC" : "ARMED");
+    else if (st->song && st->arr_row >= 0 && g_app.arr.count > 0) snprintf(out, len, "SONG %d/%d", st->arr_row + 1, g_app.arr.count);
+    else if (tp->playing && (tp->used[0] || tp->used[1] || tp->used[2] || tp->used[3])) snprintf(out, len, "TAPE BAR %d", bar);
+    else return false;
+    return true;
+}
+
+// hue(), but skipping what's too near the ink: the strip's band is dark.
+static uint32_t bright(int i) {
+    const uint32_t ink = ui_theme()->ink;
+    for (int k = 0; k < THEME_PALETTE; k++) {
+        const uint32_t c = hue(i + k);
+        int d = 0;
+        for (int s = 0; s < 24; s += 8) d += abs((int)((c >> s) & 0xFF) - (int)((ink >> s) & 0xFF));
+        if (d > 200) return c;
+    }
+    return ui_theme()->card;
+}
+
+// Where the music is, on every page: the bar, and its four beats of four
+// steps. The steps with something on them are filled; the playing one jumps.
+static void beats(R r) {
+    const Theme *t = ui_theme();
+    const SeqStatus *st = &g_app.seq;
+    const int bars = seq_bars(&g_app.pattern), bar = st->playing ? st->step / SEQ_STEPS : g_app.bar_page;
+    const bool rec = st->recording, counting = st->count > 0;
+    const R c = cut_left(&r, 92, 5);
+    const uint32_t mark = bright(0), face = rec ? mark : t->card;
+    card(c, face, false);
+    const u32 ink = opaque(ink_on(t, face));
+    const float h = c.h - 3, cx = c.x + c.w / 2 - 1.5f;
+    const bool low = h < 34;  // (sideways)
+    if (counting) textf(cx, c.y + h * (bars > 1 ? 0.27f : 0.35f), low ? 13 : 15, ink, CENTER, c.w - 8, "IN %d...", st->count);
+    else textf(cx, c.y + h * (bars > 1 ? 0.27f : 0.35f), low ? 13 : 15, ink, CENTER, c.w - 8, "BAR %d/%d", bar + 1, bars);
+    textf(cx, c.y + h * (bars > 1 ? 0.57f : 0.74f), low ? 8 : 9, ink, CENTER, c.w - 8, rec ? st->playing ? "RECORDING %c" : "REC: PRESS PLAY" : "PATTERN %c",
+          'A' + st->slot);
+    const R blocks = {c.x + 7, c.y + h * 0.74f, c.w - 17, h * 0.16f};
+    for (int k = 0; bars > 1 && k < bars; k++) {  // one for each bar of the pattern
+        const R q = col(blocks, bars, k, 3);
+        sh_rect(q.x, q.y, q.w, q.h, rgba(ink_on(t, face), k == bar ? 0xFF : 0x38));
+    }
+    for (int beat = 0; beat < 4; beat++) {
+        const R g = col(r, 4, beat, 6);
+        const bool now = counting ? beat == 4 - st->count : st->playing && (st->step % SEQ_STEPS) / 4 == beat;
+        for (int k = 0; k < 4; k++) {
+            const int s = bar * SEQ_STEPS + beat * 4 + k;
+            const bool head = counting ? now && !k : st->playing && s == st->step;
+            int dummy[1];
+            const bool full = g_app.pattern.drums[s] || seq_notes_at(&g_app.pattern, -1, s, dummy, 1) > 0;
+            const R q = col(g, 4, k, 1);
+            uint32_t f = head ? mark : full ? bright(1 + beat) : rgb_lerp(t->card, t->ink, 0.15f);
+            if (st->playing && !now) f = rgb_lerp(f, t->ink, 0.5f);  // the beat you're on stands out
+            const float up = head ? 3 : 0;
+            flat(rect(q.x, q.y + 3 - up, q.w, q.h - 5), f, t->ink);
+            if (!k) textf(q.x + q.w / 2, q.y + q.h / 2 - up, now ? 14 : 11, opaque(ink_on(t, f)), CENTER, 0, "%d", beat + 1);
+        }
+    }
+}
+
 static void stage_open(void);
 
 // The visualiser, with the song's name on it. Tapped: it fills the screen.
@@ -164,7 +242,7 @@ static void scope_card(R r) {
     if (claim(ID(0), r)) stage_open();
     card(r, t->card, false);
     const R in = {r.x + 2, r.y + 2, r.w - 7, r.h - 7};
-    scene(in);
+    phone_scene(in);
     char name[SONG_NAME_MAX + 4];
     song_label(name, sizeof(name));
     const float w = fminf(in.w, gfx_android_text_width(name, 10 / 27.6f) + 10);
@@ -172,6 +250,11 @@ static void scope_card(R r) {
     sh_rect(tag.x, tag.y - 1.5f, tag.w + 1.5f, tag.h + 1.5f, opaque(t->ink));
     sh_rect(tag.x, tag.y, tag.w, tag.h, opaque(t->card));
     text(tag.x + tag.w / 2, tag.y + tag.h / 2, 10, opaque(ink_on(t, t->card)), CENTER, tag.w - 6, name);
+    if (!status(name, sizeof(name))) return;
+    const float sw = fminf(in.w, gfx_android_text_width(name, 10 / 27.6f) + 10);
+    sh_rect(in.x + in.w - sw - 1.5f, in.y, sw + 1.5f, 15.5f, opaque(t->ink));
+    sh_rect(in.x + in.w - sw, in.y, sw, 14, opaque(hue(0)));
+    text(in.x + in.w - sw / 2, in.y + 7, 10, opaque(ink_on(t, hue(0))), CENTER, sw - 6, name);
 }
 
 // ------------------------------------------------------------- the stage
@@ -197,8 +280,9 @@ static void stage_close(void) {
 
 static void stage(R safe) {
     const Theme *t = ui_theme();
-    scene((R){0, 0, s_w, s_h});
+    phone_scene((R){0, 0, s_w, s_h});
     const int age = (int)(g_tick - s_stage_touched);
+    if (age < STAGE_BUTTONS || g_app.seq.recording) beats(rect(safe.x, safe.y + safe.h - 40, safe.w, 40));
     if (age < STAGE_BUTTONS) {  // (they slide off at the end)
         const float out = age > STAGE_BUTTONS - 12 ? (age - STAGE_BUTTONS + 12) / 12.0f * 80 : 0;
         R top = {safe.x, safe.y - out, safe.w, 52};
@@ -432,7 +516,7 @@ static void lib_sheet(R r) {
     const R in = {r.x + 2, r.y + 2, r.w - 7, r.h - 7};
     if (!g_app.song_count)
         text(in.x + in.w / 2, in.y + in.h / 2, 14, opaque(ink_on(t, t->card)), CENTER, in.w - 20,
-             sounds ? "NONE YET: SAVE ONE AND IT'S HERE FOR EVERY SONG" : "NONE YET: RECORD ONE, OR GRAB IT FROM THE TAPE");
+             sounds ? "NONE YET: SAVE ONE AND IT'S HERE FOR EVERY SONG" : "NONE YET: RECORD ONE, OR SAVE A BAR OF THE TAPE");
     const int hit = list(ID(3), in, &s_lib_scroll, g_app.song_count, 42, lib_row);
     if (hit >= 0) g_app.song_sel = hit;
 }
@@ -461,9 +545,15 @@ bool phone_back(void) {
     // A finger sliding off a pad at the screen's edge is Android's back
     // gesture too, so leaving takes two.
     static unsigned last;
-    if (last && g_tick - last < 150) return false;
-    last = g_tick;
-    notice("BACK AGAIN TO LEAVE");
+    const bool home = g_app.page == PAGE_HOME, again = last && g_tick - last < 150;
+    if (home && g_app.home != HOME_MENU) {
+        home_open(HOME_MENU);
+        return true;
+    }
+    if (home && again) return false;
+    last = again ? 0 : g_tick;
+    if (again) g_app.notice_frames = 0, home_open(HOME_MENU);
+    else notice(home ? "BACK AGAIN TO LEAVE" : "BACK AGAIN FOR THE MENU");
     return true;
 }
 
@@ -510,7 +600,7 @@ static void background(void) {
     if (t->grid) sh_grid(0, 0, w, h, 20, opaque(t->grid_rgb));
     for (int i = 0; i < DRIFTERS; i++) {
         motif_draw(&m[i], 0, 1.0f + 0.12f * ui_bump(), 0xB0, t->ink, 2);
-        motif_step(&m[i], w, h);
+        if (!g_app.opt.calm) motif_step(&m[i], w, h);
     }
 }
 
@@ -530,6 +620,17 @@ static void gamepad(void) {
     if (down & KEY_START) start_pressed();
     if ((down & KEY_CPAD_UP) && g_app.octave < MUSIC_OCTAVE_MAX) g_app.octave++;
     if ((down & KEY_CPAD_DOWN) && g_app.octave > MUSIC_OCTAVE_MIN) g_app.octave--;
+}
+
+static void frame_end(void) {
+    bursts_draw();
+    if (s_sheet) sheet_draw();
+    toast();
+    touch_frame_end();
+
+    core_frame_end();
+    C3D_FrameEnd(0);
+    core_run_job();  // after the frame that says "SAVING..."
 }
 
 void phone_frame(void) {
@@ -559,18 +660,35 @@ void phone_frame(void) {
     R r = {il / dp + m, it / dp + m, s_w - (il + ir) / dp - 2 * m, s_h - (it + ib) / dp - 2 * m};
     if (s_stage) {
         stage(r);
-        bursts_draw();
-        toast();
-        touch_frame_end();
-        core_frame_end();
-        C3D_FrameEnd(0);
-        core_run_job();
+        frame_end();
         return;
     }
     background();
-    if (g_phone.wide) tab_bar(cut_left(&r, 62, GAP), true);
-    else tab_bar(cut_bottom(&r, 56, GAP), false);
-    top_bar(cut_top(&r, BAR_H, GAP), g_phone.wide);
+    if (g_app.page == PAGE_HOME) {  // no bars
+        page_home(r, s_w, s_h);
+        frame_end();
+        return;
+    }
+    // The transport and the tabs each sit on a band of their own, to the
+    // screen's edge; the page is what's between.
+    const u32 band = opaque(rgb_lerp(rgb_lerp(ui_theme()->bg_a, ui_theme()->bg_b, 0.5f), ui_theme()->ink, 0.6f)), ink = opaque(ui_theme()->ink);
+    if (g_phone.wide) {
+        const R tabs = cut_left(&r, 62, 14);
+        sh_rect(0, 0, tabs.x + tabs.w + 4, s_h, band);
+        sh_rect(tabs.x + tabs.w + 4, 0, 2, s_h, ink);
+        tab_bar(tabs, true);
+    } else {
+        const R tabs = cut_bottom(&r, 56, 14);
+        sh_rect(0, tabs.y - 6, s_w, s_h - tabs.y + 6, band);
+        sh_rect(0, tabs.y - 6, s_w, 2, ink);
+        tab_bar(tabs, false);
+    }
+    const R top = cut_top(&r, BAR_H, 4), strip = cut_top(&r, g_phone.wide ? 32 : 38, 12);
+    const float left = g_phone.wide ? top.x - 8 : 0;
+    sh_rect(left, 0, s_w - left, strip.y + strip.h + 4, band);
+    sh_rect(left, strip.y + strip.h + 4, s_w - left, 2, ink);
+    top_bar(top, g_phone.wide);
+    beats(strip);
     switch (g_phone.tab) {
         case TAB_PLAY: page_play(r); break;
         case TAB_PATTERN: page_pattern(r); break;
@@ -580,12 +698,5 @@ void phone_frame(void) {
         case TAB_TAPE: page_tape(r); break;
         default: page_songs(r); break;
     }
-    bursts_draw();
-    if (s_sheet) sheet_draw();
-    toast();
-    touch_frame_end();
-
-    core_frame_end();
-    C3D_FrameEnd(0);
-    core_run_job();  // after the frame that says "SAVING..."
+    frame_end();
 }

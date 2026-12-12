@@ -3,7 +3,7 @@
 // Both pages share a drifting Memphis pattern backdrop, a tab row and the
 // eight keys along the bottom (each with its own motif; pressed keys drop
 // onto their shadow).
-//  * SOUND: sticker-card sliders with pattern fills and the THEME button.
+//  * SOUND: sticker-card sliders with pattern fills and the MENU button.
 //  * SEQ:   transport stickers and the 16-step grid -- a synth row above
 //           eight drum lanes. Cells under the playhead pop up off the card.
 
@@ -11,12 +11,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "core.h"
 #include "grooves.h"
 #include "motif.h"
 #include "tape.h"
 #include "shapes.h"
 #include "sounds.h"
 #include "ui.h"
+#include "ui_bottom.h"
 #include "ui_style.h"
 
 #define BG_MOTIFS 22
@@ -68,12 +70,10 @@ void ui_bottom_update(const AppState *app) {
     } else if (s_trail_len > 0 && (s_frame & 1)) {
         s_trail_len--;  // the trail shrinks away after you lift off
     }
-    for (int i = 0; i < BG_MOTIFS; i++) motif_step(&s_bg[i], BOTTOM_W, BOTTOM_H);
+    for (int i = 0; i < BG_MOTIFS && !app->opt.calm; i++) motif_step(&s_bg[i], BOTTOM_W, BOTTOM_H);
 }
 
-// Palette colours that are neither near-white nor near-black, so fills
-// always read against the white card.
-static uint32_t colourful(const Theme *t, int i) {
+uint32_t colourful(const Theme *t, int i) {
     uint32_t picks[THEME_PALETTE];
     int n = 0;
     for (int k = 0; k < THEME_PALETTE; k++) {
@@ -86,8 +86,7 @@ static uint32_t colourful(const Theme *t, int i) {
 // Each part has a colour, used wherever it appears.
 static uint32_t part_rgb(const Theme *t, int part) { return t->pal[(part * 2 + 1) % THEME_PALETTE]; }
 
-// A sticker button: card + centred label, raised unless `down`.
-static void sticker(float x, float y, float w, float h, uint32_t face, bool down, const char *label) {
+void sticker(float x, float y, float w, float h, uint32_t face, bool down, const char *label) {
     const Theme *t = ui_theme();
     float o = down ? 2.0f : 0.0f;
     sh_card(x + o, y + o, w, h, rgba(face, 0xFF), rgba(t->ink, 0xFF), down ? 0.0f : 2.0f);
@@ -303,19 +302,17 @@ static void draw_slider(const AppState *app, int i) {
             "%d", (int)(v * 100.0f + 0.5f));
 }
 
-static void draw_theme_button(void) {
+static void draw_menu_button(void) {
     const Theme *t = ui_theme();
-    sh_card(THEME_X, THEME_Y, THEME_W, THEME_H, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 3);
+    sh_card(MENU_X, MENU_Y, MENU_W, MENU_H, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 3);
     // A tiny Memphis composition in this theme's colours.
-    const float cx = THEME_X + THEME_W / 2.0f, cy = THEME_Y + 26;
+    const float cx = MENU_X + MENU_W / 2.0f, cy = MENU_Y + MENU_H / 2.0f;
     sh_tri(cx - 11, cy - 8, 10, -1.5708f + s_frame * 0.01f, rgba(t->pal[0], 0xFF));
     sh_circle(cx + 12, cy - 11, 5.5f, rgba(t->pal[1], 0xFF));
     sh_bolt(cx + 11, cy + 8, 16, 0.35f, rgba(t->pal[2], 0xFF));
     sh_squiggle(cx - 9, cy + 11, 18, 3, 0, 2.2f, s_frame * 0.08f, rgba(t->pal[3], 0xFF));
     sh_circle(cx + 1, cy + 1, 2.5f, rgba(t->pal[4], 0xFF));
-    ui_text(cx, THEME_Y + THEME_H - 15, 0.36f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter, "%d/%d",
-            ui_theme_index() + 1, ui_theme_count());
-    sticker(THEME_X, THEME_Y + THEME_H + 7, THEME_W, 16, t->pal[0], false, "THEME");
+    sticker(MENU_X, MENU_Y + MENU_H + 7, MENU_W, 16, t->pal[0], false, "MENU");
 }
 
 static void draw_songs_button(void) {
@@ -361,7 +358,7 @@ static void draw_sound_rows(const AppState *app) {
 static void draw_sound_page(const AppState *app) {
     for (int i = 0; i < PARAM_COUNT; i++) draw_slider(app, i);
     draw_sound_rows(app);
-    draw_theme_button();
+    draw_menu_button();
     draw_songs_button();
 }
 
@@ -498,6 +495,8 @@ static void draw_transport(const AppState *app) {
     sh_bar(SEQ_CLEAR_X + SEQ_CLEAR_W / 2.0f, cy, 12, 3, 0.785f, rgba(t->pal[0], 0xFF));
     sh_bar(SEQ_CLEAR_X + SEQ_CLEAR_W / 2.0f, cy, 12, 3, -0.785f, rgba(t->pal[0], 0xFF));
     draw_die(SEQ_DICE_X, TAB_Y, SEQ_DICE_W, t->pal[3]);
+    if (app->rec_hold > 0)  // hold: QUANTIZE
+        sh_rect(SEQ_REC_X + 1, TAB_Y + TAB_H - 3, (SEQ_BTN_W - 2) * app->rec_hold / 30.0f, 3, rgba(t->pal[0], 0xFF));
     if (app->dice_hold > 0)  // hold: the pattern library
         sh_rect(SEQ_DICE_X + 1, TAB_Y + TAB_H - 3, (SEQ_DICE_W - 2) * app->dice_hold / 30.0f, 3, rgba(t->pal[0], 0xFF));
 }
@@ -546,6 +545,14 @@ static void draw_grid(const AppState *app) {
         motif_draw(&m, 0, 1.0f, 0xFF, t->ink, 0);
     }
 
+    // The cells you can tap: a dot in each (the hits cover theirs).
+    const int cells = grid_cells();
+    const float cw = (float)(SEQ_STEPS * SEQ_CELL_W) / cells, dot = cells > SEQ_STEPS ? 2 : 3;
+    for (int lane = 0; lane < SEQ_LANES; lane++)
+        for (int c = 0; c < cells; c++)
+            sh_rect(SEQ_GRID_X + (c + 0.5f) * cw - dot / 2, SEQ_DRUM_Y + lane * SEQ_DRUM_PITCH + SEQ_DRUM_H / 2.0f - dot / 2, dot, dot,
+                    rgba(t->ink, 0x40));
+
     for (int c = 0; c < SEQ_STEPS; c++) {
         const int s = off + c;  // the pattern's step in this column
         const float x = SEQ_GRID_X + c * SEQ_CELL_W;
@@ -576,12 +583,11 @@ static void draw_grid(const AppState *app) {
 
         for (int lane = 0; lane < SEQ_LANES; lane++) {
             float y = SEQ_DRUM_Y + lane * SEQ_DRUM_PITCH;
-            if (p->drums[s] & (1u << lane)) {
-                uint32_t face = t->pal[lane % THEME_PALETTE];
-                sh_card(x + 1 + pop, y + pop, SEQ_CELL_W - 2, SEQ_DRUM_H, rgba(face, 0xFF), ink, head ? 3 : 1.5f);
-            } else {
-                sh_rect(x + SEQ_CELL_W / 2.0f - 1.5f, y + SEQ_DRUM_H / 2.0f - 1.5f, 3, 3, rgba(t->ink, 0x40));
-            }
+            int at[2], width[2];
+            const int hits = drum_marks(s, lane, at, width);
+            for (int k = 0; k < hits; k++)
+                sh_card(x + 1 + pop + at[k] * SEQ_CELL_W / 16.0f, y + pop, width[k] * SEQ_CELL_W / 16.0f - 2, SEQ_DRUM_H,
+                        rgba(t->pal[lane % THEME_PALETTE], 0xFF), ink, head ? 3 : 1.5f);
         }
     }
 }
@@ -679,9 +685,10 @@ static void draw_roll(const AppState *app) {
     for (int s2 = 0; s2 < SEQ_STEPS; s2++) {
         float x = gx + s2 * ROLL_CELL_W;
         if ((s2 / 4) & 1) sh_rect(x, gy, ROLL_CELL_W, gh, rgba(t->ink, 0x0E));
-        sh_rect(x, gy, 1, gh, rgba(t->ink, s2 % 4 == 0 ? 0x40 : 0x14));
         if (st->playing && off + s2 == st->step) sh_rect(x, gy, ROLL_CELL_W, gh, rgba(t->pal[0], 0x40));
     }
+    const int cells = grid_cells();  // (QUANTIZE's)
+    for (int c = 0; c < cells; c++) sh_rect(gx + c * gw / cells, gy, 1, gh, rgba(t->ink, c % (cells / 4) == 0 ? 0x40 : 0x14));
     // Other parts' notes, faintly, to write against.
     for (int i = 0; i < p->count; i++) {
         const SeqRollNote *n = &p->notes[i];
@@ -690,8 +697,9 @@ static void draw_roll(const AppState *app) {
         if (r < 0 || r >= ROLL_ROWS) continue;
         if (n->step + n->len <= off || n->step >= off + SEQ_STEPS) continue;  // not in this bar
         float x = gx + (n->step - off) * ROLL_CELL_W + 1, y = gy + (ROLL_ROWS - 1 - r) * ROLL_ROW_H;
-        float w = n->len * ROLL_CELL_W - 2;
-        if (n->flags & SEQ_NOTE_HALF) x += ROLL_CELL_W / 2.0f, w -= ROLL_CELL_W / 2.0f;  // an off-beat 1/32
+        const int late = seq_note_late(n->flags);  // starts part way into its step
+        x += late * ROLL_CELL_W / 16.0f;
+        float w = (roll_note_end(n) - n->step * SEQ_SUB - late) * ROLL_CELL_W / 16.0f - 2;
         if (x < gx) {
             w -= gx - x;
             x = gx;
@@ -707,8 +715,9 @@ static void draw_roll(const AppState *app) {
         if (r < 0 || r >= ROLL_ROWS) continue;
         if (n->step + n->len <= off || n->step >= off + SEQ_STEPS) continue;  // not in this bar
         float x = gx + (n->step - off) * ROLL_CELL_W + 1, y = gy + (ROLL_ROWS - 1 - r) * ROLL_ROW_H;
-        float w = n->len * ROLL_CELL_W - 2;
-        if (n->flags & SEQ_NOTE_HALF) x += ROLL_CELL_W / 2.0f, w -= ROLL_CELL_W / 2.0f;  // an off-beat 1/32
+        const int late = seq_note_late(n->flags);  // starts part way into its step
+        x += late * ROLL_CELL_W / 16.0f;
+        float w = (roll_note_end(n) - n->step * SEQ_SUB - late) * ROLL_CELL_W / 16.0f - 2;
         if (x < gx) {  // started in an earlier bar
             w -= gx - x;
             x = gx;
@@ -800,29 +809,53 @@ static void draw_arr(const AppState *app) {
 // The library of ready-made patterns.
 static void draw_grooves(const AppState *app) {
     const Theme *t = ui_theme();
-    const int kind = app->groove_kind;
-    for (int k = 0; k < GROOVE_KINDS; k++)
-        sticker(GRV_TAB_X0 + k * GRV_TAB_PITCH, GRV_HEAD_Y, GRV_TAB_W, GRV_HEAD_H, k == kind ? colourful(t, k) : t->card, k == kind,
-                groove_kind_name(k));
+    const int genre = app->groove_genre;
+    sticker(GRV_PREV_X, GRV_HEAD_Y, GRV_ARROW_W, GRV_HEAD_H, colourful(t, genre), false, "<");
+    sticker(GRV_NEXT_X, GRV_HEAD_Y, GRV_ARROW_W, GRV_HEAD_H, colourful(t, genre), false, ">");
+    sticker(GRV_NAME_X, GRV_HEAD_Y, GRV_NAME_W, GRV_HEAD_H, t->card, false, groove_genre_name(genre));
+    char bpm[12];
+    snprintf(bpm, sizeof(bpm), "%d BPM", groove_bpm(genre));
+    const bool at = app->seq.bpm == groove_bpm(genre);
+    sticker(GRV_BPM_X, GRV_HEAD_Y, GRV_BPM_W, GRV_HEAD_H, at ? colourful(t, 2) : t->card, at, bpm);
     sticker(GRV_SND_X, GRV_HEAD_Y, GRV_SND_W, GRV_HEAD_H, app->groove_sounds ? colourful(t, 1) : t->card, app->groove_sounds, "+ SOUND");
     sticker(GRV_CLOSE_X, GRV_HEAD_Y, GRV_CLOSE_W, GRV_HEAD_H, t->pal[0], false, "X");
-    for (int i = 0; i < GROOVES_PER_KIND; i++) {
-        const bool on = app->groove_sel[kind] == i;
+    for (int i = 0; i < GROOVES; i++) {
+        const int kind = groove_kind(i);
+        const bool on = app->groove_sel[kind] == genre * GROOVES + i;
         const uint32_t f = on ? colourful(t, kind) : t->card;
-        const float x = GRV_X0 + (i & 1) * GRV_PITCH_X, y = GRV_Y0 + (i / 2) * GRV_PITCH_Y, o = on ? 2 : 0;
+        const float x = GRV_X0 + (kind & 1) * GRV_PITCH_X, y = GRV_Y0 + (kind / 2 * 3 + i % 3) * GRV_PITCH_Y, o = on ? 2 : 0;
         sticker(x, y, GRV_W, GRV_H, f, on, 0);
-        Motif m = {.x = x + 10 + o, .y = y + 7 + o, .size = 5, .kind = kKeyMotif[i % MUSIC_KEYS], .rgb = on ? ink_on(t, f) : colourful(t, i + kind)};
+        Motif m = {.x = x + 10 + o, .y = y + 7 + o, .size = 5, .kind = kKeyMotif[kind], .rgb = on ? ink_on(t, f) : colourful(t, kind)};
         m.angle = on ? s_frame * 0.08f : -1.5708f;
         motif_draw(&m, 0, 1.0f, 0xFF, t->ink, 0);
-        ui_text(x + 20 + o, y + o, 0.4f, rgba(ink_on(t, f), 0xFF), 0, "%s", groove_name(kind, i));
-        const char *snd = groove_sound(kind, i);
-        if (snd) ui_text(x + GRV_W - 5 + o, y + 1.5f + o, 0.32f, rgba(ink_on(t, f), 0x90), C2D_AlignRight, "%s", snd);
+        ui_text(x + 20 + o, y + o, 0.4f, rgba(ink_on(t, f), 0xFF), 0, "%s", groove_name(genre, i));
+        ui_text(x + GRV_W - 5 + o, y + 1.5f + o, 0.32f, rgba(ink_on(t, f), 0x90), C2D_AlignRight, "%s", groove_kind_name(kind));
     }
+}
+
+static void draw_quant(const AppState *app) {
+    const Theme *t = ui_theme();
+    static const char *const kWhat[SEQ_Q_COUNT] = {"exactly as you play it",          "32nd notes: fast rolls",  "16th triplets",
+                                                   "16th notes: a step of the grid", "8th triplets: a swung feel", "8th notes", "on the beat"};
+    const int q = seq_quantize();
+    const u32 on_bg = rgba(t->on_bg, 0xFF);
+    ui_text(QNT_X0 + 2, GRV_HEAD_Y, 0.42f, on_bg, 0, "QUANTIZE: THE GRID FOR WHAT YOU PLAY AND DRAW");
+    sticker(GRV_CLOSE_X, GRV_HEAD_Y, GRV_CLOSE_W, GRV_HEAD_H, t->pal[0], false, "X");
+    for (int k = 0; k < SEQ_Q_COUNT; k++)
+        sticker(QNT_X0 + k * QNT_PITCH, QNT_Y, QNT_W, QNT_H, k == q ? colourful(t, 1) : t->card, k == q, quantize_name(k));
+    ui_text(QNT_X0 + 2, QNT_Y + QNT_H + 5, 0.45f, on_bg, 0, "%s", kWhat[q]);
+    char label[24];
+    snprintf(label, sizeof(label), "TIDY PART %c NOW", (char)('1' + app->part));
+    ui_text(QNT_X0 + 2, QNT_TIDY_Y - 14, 0.4f, on_bg, 0, "What's there already:");
+    sticker(QNT_X0, QNT_TIDY_Y, QNT_TIDY_W, QNT_TIDY_H, q ? part_rgb(t, app->part) : t->card, false, label);
+    sticker(QNT_X0 + QNT_TIDY_PITCH, QNT_TIDY_Y, QNT_TIDY_W, QNT_TIDY_H, q ? colourful(t, 3) : t->card, false, "TIDY THE DRUMS NOW");
 }
 
 static void draw_seq_page(const AppState *app) {
     draw_transport(app);
-    if (app->groove_view)
+    if (app->quant_view)
+        draw_quant(app);
+    else if (app->groove_view)
         draw_grooves(app);
     else if (app->arr_view)
         draw_arr(app);
@@ -1714,6 +1747,42 @@ static void draw_tape_tracks(const AppState *app) {
     sticker(TAPE_TRK_X, TAPE_LINK_Y, TAPE_TRK_W, TAPE_LINK_H, lf, false, app->tape_link ? "SEQ LINK" : "NO LINK");
 }
 
+// TOOLS: the sheet over the window.
+static void draw_tape_tools(const AppState *app) {
+    const Theme *t = ui_theme();
+    const TapeStatus *tp = &app->tape;
+    sh_card(TAPE_WIN_X, TAPE_WIN_Y, TAPE_WIN_W, TAPE_WIN_H, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 3);
+    const u32 ink = rgba(ink_on(t, t->card), 0xFF);
+    static const char *const kRow[3] = {"BOUNCE", "TRACK", "SAMPLE"};
+    for (int r = 0; r < 3; r++) ui_text(TAPE_WIN_X + 5, TAPE_TOOL_Y + r * TAPE_TOOL_ROW + 4, 0.36f, ink, 0, "%s", kRow[r]);
+    for (int k = 0; k <= TAPE_SOURCES; k++) {
+        static const char *const kName[] = {"1", "2", "3", "DRUM", "ALL"};
+        const BounceState st = bounce_state(k < TAPE_SOURCES ? k : TAPE_SRC_ALL, NULL);
+        const bool busy = st == BOUNCE_WAIT || st == BOUNCE_REC;
+        const uint32_t rgb = k < PARTS ? part_rgb(t, k) : colourful(t, k);
+        const bool lit = st == BOUNCE_ON_TAPE || (busy && ((s_frame / (st == BOUNCE_REC ? 8 : 20)) & 1));
+        const float x = TAPE_TOOL_X + k * TAPE_TOOL_PITCH;
+        sticker(x, TAPE_TOOL_Y, TAPE_TOOL_W, TAPE_TOOL_H, lit ? rgb : t->card, lit, kName[k]);
+        if (!lit) sh_rect(x + 3, TAPE_TOOL_Y + TAPE_TOOL_H - 4, TAPE_TOOL_W - 6, 2, rgba(rgb, 0xFF));
+    }
+    const float y1 = TAPE_TOOL_Y + TAPE_TOOL_ROW, y2 = y1 + TAPE_TOOL_ROW;
+    char label[24];
+    const int loop = tp->loop[tp->track];
+    if (loop) snprintf(label, sizeof(label), "%d: LOOP %d", tp->track + 1, loop);
+    else snprintf(label, sizeof(label), "%d: NO LOOP", tp->track + 1);
+    sticker(TAPE_TOOL_X, y1, TAPE_TOOL_PITCH + TAPE_TOOL_W, TAPE_TOOL_H, loop ? t->pal[tp->track % THEME_PALETTE] : t->card, loop > 0, label);
+    sticker(TAPE_TOOL_X + 2 * TAPE_TOOL_PITCH, y1, 2 * TAPE_TOOL_PITCH + TAPE_TOOL_W, TAPE_TOOL_H, colourful(t, 1), false, "SAVE BAR");
+    if (!app->tape_sample[0]) {
+        ui_text(TAPE_TOOL_X, y2 + 4, 0.34f, ink, 0, "save a bar, play it on a part");
+        return;
+    }
+    for (int k = 0; k < PARTS; k++) {
+        char n[2] = {(char)('1' + k), 0};
+        sticker(TAPE_TOOL_X + k * TAPE_TOOL_PITCH, y2, TAPE_TOOL_W, TAPE_TOOL_H, part_rgb(t, k), false, n);
+    }
+    ui_text(TAPE_TOOL_X + PARTS * TAPE_TOOL_PITCH + 1, y2 + 5, 0.3f, ink, 0, "%s", app->tape_sample);
+}
+
 static void draw_tape_window(const AppState *app) {
     const Theme *t = ui_theme();
     const TapeStatus *tp = &app->tape;
@@ -1723,7 +1792,7 @@ static void draw_tape_window(const AppState *app) {
         ui_text(x0 + w / 2, y0 + h / 2 - 8, 0.45f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter, "no memory for tape");
         return;
     }
-    const float lane_h = (h - 6) / TAPE_TRACKS, px_per_s = w / TAPE_WIN_SECONDS;
+    const float lane_h = (h - 6) / TAPE_TRACKS, bar = tp->bar > 0 ? tp->bar : 2, px_per_s = w / (TAPE_WIN_BARS * bar);
     for (int k = 0; k < TAPE_TRACKS; k++) {
         const float mid = y0 + 3 + lane_h * (k + 0.5f);
         if (tp->track == k) sh_rect(x0 + 2, mid - lane_h / 2, w - 4, lane_h, rgba(t->pal[k % THEME_PALETTE], 0x22));
@@ -1731,17 +1800,25 @@ static void draw_tape_window(const AppState *app) {
         // The lanes scroll past a fixed playhead in the middle.
         for (float px = 3; px < w - 3; px += 2) {
             float secs = tp->seconds + (px - w / 2) / px_per_s;
-            int block = (int)floorf(secs * TAPE_RATE / TAPE_PEAK_BLOCK);
+            if (secs < 0 || secs >= tp->length) continue;
+            int block = (int)(secs * TAPE_RATE / TAPE_PEAK_BLOCK);
             float pk = tape_peak(k, block) * (lane_h / 2 - 1);
             if (pk >= 0.5f) sh_rect(x0 + px, mid - pk, 1.5f, pk * 2, rgba(t->pal[k % THEME_PALETTE], a));
         }
         sh_rect(x0 + 3, mid, w - 6, 1, rgba(t->ink, 0x18));
     }
-    // Second ticks and the playhead.
-    for (int sx = -4; sx <= 4; sx++) {
-        float secs = floorf(tp->seconds) + sx;
-        float px = w / 2 + (secs - tp->seconds) * px_per_s;
-        if (px > 2 && px < w - 2) sh_rect(x0 + px, y0 + 2, 1, 4, rgba(t->ink, 0x80));
+    // The beats, the bars (numbered), where the picked track's loop goes round; and the playhead.
+    const int here = (int)(tp->seconds / bar * 4), loop = tp->loop[tp->track];
+    for (int q = here - 9; q <= here + 9; q++) {
+        const float px = w / 2 + (q * bar / 4 - tp->seconds) * px_per_s;
+        if (q < 0 || px < 2 || px > w - 3 || q * bar / 4 > tp->length + 0.01f) continue;
+        if (q % 4) {
+            sh_rect(x0 + px, y0 + 2, 1, 3, rgba(t->ink, 0x80));
+            continue;
+        }
+        const bool round = loop && (q / 4) % loop == 0;
+        sh_rect(x0 + px, y0 + 2, round ? 2 : 1, h - 5, rgba(t->ink, round ? 0xC0 : 0x40));
+        if (px < w - 16) ui_text(x0 + px + 3, y0 + 1, 0.3f, rgba(ink_on(t, t->card), 0xFF), 0, "%d", q / 4 + 1);
     }
     sh_rect(x0 + w / 2 - 1, y0 + 2, 2, h - 4, rgba(tp->recording ? t->pal[0] : t->ink, 0xFF));
     sh_tri(x0 + w / 2, y0 + 5, 4, 1.5708f, rgba(tp->recording ? t->pal[0] : t->ink, 0xFF));
@@ -1775,23 +1852,17 @@ static void draw_tape_transport(const AppState *app) {
 
     // Counter, with two reels that turn at the tape's speed.
     sh_card(TAPE_TIME_X, TAPE_BTN_Y, TAPE_TIME_W, TAPE_BTN_H, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 2);
-    int whole = (int)tp->seconds;
-    ui_text(TAPE_TIME_X + 27, TAPE_BTN_Y + 3, 0.42f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter, "%02d:%02d.%d",
-            whole / 60, whole % 60, (int)((tp->seconds - whole) * 10));
+    int bar, beat;
+    tape_where(&bar, &beat);
+    ui_text(TAPE_TIME_X + 24, TAPE_BTN_Y + 3, 0.42f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter, "%d.%d", bar, beat);
     static float reel;
     reel += tp->speed * 0.12f;
     draw_reel(TAPE_TIME_X + TAPE_TIME_W - 30, cy, 8, reel, t->pal[1]);
     draw_reel(TAPE_TIME_X + TAPE_TIME_W - 11, cy, 8, reel * 0.8f, t->pal[2]);
 
-    // SAMPLE: a little waveform with scissors-ish snip marks.
-    const uint32_t sf = colourful(t, 1);
-    sticker(TAPE_SMP_X, TAPE_BTN_Y, TAPE_SMP_W, TAPE_BTN_H, sf, false, 0);
-    const u32 si = rgba(ink_on(t, sf), 0xFF);
-    for (int i = 0; i < 7; i++) {
-        float hh = 2.0f + ((i * 5 + 3) % 7);
-        sh_rect(TAPE_SMP_X + 5 + i * 4, cy - 3 - hh / 2, 2, hh, si);
-    }
-    ui_text(TAPE_SMP_X + TAPE_SMP_W / 2.0f, TAPE_BTN_Y + 10, 0.28f, si, C2D_AlignCenter, "SAMPLE");
+    sticker(TAPE_SMP_X, TAPE_BTN_Y, TAPE_SMP_W, TAPE_BTN_H, tp->bounce && ((s_frame / 12) & 1) ? t->card : colourful(t, 1), app->tape_tools, 0);
+    ui_text(TAPE_SMP_X + TAPE_SMP_W / 2.0f + (app->tape_tools ? 2 : 0), TAPE_BTN_Y + (app->tape_tools ? 7 : 5), 0.36f,
+            rgba(ink_on(t, colourful(t, 1)), 0xFF), C2D_AlignCenter, "TOOLS");
 
     // Speed strip: reverse on the left, stop in the middle, normal at 3/4.
     const float sx = TAPE_WIN_X, sw = TAPE_WIN_W;
@@ -1814,7 +1885,7 @@ static void draw_tape_transport(const AppState *app) {
 
 static void draw_tape_page(const AppState *app) {
     draw_tape_tracks(app);
-    draw_tape_window(app);
+    app->tape_tools ? draw_tape_tools(app) : draw_tape_window(app);
     draw_tape_transport(app);
 }
 
@@ -1854,7 +1925,8 @@ void ui_draw_bottom(const AppState *app) {
     if (t->grid) sh_grid(0, 0, BOTTOM_W, BOTTOM_H, 16, rgba(t->grid_rgb, 0xFF));
     for (int i = 0; i < BG_MOTIFS; i++) motif_draw(&s_bg[i], 0, 1.0f, 0xE0, t->ink, 1.5f);
 
-    draw_tabs(app);
+    if (app->page == PAGE_HOME) ui_draw_home(app);
+    else draw_tabs(app);
     switch (app->page) {
         case PAGE_SEQ: draw_seq_page(app); break;
         case PAGE_SYNTH: draw_synth_page(app); break;
@@ -1862,9 +1934,10 @@ void ui_draw_bottom(const AppState *app) {
         case PAGE_FX: draw_fx_page(app); break;
         case PAGE_TAPE: draw_tape_page(app); break;
         case PAGE_SONGS: draw_songs_page(app); break;
+        case PAGE_HOME: break;
         default: draw_sound_page(app); break;
     }
-    for (int k = 0; k < MUSIC_KEYS; k++) draw_key(app, k);
+    for (int k = 0; k < MUSIC_KEYS && app->page != PAGE_HOME; k++) draw_key(app, k);
     if (app->cursor_on) {  // story build: the pretend stylus
         const float cx = app->cursor_x, cy = app->cursor_y;
         if (app->cursor_down) {

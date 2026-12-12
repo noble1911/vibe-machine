@@ -77,7 +77,7 @@ this tutorial that explains it in depth.
     It stops by itself at the end. Copy the file off the SD card: done.
     ([MIXDOWN](#mixdown-your-song-as-a-wav))
 
-**Going further:** record your voice or grab a bar from the tape into the
+**Going further:** record your voice into the
 [sampler](#8-the-sampler-mic) and **CHOP** it into slices; layer
 performances on the [tape](#11-the-tape-page-recording-tracks); play the FX
 live during the mixdown. Hold ✕ on SEQ to **undo** your last pattern edits.
@@ -86,7 +86,8 @@ live during the mixdown. Hold ✕ on SEQ to **undo** your last pattern edits.
 
 ## 1. Your first sound
 
-Start Vibe Machine and press **A**: you'll hear a note and see a burst of
+Start Vibe Machine and tap **CONTINUE** (the [main menu](#the-main-menu) is
+where it opens). Press **A**: you'll hear a note and see a burst of
 triangles fly up the top screen. Now press **START**: the starter beat
 (kick, snare, hats) plays. Press **START** again to stop it.
 
@@ -127,6 +128,33 @@ In the Azahar emulator, the 3DS buttons are on your keyboard (see
   **SYNTH** (wave), **MIX** (faders), **FX** (bolt), **TAPE** (cassette).
 - The page itself in the middle.
 - The **eight keys** along the bottom, on every page, so you can always play.
+
+### The main menu
+
+The app opens on its menu, over the scene of the theme you last picked. The
+keys play here too.
+
+- **CONTINUE**: back to what you were working on, just as you left it.
+- **NEW SONG**: a blank one. Hold it if this one has changes you haven't saved.
+- **LOAD SONG**: the [SONGS page](#12-songs-saving-your-work).
+- **YOUR MIXES**: the songs you've [mixed down](#mixdown-your-song-as-a-wav).
+  Tap one to hear it, tap it again to stop. **DELETE** (hold) removes the one
+  you tapped last.
+- **OPTIONS**: the app's own settings, below.
+- **ABOUT**: the version you have, and the website.
+
+**MENU** on the SOUND page brings you back here.
+
+**OPTIONS** belong to the app, not the song, so they stay as they are whatever
+you load. Tap the left or right of a setting to step through it:
+
+| Option | What it does |
+|---|---|
+| **THEME** | The nine looks ([section 13](#13-themes-and-3d)) |
+| **METRONOME** | **OFF**, **WHEN RECORDING** or **ALWAYS** (while the sequencer plays). Only you hear it: it's never in a recording, the tape or a mixdown |
+| **COUNT-IN** | **1 BAR**: press play with ● on and you get four beats (the top screen counts 4, 3, 2, 1) before the pattern starts |
+| **MOTION** | **CALM** keeps the backgrounds still. What you play still throws shapes |
+| **OPEN ON** | **THIS MENU**, or **MY SONG** to start straight where you left off |
 
 ## 3. Playing: keys, chords and drums
 
@@ -183,8 +211,8 @@ glide from note to note.
   written for you. At 1/32 the notes between the steps go in too, as
   half-width notes starting halfway through their step on the piano roll.
   The top screen's mode sticker says **ARP** while it's on.
-- **THEME**: tap to cycle the nine colour themes (more in
-  [section 13](#13-themes-and-3d)).
+- **MENU**: the [main menu](#the-main-menu), with your mixes, the themes and
+  the options.
 - **SONGS** (the floppy disk): the song browser
   ([section 12](#12-songs-saving-your-work)).
 
@@ -215,15 +243,15 @@ The grid is one bar of 16 steps. From the top:
 | Sticker | Does |
 |---|---|
 | ▶ / ■ | Play / stop (same as START) |
-| ● | Arm live recording (blinks when armed) |
+| ● | **Tap**: arm live recording (blinks when armed). **Hold**: open [QUANTIZE](#quantize), what your playing lands on |
 | − 112 + | Tempo, 40–240 BPM. Hold − or + to scroll |
 | ✕ | **Tap**: clear the current pattern (in the piano roll, only the current part's notes). **Hold**: **undo** the last pattern edit: a painted stroke, a piano-roll note, a live take, a bar-length change, a clear, a dice roll or a slot copy. Hold again to go further back (up to 8 edits); hold with **L** to redo |
 | Dice | **Tap**: roll a fresh groove into the current pattern. **Hold**: open the [ready-made patterns](#ready-made-patterns); hold again to close them |
 
 ### Recording live
 
-Arm **●**, press **START**, and play: notes land on the nearest step, as
-you heard it (the sound still on its way to the speaker is allowed for, so
+Arm **●**, press **START**, and play: notes land on the nearest step (or
+whatever [QUANTIZE](#quantize) says), as you heard it (the sound still on its way to the speaker is allowed for, so
 on-time playing stays on time at fast tempos too). Hold
 **R** while recording to record drums, **L** for chords. Hits you play just
 before a step are snapped onto it and not played twice.
@@ -233,6 +261,37 @@ On the grid they flash for the drums too (each drum lane is a key); in the
 piano roll, and on the other pages, they flash only for the **current
 part's** notes, so the drums don't get in the way of playing a melody.
 Hold **R** and they show the drums again.
+
+Playing to nothing? Turn on the **METRONOME** and the **COUNT-IN** in the
+[options](#the-main-menu). A note you play just ahead of the first beat, while
+it's still counting, goes on the first step.
+
+### Quantize
+
+**Hold ●** for about half a second and the QUANTIZE sheet opens over the
+grid. The seven stickers are the grid that live playing lands on, and the song
+remembers which one you picked:
+
+| | What you play and draw lands on |
+|---|---|
+| **OFF** | Nothing: it plays back exactly as you played it, early and late notes and all |
+| **1/32** | 32nd notes, for fast rolls |
+| **1/16T** | 16th-note triplets |
+| **1/16** | 16th notes, one step of the grid (how it starts out) |
+| **1/8T** | 8th-note triplets, for a swung, rolling feel |
+| **1/8** | 8th notes |
+| **1/4** | The beat |
+
+The same grid is there when you draw. On **1/32** the drum lanes and the piano
+roll have 32 cells to a bar, on **1/16T** 24, and on **1/8T** 12, so you can tap
+in rolls and triplets as well as record them. The other settings show the usual
+16 steps. (The grid's synth row and its accents always go by the step: use the
+roll for faster notes.) Hits between the cells are drawn where they fall.
+
+**TIDY PART 1 NOW** and **TIDY THE DRUMS NOW** move what's in the pattern
+already onto the grid you've picked. So you can record with it OFF, hear it
+back, and tidy it afterwards if it needs it; hold **✕** to undo. **X** closes
+the sheet.
 
 ### Patterns and songs
 
@@ -326,22 +385,29 @@ edit it.
 
 ### Ready-made patterns
 
-**Hold the dice** on SEQ for about half a second and a library of 48 patterns
-opens over the grid, 12 on each tab. Leave the sequencer playing and tap
-through them: each one goes straight into the pattern.
+**Hold the dice** on SEQ for about half a second and a library of 144 patterns
+opens over the grid. **<** and **>** go through the genres, each with three
+drum patterns, three basslines, three sets of keys and three synth lines made
+to go together:
 
-- **DRUMS**: HOUSE, TECHNO, DISCO, BOOM BAP, TRAP, BREAKS, DRUM+BASS, ELECTRO,
-  REGGAETON, FUNK, 2-STEP and BOSSA. These replace the drums and leave the
-  notes alone.
-- **BASS**, **KEYS** and **SYNTH**: basslines, piano and organ chords, and
-  arps, pads, stabs and leads. These replace the notes of the **part you're
+**HOUSE, TECHNO, GRIME, UK GARAGE, BREAKBEAT, DRUM+BASS, HIP HOP, TRAP+DRILL,
+DISCO+FUNK, REGGAE+LATIN, SYNTHWAVE** and **CHILL**.
+
+Leave the sequencer playing and tap through them: each one goes straight into
+the pattern.
+
+- **DRUMS** replace the drums and leave the notes alone.
+- **BASS**, **KEYS** and **SYNTH** replace the notes of the **part you're
   on**; the drums and the other parts stay. So: a bass on part 1, keys on
   part 2, a lead on part 3.
+- **140 BPM** is how fast the genre usually goes: tap it to take its tempo and
+  its swing. Picking a pattern never changes your tempo by itself.
 - **The key**: they're written into the key and scale you've set on the SOUND
   page, and start on its root note or chord. If you change the key afterwards, pick the pattern again (notes that
   are already written don't move).
-- **+ SOUND**: when it's on, picking a pattern also picks the sound named
-  beside it. Off, it plays with the sound you have.
+- **+ SOUND**: when it's on, picking a pattern also picks the sound it was
+  written for, or for drums the genre's kit (a kit you've built yourself is
+  left alone). Off, it plays with the sounds you have.
 - A pattern longer than yours makes yours longer, and what was there repeats;
   a shorter one repeats to fill it.
 - Hold **✕** to undo, as with any other edit: the notes come back, but a
@@ -504,7 +570,7 @@ remove one; **BACK** returns to SYNTH. They're small files in
 ## 8. The sampler: MIC
 
 The **MIC** sound plays a sample: your voice, a sound you tapped into the
-microphone, a bar grabbed from the tape, or a WAV from the library. Tap the
+microphone, a bar of the tape, or a WAV from the library. Tap the
 **MIC** tile on **SYNTH** and the pad becomes a **sample editor**.
 
 **Getting a sample in:**
@@ -513,8 +579,8 @@ microphone, a bar grabbed from the tape, or a WAV from the library. Tap the
   microphone, for up to 4 seconds. Let go and the take is tidied up
   (silence trimmed, level evened out).
 - **From the tape**: on the TAPE page, put the playhead in a bar and tap
-  **SAMPLE**. That bar of the picked track becomes the sample (bars count
-  from the start of the tape, where SEQ LINK starts the beat).
+  **TOOLS** → **SAVE BAR**. That bar of the picked track goes into the sample
+  library ("TAPE 1 BAR 3"), and you can put it straight onto a part.
 - **LIB** (the floppy): the **sample library**. Pick one and tap **LOAD**.
 
 **Editing it:**
@@ -641,7 +707,8 @@ stereo WAV file, at full quality:
    sticker to stop; tap again during TAIL to finish at once.
 3. The file is `sdmc:/3ds/vibe-machine/mixes/<SONG NAME>.wav` (or
    `UNTITLED.wav`), replaced each time you mix that song. Copy it off the SD
-   card and share it.
+   card and share it. To hear it here, look in **YOUR MIXES** on the
+   [main menu](#the-main-menu).
 
 **On Android** (10 and later) each mix is also copied to **Music/Vibe
 Machine** on the phone: open it from your Files or music app and share it.
@@ -753,7 +820,7 @@ the song. ✕ on SEQ clears them along with the rest of the pattern.
 
 ![TAPE page](images/tape.png)
 
-A four-track tape, 60 seconds long, that loops. Think of it as a
+A four-track tape, 60 seconds long, measured in **bars**. Think of it as a
 multitrack recorder for **performances**: you play a pass, it goes on
 tape, and the tape plays it back while you play the next one. (For
 recording a sound to play on the keys, use the **MIC** sound:
@@ -782,7 +849,8 @@ then tap its chip to change the source:
 4. Play. The other tracks play back while you record, so you can layer.
 5. Tap **■** to stop. The tape is saved when it stops (in the background:
    you can carry on playing while it writes). A take that reaches
-   the end of the tape (60 seconds) stops there by itself.
+   the end of the tape (60 seconds) stops there by itself; one on a track
+   that [loops](#a-track-can-loop) stops once it has been round, and plays.
 
 If the source was one strip, that strip is **muted live** when the take
 ends, so you hear it once, from the tape, instead of twice. A notice says
@@ -791,12 +859,61 @@ to hear both, or to record it again. (A take of a strip that's muted would
 be silent, so you get a warning when one starts.)
 
 The window shows all four tracks scrolling past the playhead (red while
-recording).
+recording), with a numbered line at each bar and a tick at each beat. The
+counter reads bar and beat: **5.2** is the second beat of bar 5.
+
+### Bounce: turn a part into audio
+
+The quickest way to get a synth part onto tape. It frees the part to do
+something else, saves CPU, and gives you audio to scratch, reverse and sample.
+
+1. Tap **TOOLS**. The top row is **BOUNCE**: parts **1**, **2**, **3**, the
+   **DRUM**s, or **ALL** of it.
+2. Tap one. If nothing was playing, the pattern starts. It's recorded onto an
+   empty tape track for exactly one time round the pattern, starting on its
+   first beat (the chip blinks slowly while it waits, and quickly while it
+   records).
+3. That's it. As the pattern comes round, the tape track takes over, looping,
+   and the live part is muted. The chip stays lit.
+
+Tap a lit chip and the part is **live again** (the tape track is muted); tap it
+once more to bounce it afresh, after changing the pattern, say. Tap a blinking
+one, or stop, and the bounce is cancelled. Wiping the track also brings the part
+back.
+
+A single part or the drums are recorded as the MIX page's strip plays them, so
+without the master echo and reverb: they come back a little drier. **ALL** has
+everything in it, the other tape tracks included, and mutes them as it takes
+over.
+
+### A track can loop
+
+**TOOLS** → the second row's first button is the picked track's loop: **NO
+LOOP** runs the whole tape; tap for the pattern's length, then twice that, and
+so on up to 16 bars. The track repeats its first 1, 2, 4, 8 or 16 bars while the
+others run on, and a thick line marks where it goes round. A bounce sets this
+for you.
+
+Set a loop on an **empty** track before recording and the take ends itself: it
+goes round once from where you came in, then plays.
+
+### A bar as a sample
+
+**TOOLS** → **SAVE BAR** saves the bar under the playhead on the picked track to
+your samples, named after where it came from. The third row then puts it on
+part **1**, **2** or **3**: its sound becomes SAMPLE, playing that bar from any key.
+
+### Changing the tempo
+
+The tape remembers the tempo it was recorded at. With **SEQ LINK** on, it
+speeds up and slows down with the song and stays on the beat. It works like a
+record: faster is also **higher**, slower is **lower**. A few BPM either way is
+hardly heard; for a big change, go live again, change the tempo and bounce again.
+Wipe all four tracks and the tape takes the song's tempo afresh.
 
 ### Building a song layer by layer
 
-1. Track **1**, source **DRUMS**: ● ▶, let the beat play a few bars, ■.
-   The live drums mute; the tape has them now.
+1. **TOOLS** → bounce the **DRUM**s. They loop from the tape now, on track 1.
 2. Track **2**, source **PART 1**: record a bass line over the taped drums.
 3. Track **3**, source **PART 2**: chords. Now every layer is on tape, and
    you're free to change the patterns, sounds or effects without losing
@@ -817,8 +934,10 @@ recording).
 - **Hold a track sticker** for about a second to **wipe** it. A bar fills
   while you hold.
 - **SEQ LINK** on: **START** plays the tape from the top along with the
-  beat (and stops it), so your taped layers always play along. Off: the
-  tape and sequencer start and stop independently.
+  beat (and stops it), so your taped layers always play along, at the song's
+  tempo. Scratched away from the beat, it falls back in at the next bar. Off:
+  the tape and sequencer start and stop independently, and the tape keeps its
+  own tempo.
 
 ## 12. Songs: saving your work
 
@@ -835,7 +954,7 @@ Open it from **SONGS** (the floppy disk) on the SOUND page.
 - **DELETE** and **NEW** (a blank song) always need a hold.
 
 A song keeps **everything**: all eight patterns, song mode, swing, tempo,
-each part's sound and macros, the mixer, the sliders, the theme, the FX
+each part's sound and macros, the mixer, the sliders, the FX
 settings, **all four tape tracks and your MIC take**.
 
 The top screen shows the song's name, with `*` while there are unsaved
@@ -844,7 +963,7 @@ you'll find it again next time you start, even without saving.
 
 ## 13. Themes and 3D
 
-Tap **THEME** on the SOUND page to cycle through nine looks: **Prism**,
+SOUND → **MENU** → **OPTIONS** → **THEME** steps through nine looks: **Prism**,
 **Graph Paper**, **Midnight**, **Teal Pop**, **Lime Rave**, **Grape Soda**,
 **Leopard**, **Sunshine** and the **Vapor Sunset**, with its striped sun
 and neon grid.
@@ -925,10 +1044,24 @@ fly out at you.
 
 ![The PLAY, PATTERN, SOUND and FX tabs on a phone](images/phone.png)
 
+The app opens on the [main menu](#the-main-menu). **OPTIONS** there has all nine
+themes to tap, and two settings the 3DS doesn't: **LAYOUT** and **KEEP SCREEN
+ON**.
+
 There are no 3DS buttons here: what they did has a button of its own on the
 page that uses it. Along the top, always there: play / stop, record, the
 tempo (- and +), and the visualiser with the song's name: the 3DS's top screen,
-which dances to what you play, FX and PUNCH included.
+which dances to what you play, FX and PUNCH included. A label on it says when
+a song's rows, the tape or a mixdown are running.
+
+Under those is the **beat strip**, on every page, so you always know where you
+are: **BAR 2/4** is the bar that's playing out of the pattern's bars (with a
+block for each), then come the bar's four numbered beats of four steps. Steps
+with something on them are coloured, the beat you're on is bright, and the
+playing step jumps up. The label turns to the record colour when ● is on, and
+says whether it's waiting for play or recording; with the COUNT-IN on, it counts
+you in.
+
 Along the bottom, the seven tabs. Most pages also have the four tracks, the
 three parts and the DRUMS; the one you pick stays picked from tab to tab.
 Turn the phone sideways and everything rearranges to fit.
@@ -945,16 +1078,22 @@ play / stop and close for a moment. Back closes it too.
   the key, the scale and the ARP, and the arrows step through sounds. On the
   DRUMS track the pads are the kit. Touch ● and play to record.
 - **PATTERN**: the drum grid, or a part's piano roll. Tap to add a note or
-  take it away; drag right as you add one to make it longer. **LOUD** and
+  take it away; drag right as you add one to make it longer. The pads along the
+  bottom play the track, so you can record here too: ●, then play, and the grid
+  follows the bars as you go (sideways, the pads come up when ● is on, in place
+  of the tools for single notes). **LOUD** and
   **SLIDE** change what a tap on a note does. **IN KEY** shows only the key's
   notes; tap it for all of them. **ZOOM** shows half a bar, with bigger
   steps, and the small picture of the pattern above takes you anywhere in
   it. **A** to **H** are the patterns: hold one to copy the pattern you're on
   into it. **1 BAR** goes to 2 and 4 bars. The arrows undo and redo, the die
   writes something new for this track and ✕ empties it (both can be undone).
-  **RIFFS** opens the [ready-made patterns](#ready-made-patterns): pick the
-  part they're for, press play and tap through them. **KEEP MY SOUND** changes
-  to **AND ITS SOUND** to take each one's sound too.
+  **RIFFS** opens the [ready-made patterns](#ready-made-patterns): pick a
+  genre and the part the notes are for, press play and tap through them.
+  **140 BPM** takes the genre's tempo and swing, and **KEEP MY SOUND** changes
+  to **AND ITS SOUND** to take each one's sound (or kit) too. **GRID 1/16** is
+  [QUANTIZE](#quantize): the grid that what you record and draw lands on, down
+  to 1/32 and triplets, and a button to tidy what's there already.
   **SONG...** arranges the patterns into a song.
 - **SOUND**: pick a sound and drag on its pad (or scroll its patches, or
   draw its wave), with a row of keys under it to hear what you're doing.
@@ -968,14 +1107,19 @@ play / stop and close for a moment. Back closes it too.
 - **MIX**: faders, MUTE and SOLO, and sliders for the track you pick.
   MIXDOWN is at the top, and the WAV lands in the phone's **Music/Vibe
   Machine**.
-- **TAPE**: the four-track. Drag the tape to scrub.
+- **TAPE**: the [four-track](#11-the-tape-page-recording-tracks). Drag the tape
+  to scrub. **BOUNCE...** turns a part, the drums or everything into audio that
+  loops in its place, and shows what's on tape; **BAR TO SAMPLE** saves the bar
+  under the playhead and offers it to a part; **1: NO LOOP** sets how many bars
+  the picked track loops. **WITH THE BEAT** is the 3DS's SEQ LINK.
 - **SONGS**: save, load, start another, and delete. Names are typed on the
   keyboard that appears. Your samples and saved sounds are here too, and
-  **LOOK** changes the theme.
+  **MAIN MENU** goes back to the menu.
 
-Back closes whatever is open; twice in a row, it leaves the app.
+Back closes whatever is open; twice in a row, it goes to the main menu, and
+twice there leaves the app.
 
-**Rather have the 3DS's two screens?** SONGS → **3DS LAYOUT**. Its buttons
+**Rather have the 3DS's two screens?** Main menu → **OPTIONS** → **LAYOUT**. Its buttons
 (L, R, SELECT, START, and OCT and SND for the circle pad) sit under the
 screens, or beside them when the phone is sideways, and the rest of this
 guide applies as it's written. **PHONE UI**, on the top screen, brings you

@@ -9,6 +9,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "click.h"
 #include "dice.h"
 #include "grooves.h"
 #include "engine.h"
@@ -43,9 +44,15 @@ static SeqNote s_last_note = {0, 1, {MUSIC_ROOT}};  // painted into the synth ro
 static uint32_t s_seen_fired;
 static int s_flash[MUSIC_KEYS];
 
-int theme_next(void) {
-    s_theme = (s_theme + 1) % ui_theme_count();
+static void options_changed(void);
+void theme_step(int dir) {
+    const int n = ui_theme_count();
+    s_theme = (s_theme + dir + n) % n;
     ui_set_theme(s_theme);
+    options_changed();
+}
+int theme_next(void) {
+    theme_step(1);
     return s_theme;
 }
 
@@ -475,7 +482,19 @@ void tape_source_next(int k) {
     tape_set_source(k, src == TAPE_SRC_ALL ? MIX_DRUMS : src == MIX_DRUMS ? 0 : src + 1 < PARTS ? src + 1 : TAPE_SRC_ALL);
 }
 
+static struct {
+    bool on;
+    int src, track, slot, bars;
+    uint32_t takes;
+    bool muting;
+} s_bnc;
+static void bounce_stop(const char *msg);
+
 void tape_button(int hit) {
+    if (s_bnc.on && hit != TAPE_HIT_LINK) {  // any of them ends a bounce; STOP still stops
+        bounce_stop("BOUNCE CANCELLED");
+        if (hit != TAPE_HIT_PLAY) return;
+    }
     switch (hit) {
         case TAPE_HIT_REW:
             tape_rewind();
@@ -496,9 +515,35 @@ void tape_button(int hit) {
             g_app.tape_armed = !g_app.tape_armed;
             tape_record(g_app.tape_armed);
             break;
-        case TAPE_HIT_LINK: g_app.tape_link = !g_app.tape_link; break;
+        case TAPE_HIT_LINK:
+            if (s_bnc.on) bounce_stop("BOUNCE CANCELLED");
+            g_app.tape_link = !g_app.tape_link;
+            break;
         default: break;
     }
+}
+
+void tape_where(int *bar, int *beat) {
+    const TapeStatus *tp = &g_app.tape;
+    const float beats = tp->bar > 0.0f ? tp->seconds / tp->bar * 4.0f : 0.0f;
+    *bar = (int)beats / 4 + 1;
+    *beat = (int)beats % 4 + 1;
+}
+
+void tape_loop_next(int track) {
+    const TapeStatus tp = tape_status();
+    if (tp.recording || tp.bounce) {
+        notice("STOP RECORDING FIRST");
+        return;
+    }
+    const int pat = seq_bars(&g_app.pattern), now = tp.loop[track];
+    int next = now == 0 ? pat : now * 2 > TAPE_LOOP_MAX || now * 2 * tp.bar > TAPE_SECONDS ? 1 : now * 2;
+    if (now && next == pat) next = 0;  // been through them all
+    tape_set_loop(track, next);
+    char msg[sizeof(g_app.notice)];
+    if (next > 1) snprintf(msg, sizeof(msg), "TAPE %c LOOPS ITS FIRST %d BARS", '1' + track, next & 31);
+    else snprintf(msg, sizeof(msg), next ? "TAPE %c LOOPS ITS FIRST BAR" : "TAPE %c PLAYS THE WHOLE TAPE", '1' + track);
+    notice(msg);
 }
 
 // Tape tracks are WAV files next to the state file. They are written when
@@ -735,7 +780,7 @@ void reload_take(void) {
     engine_load_sample(s_take_buf, s_take_frames, SAMPLER_RATE, &g_app.sample_edit);
 }
 
-// A new take for the MIC sound (recorded, grabbed from tape or loaded from
+// A new take for the MIC sound (recorded or loaded from
 // the library). It plays whole; CHOP stays as it was, so a bar grabbed
 // into a chopped sampler is ready to play as slices.
 static bool use_take(const int16_t *data, int frames) {
@@ -788,6 +833,20 @@ void roll_sound(void) {
 static uint32_t s_song_track_gen[TAPE_TRACKS];
 static uint32_t s_song_mic_gen;
 
+// The tape's tempo and loops: only with something on it (an empty tape has
+// no tempo of its own).
+static void capture_tape(SaveState *st) {
+    const TapeStatus tp = tape_status();
+    st->tape_bpm = tp.used[0] || tp.used[1] || tp.used[2] || tp.used[3] ? tp.bpm : 0;
+    for (int t = 0; t < TAPE_TRACKS; t++) st->tape_loop[t] = (uint8_t)tp.loop[t];
+}
+// ...and back. After the tracks themselves: wiping one makes it run the
+// whole tape, and an empty tape takes the sequencer's tempo.
+static void restore_tape(const SaveState *st) {
+    tape_set_bpm(st->tape_bpm ? st->tape_bpm : st->bpm);  // (an older song was taped at the tempo it has)
+    for (int t = 0; t < TAPE_TRACKS; t++) tape_set_loop(t, st->tape_loop[t]);
+}
+
 static void capture(SaveState *st) {
     memset(st, 0, sizeof(*st));  // zero padding too, so states compare with memcmp
     const SeqStatus seq = seq_status();  // live, not last frame's copy
@@ -814,6 +873,7 @@ static void capture(SaveState *st) {
     st->key_scale = (uint8_t)g_app.key_scale;
     st->arp = g_app.arp;
     seq_get_arrangement(&st->arr);
+    capture_tape(st);
     for (int t = 0; t < TAPE_TRACKS; t++)
         if (tp.muted[t]) st->tape_muted |= (uint8_t)(1u << t);
     memcpy(st->params, g_app.params, sizeof(st->params));
@@ -828,6 +888,7 @@ static void capture(SaveState *st) {
     st->slot = home_slot;
     st->song = seq.song;
     st->swing = seq.swing;
+    st->quantize = seq_quantize();
     memcpy(st->fx_x, g_app.fx_x, sizeof(st->fx_x));
     memcpy(st->fx_y, g_app.fx_y, sizeof(st->fx_y));
     for (int t = 0; t < TAPE_TRACKS; t++)
@@ -840,8 +901,6 @@ static void restore(const SaveState *st) {
     undo_forget();  // another song's patterns
     g_app.kit = st->kit;
     apply_kit();
-    s_theme = ((st->theme % ui_theme_count()) + ui_theme_count()) % ui_theme_count();
-    ui_set_theme(s_theme);
     for (int i = 0; i < PARAM_COUNT; i++) g_app.params[i] = st->params[i];
     g_app.sample_edit = st->sample_edit;
     set_key(st->key_root, st->key_scale);
@@ -876,6 +935,7 @@ static void restore(const SaveState *st) {
     seq_select_slot(st->slot);
     seq_set_song(st->song);
     seq_set_swing(st->swing);
+    seq_set_quantize(st->quantize);
     memcpy(g_app.fx_x, st->fx_x, sizeof(g_app.fx_x));
     memcpy(g_app.fx_y, st->fx_y, sizeof(g_app.fx_y));
     memcpy(g_app.song_name, st->name, sizeof(g_app.song_name));
@@ -993,7 +1053,9 @@ static void mixdown_start(void) {
         return;
     }
     audio_out_capture(true);
+    seq_set_count_in(false);
     start_pressed();  // the song from the top (and a linked tape with it)
+    seq_set_count_in(g_app.opt.count_in);
     g_app.mixdown = 1;
     g_app.mixdown_secs = 0.0f;
 }
@@ -1099,6 +1161,185 @@ static void strip_name(int strip, char *out, size_t len) {
         snprintf(out, len, "PART %c", '1' + strip);
 }
 
+// --- BOUNCE: a part becomes audio on the tape, and carries on in its place.
+
+#define ALL_STRIPS ((1u << MIX_STRIPS) - 1)
+static uint8_t s_all_parts = ALL_STRIPS;  // what played live / from tape before EVERYTHING was bounced
+static uint8_t s_all_tapes;
+
+static const char *source_name(int src) {
+    static const char *const kName[TAPE_SOURCES] = {"PART 1", "PART 2", "PART 3", "DRUMS"};
+    return src >= 0 && src < TAPE_SOURCES ? kName[src] : "EVERYTHING";
+}
+
+// The track with a looping take of `src` on it, or -1.
+static int bounced_track(const TapeStatus *tp, int src) {
+    for (int t = 0; t < TAPE_TRACKS; t++)
+        if (tp->used[t] && tp->loop[t] && tp->source[t] == src) return t;
+    return -1;
+}
+
+BounceState bounce_state(int src, int *track) {
+    const TapeStatus *tp = &g_app.tape;
+    const int t = s_bnc.on && s_bnc.src == src ? s_bnc.track : bounced_track(tp, src);
+    if (track) *track = t;
+    if (s_bnc.on && s_bnc.src == src) return tp->bounce == TAPE_BOUNCE_REC ? BOUNCE_REC : BOUNCE_WAIT;
+    const uint8_t live = src >= 0 ? (uint8_t)(1u << src) : ALL_STRIPS;
+    return t >= 0 && !tp->muted[t] && (g_app.seq.muted & live) == live ? BOUNCE_ON_TAPE : BOUNCE_LIVE;
+}
+
+static void bounce_stop(const char *msg) {
+    tape_bounce_cancel();
+    seq_mute_next(0);
+    tape_clear(s_bnc.track);
+    s_bnc.on = false;
+    notice(msg);
+}
+
+static void go_live(int src, int track) {
+    tape_mute(track, true);
+    for (int k = 0; k < MIX_STRIPS; k++)
+        if (src == k || (src < 0 && ((s_all_parts >> k) & 1u))) seq_set_part_mute(k, false);
+    for (int t = 0; src < 0 && t < TAPE_TRACKS; t++)
+        if (t != track && ((s_all_tapes >> t) & 1u)) tape_mute(t, false);
+}
+
+void tape_wipe(int track) {
+    if (s_bnc.on && s_bnc.track == track) {
+        bounce_stop("BOUNCE CANCELLED");
+        return;
+    }
+    int t;
+    const int src = g_app.tape.source[track];
+    if (bounce_state(src, &t) == BOUNCE_ON_TAPE && t == track) {
+        go_live(src, track);
+        tape_mute(track, false);  // (empty, and ready for the next thing)
+    }
+    tape_clear(track);
+}
+
+void bounce(int src) {
+    if (src < 0 || src >= TAPE_SOURCES) src = TAPE_SRC_ALL;
+    char msg[sizeof(g_app.notice)];
+    if (s_bnc.on) {
+        bounce_stop("BOUNCE CANCELLED");
+        return;
+    }
+    if (g_app.mixdown || g_app.tape.recording) {
+        notice(g_app.mixdown ? "WAIT FOR THE MIXDOWN" : "STOP RECORDING FIRST");
+        return;
+    }
+    const TapeStatus tp = tape_status();
+    if (!tp.ok) return;
+    int track;
+    if (bounce_state(src, &track) == BOUNCE_ON_TAPE) {
+        go_live(src, track);
+        snprintf(msg, sizeof(msg), "%s: LIVE AGAIN", source_name(src));
+        notice(msg);
+        return;
+    }
+    const SeqStatus seq = seq_status();
+    const uint8_t muted = seq.muted;
+    const int slot = seq.queued >= 0 ? seq.queued : seq.slot;
+    SeqPattern pat;
+    seq_get_slot(slot, &pat);
+    bool any = false;
+    if (src < 0 || src == MIX_DRUMS)
+        for (int s = 0; s < seq_len(&pat); s++) any |= pat.drums[s] != 0;
+    if (src != MIX_DRUMS)
+        for (int i = 0; i < pat.count; i++) any |= pat.notes[i].step < seq_len(&pat) && (src < 0 || pat.notes[i].part == src);
+    track = bounced_track(&tp, src);
+    for (int t = 0; src < 0 && t < TAPE_TRACKS; t++) any |= t != track && tp.used[t] && !tp.muted[t];
+    if (!any) {
+        snprintf(msg, sizeof(msg), src < 0 ? "THIS PATTERN IS EMPTY" : "NOTHING FOR %s IN THIS PATTERN", source_name(src));
+        notice(msg);
+        return;
+    }
+    if (track < 0 && !tp.used[tp.track]) track = tp.track;
+    for (int t = 0; track < 0 && t < TAPE_TRACKS; t++)
+        if (!tp.used[t]) track = t;
+    if (track < 0) {
+        notice("NO EMPTY TAPE TRACK: WIPE ONE");
+        return;
+    }
+    if (src < 0) {
+        s_all_parts = (uint8_t)(~muted & ALL_STRIPS);
+        s_all_tapes = 0;
+        for (int t = 0; t < TAPE_TRACKS; t++)
+            if (t != track && tp.used[t] && !tp.muted[t]) s_all_tapes |= (uint8_t)(1u << t);
+    } else {
+        seq_set_part_mute(src, false);
+        if (g_app.mix_solo && !((g_app.mix_solo >> src) & 1u)) g_app.mix_solo = 0;
+    }
+    g_app.tape_armed = false;
+    tape_record(false);
+    tape_clear(track);
+    tape_set_source(track, src);
+    tape_mute(track, false);
+    tape_select(track);
+    tape_scrub(false, 0.0f);
+    tape_speed(1.0f);
+    g_app.tape_link = true;
+    tape_follow(true);
+    seq_set_song(false);  // this pattern, round and round
+    s_bnc.on = true;
+    s_bnc.src = src;
+    s_bnc.track = track;
+    s_bnc.slot = slot;
+    s_bnc.bars = seq_bars(&pat);
+    s_bnc.takes = tp.takes;
+    s_bnc.muting = false;
+    // Stopped, it plays once first: what rings over from the pattern's end
+    // then starts the loop, as it will every time round.
+    tape_bounce(track, s_bnc.bars, seq.playing ? 0 : 1, src < 0);
+    if (!seq.playing) tape_rewind();
+    tape_play(true);
+    seq_set_count_in(false);
+    if (!seq.playing) seq_toggle_play();
+    seq_set_count_in(g_app.opt.count_in);
+    snprintf(msg, sizeof(msg), "%.10s TO TAPE %c: LET IT PLAY", source_name(src), '1' + track);
+    notice(msg);
+}
+
+// Once a frame.
+static void bounce_tick(void) {
+    static uint32_t takes;
+    const TapeStatus tp = tape_status();
+    const bool done = tp.takes != takes;
+    takes = tp.takes;
+    char msg[sizeof(g_app.notice)];
+    if (!s_bnc.on) {
+        if (done) {  // a take on a looping track has been round: it stopped recording
+            g_app.tape_armed = false;
+            if (tp.source[tp.track] < 0) {
+                snprintf(msg, sizeof(msg), "TAKE DONE: TAPE %c LOOPS IT", '1' + tp.track);
+                notice(msg);
+            }
+        }
+        return;
+    }
+    const uint8_t live = s_bnc.src >= 0 ? (uint8_t)(1u << s_bnc.src) : ALL_STRIPS;
+    if (tp.takes != s_bnc.takes) {
+        s_bnc.on = false;
+        for (int k = 0; k < MIX_STRIPS; k++)  // (the sequencer has, on the beat; unless it just stopped)
+            if ((live >> k) & 1u) seq_set_part_mute(k, true);
+        snprintf(msg, sizeof(msg), "%s: NOW FROM TAPE %c", source_name(s_bnc.src),
+                 '1' + s_bnc.track);
+        notice(msg);
+        return;
+    }
+    const SeqStatus seq = seq_status();
+    if (!seq.playing || !tp.playing) {
+        bounce_stop("STOPPED: NOTHING BOUNCED");
+    } else if (seq.song || g_app.mixdown || tp.scrubbing || (seq.queued >= 0 && seq.queued != s_bnc.slot) ||
+               (seq.queued < 0 && seq.slot != s_bnc.slot) || seq.slot_bars[seq.slot] != s_bnc.bars) {
+        bounce_stop("BOUNCE CANCELLED");
+    } else if (tp.bounce == TAPE_BOUNCE_REC && !s_bnc.muting) {
+        s_bnc.muting = true;
+        seq_mute_next(live);  // when the pattern comes round, the tape has it
+    }
+}
+
 // Once a frame. A take of one strip is that strip "printed" to tape: when
 // it ends, the live strip is muted so you hear it once, from the tape (unmute
 // it on MIX to hear both, or to record it again). And a take of a muted
@@ -1107,6 +1348,12 @@ static void watch_takes(void) {
     static bool was_recording;
     static int track;
     const bool rec = g_app.tape.recording;
+    static bool bouncing;  // (bounce_tick's business)
+    bouncing = s_bnc.on || (bouncing && was_recording);
+    if (bouncing) {
+        was_recording = rec;
+        return;
+    }
     if (rec && !was_recording) {
         track = g_app.tape.track;
         const int src = g_app.tape.source[track];
@@ -1149,6 +1396,7 @@ static void song_mark_clean(void) {
 void update_song_dirty(void) {
     SaveState now;
     capture(&now);
+    now.theme = s_song_base.theme;  // (the app's business, not the song's)
     g_app.song_dirty = s_force_dirty || memcmp(&now, &s_song_base, sizeof(now)) != 0 ||
                        tape_generation() != s_song_tape_gen || s_mic_gen != s_song_mic_gen || s_kit_gen != s_song_kit_gen ||
                        s_part_gen != s_song_part_gen;
@@ -1194,6 +1442,7 @@ void refresh_songs(void) {
 }
 
 static void stop_transports(void) {
+    if (s_bnc.on) bounce_stop("BOUNCE CANCELLED");
     if (seq_status().playing) seq_toggle_play();
     tape_play(false);
     release_all();
@@ -1280,6 +1529,7 @@ static bool load_song(const char *name) {
         tape_set_dirty(t);  // the autosaved copy should follow this song now
     }
     free(buf);
+    restore_tape(&st);
     song_path(SONGS_ROOT, name, "mic.wav", path, sizeof(path));
     int rate = 0, frames = wav_read(path, s_take_buf, SAMPLER_MAX_FRAMES, &rate);
     s_mic_gen++;
@@ -1311,6 +1561,7 @@ void new_song(void) {
     undo_forget();
     seq_reset();
     seq_set_bpm(112);
+    seq_set_quantize(SEQ_Q_16TH);
     for (int t = 0; t < TAPE_TRACKS; t++) tape_clear(t);
     sampler_edit_default(&g_app.sample_edit);
     drum_kit_stock(&g_app.kit, 0);
@@ -1334,7 +1585,7 @@ void new_song(void) {
         tape_mute(t, false);
     }
     g_app.arr_sel = -1;
-    g_app.arr_view = g_app.groove_view = false;
+    g_app.arr_view = g_app.groove_view = g_app.quant_view = g_app.tape_tools = false;
     g_app.octave = 0;
     for (int k = 0; k < GROOVE_KINDS; k++) g_app.groove_sel[k] = -1;
     for (int k = 0; k < FX_COUNT; k++) g_app.fx_x[k] = g_app.fx_y[k] = 0.5f;
@@ -1374,6 +1625,7 @@ static void run_job(void) {
     g_app.busy = NULL;
 }
 
+static SaveState s_restored_tape;  // (its tape fields; zero: nothing restored)
 static bool s_restored_unsaved, s_restored_mic_changed;
 static uint8_t s_restored_tape_changed;
 
@@ -1719,35 +1971,66 @@ void audition(int pitch) {
     s_audition_frames = AUDITION_FRAMES;
 }
 
-// TAPE's SAMPLE: the bar under the playhead on the picked track becomes the
-// MIC sound's take. (Bars count from the tape's start, where SEQ LINK
-// starts the beat.)
-void grab_from_tape(void) {
+// The bar under the tape's playhead, on the picked track, as a file in the
+// SAMPLES library, at the tempo it plays at now. Then onto a part if you like.
+static int16_t s_bar_take[SAMPLER_MAX_FRAMES];
+static int s_bar_frames;
+
+bool tape_bar_to_sample(void) {
     const TapeStatus tp = tape_status();
     char msg[sizeof(g_app.notice)];
-    if (tp.recording) {
+    if (tp.recording || tp.bounce) {
         notice("STOP RECORDING FIRST");
-        return;
+        return false;
     }
     int len = 0;
     const int16_t *data = tape_track_data(tp.track, &len);
-    const float bar = 240.0f / (float)(g_app.seq.bpm > 0 ? g_app.seq.bpm : 120);
-    const int bar_no = (int)(fmodf(tp.seconds, (float)TAPE_SECONDS) / bar);
-    int a = (int)(bar_no * bar * TAPE_RATE), n = (int)((bar < SAMPLER_SECONDS ? bar : SAMPLER_SECONDS) * TAPE_RATE);
+    const float bar = tp.bar * TAPE_RATE;
+    const int bar_no = (int)((float)tape_track_frame(tp.track, tp.seconds) / bar), a = (int)(bar_no * bar + 0.5f);
+    int n = (int)(bar + 0.5f);
     if (!data || !tp.used[tp.track] || a >= len) {
         snprintf(msg, sizeof(msg), "NOTHING ON TAPE %c THERE", '1' + tp.track);
         notice(msg);
-        return;
+        return false;
     }
     if (a + n > len) n = len - a;
-    static int16_t buf[SAMPLER_MAX_FRAMES];
-    int m = sampler_resample(data + a, n, TAPE_RATE, buf, SAMPLER_MAX_FRAMES, SAMPLER_RATE);
-    sampler_normalise(buf, m);
-    if (m < SAMPLER_RATE / 20 || !use_take(buf, m)) {
-        notice("COULDN'T GRAB THAT");
-        return;
+    const int rate = g_app.tape_link && tp.bpm > 0 ? TAPE_RATE * seq_status().bpm / tp.bpm : TAPE_RATE;
+    int16_t *buf = malloc((size_t)n * sizeof(int16_t));
+    if (!buf) {
+        notice("NOT ENOUGH MEMORY");
+        return false;
     }
-    snprintf(msg, sizeof(msg), "TAPE %c BAR %d -> MIC SOUND", '1' + tp.track, bar_no + 1 > 99 ? 99 : bar_no + 1);
+    memcpy(buf, data + a, (size_t)n * sizeof(int16_t));
+    sampler_normalise(buf, n);
+    char name[SONG_NAME_MAX + 1], file[64], path[160];
+    mkdir(SAMPLES_ROOT, 0777);
+    for (int i = 1; i < 100; i++) {
+        if (i == 1) snprintf(name, sizeof(name), "TAPE %c BAR %u", '1' + tp.track, (unsigned)(bar_no + 1) % 100);
+        else snprintf(name, sizeof(name), "TAPE %c BAR %u-%d", '1' + tp.track, (unsigned)(bar_no + 1) % 100, i);
+        sample_file_for(name, file, sizeof(file));
+        sample_path(SAMPLES_ROOT, file, path, sizeof(path));
+        if (!file_exists(path)) break;
+    }
+    const bool ok = wav_write(path, buf, n, rate);
+    s_bar_frames = sampler_resample(buf, n, rate, s_bar_take, SAMPLER_MAX_FRAMES, SAMPLER_RATE);
+    free(buf);
+    if (!ok) {
+        notice("SAVE FAILED");
+        return false;
+    }
+    memcpy(g_app.tape_sample, name, sizeof(name));
+    if (g_app.page == PAGE_SONGS && g_app.lib_samples) refresh_songs();
+    snprintf(msg, sizeof(msg), "SAVED IN SAMPLES: %s", name);
+    notice(msg);
+    return true;
+}
+
+void tape_bar_use(int part) {
+    if (!g_app.tape_sample[0] || !part_take(part, s_bar_take, s_bar_frames)) return;
+    switch_part(part);
+    select_sound(sound_sample_index());
+    char msg[sizeof(g_app.notice)];
+    snprintf(msg, sizeof(msg), "%s ON PART %d", g_app.tape_sample, part + 1);
     notice(msg);
 }
 
@@ -1778,6 +2061,7 @@ static int s_touch_level = -1;  // the level the touch in progress saved, or -1
 static bool same_pattern(const SeqPattern *a, const SeqPattern *b) {
     if (seq_len(a) != seq_len(b) || a->count != b->count || a->accents != b->accents) return false;
     if (memcmp(a->drums, b->drums, sizeof(a->drums)) || memcmp(a->fx, b->fx, sizeof(a->fx)) ||
+        memcmp(a->punch, b->punch, sizeof(a->punch)) || memcmp(a->late, b->late, sizeof(a->late)) || memcmp(a->again, b->again, sizeof(a->again)) ||
         memcmp(a->fx_x, b->fx_x, sizeof(a->fx_x)) || memcmp(a->fx_y, b->fx_y, sizeof(a->fx_y)))
         return false;
     for (int i = 0; i < a->count; i++) {
@@ -1887,16 +2171,45 @@ void roll_scroll_by(int rows) {
 typedef enum { ROLL_MOVE, ROLL_STRETCH } RollDrag;
 static RollDrag s_roll_mode;
 static SeqRollNote s_roll_orig;  // the note as it was when the drag began
-static int s_roll_anchor_step, s_roll_anchor_row, s_roll_last_step, s_roll_last_row;
+static int s_roll_anchor_cell, s_roll_anchor_row, s_roll_last_cell, s_roll_last_row;
 static bool s_roll_moved, s_roll_created;
 static int s_roll_len = 1;  // length new notes get (the last one you set)
 
-void roll_press(int step, int row, bool right_half, RollTool tool) {
-    const int pitch = roll_pitch(row);
+// Where a note ends, in SEQ_SUBs: its last step does; but a short one fills
+// just its cell on a grid that isn't the steps.
+static int note_pos(const SeqRollNote *n) { return n->step * SEQ_SUB + seq_note_late(n->flags); }
+int roll_note_end(const SeqRollNote *n) {
+    const int cells = grid_cells();
+    if (n->len <= 1 && cells != SEQ_STEPS) return note_pos(n) + SEQ_STEPS * SEQ_SUB / cells;
+    return (n->step + n->len) * SEQ_SUB;
+}
+static int cell_of(int pos) {
+    const int cells = grid_cells(), c = pos * cells / (SEQ_STEPS * SEQ_SUB);
+    return seq_cell_pos(c + 1, cells) <= pos ? c + 1 : c;
+}
+
+// This part's note in a cell: one that starts there, else one that sounds there.
+static int note_in_cell(int cell, int pitch) {
+    const int a = seq_cell_pos(cell, grid_cells()), b = seq_cell_pos(cell + 1, grid_cells());
+    static SeqPattern p;
+    seq_snapshot(&p);
+    int found = -1;
+    for (int i = 0; i < p.count; i++) {
+        const SeqRollNote *n = &p.notes[i];
+        if (n->part != g_app.part || n->pitch != pitch) continue;
+        const int at = note_pos(n);
+        if (at >= a && at < b) return i;
+        if (at < a && roll_note_end(n) > a + 1) found = i;  // (+ 1: thirds of a beat don't divide evenly)
+    }
+    return found;
+}
+
+void roll_press(int cell, int row, bool right_half, RollTool tool) {
+    const int pitch = roll_pitch(row), pos = seq_cell_pos(cell, grid_cells());
     g_app.roll_active = -1;
-    if (step >= seq_len(&g_app.pattern)) return;
+    if (pos >= seq_len(&g_app.pattern) * SEQ_SUB) return;
     undo_touch();  // whatever this touch does to the note, it can be undone
-    int idx = seq_roll_find(g_app.part, step, pitch);
+    int idx = note_in_cell(cell, pitch);
     if (idx >= 0 && tool == ROLL_TOOL_SLIDE) {
         SeqPattern pat;
         seq_snapshot(&pat);
@@ -1907,7 +2220,8 @@ void roll_press(int step, int row, bool right_half, RollTool tool) {
     }
     s_roll_moved = s_roll_created = false;
     if (idx < 0) {  // empty: a new note, which a drag to the right stretches
-        idx = seq_roll_add(g_app.part, step, pitch, s_roll_len, (int)(SEQ_VEL_SYNTH * 255));
+        const int len = grid_cells() > SEQ_STEPS ? 1 : s_roll_len;  // (on a fine grid: a short one)
+        idx = seq_roll_add_at(g_app.part, pos, pitch, len, (int)(SEQ_VEL_SYNTH * 255));
         if (idx < 0) return;  // pattern full
         s_roll_created = true;
         s_roll_mode = ROLL_STRETCH;
@@ -1918,29 +2232,35 @@ void roll_press(int step, int row, bool right_half, RollTool tool) {
     s_roll_orig = pat.notes[idx];
     if (!s_roll_created) {
         // Grab the last cell of a note to stretch it, anywhere else to move it.
-        const int last = s_roll_orig.step + s_roll_orig.len - 1;
-        s_roll_mode = (step == last && (s_roll_orig.len > 1 || right_half)) ? ROLL_STRETCH : ROLL_MOVE;
+        const int first = cell_of(note_pos(&s_roll_orig)), last = cell_of(roll_note_end(&s_roll_orig) - 2);
+        s_roll_mode = (cell >= last && (last > first || right_half)) ? ROLL_STRETCH : ROLL_MOVE;
     }
     g_app.roll_active = idx;
-    s_roll_anchor_step = s_roll_last_step = step;
+    s_roll_anchor_cell = s_roll_last_cell = cell;
     s_roll_anchor_row = s_roll_last_row = row;
 }
 
-void roll_move(int step, int row) {
+void roll_move(int cell, int row) {
     const int idx = g_app.roll_active;
-    if (idx < 0 || (step == s_roll_last_step && row == s_roll_last_row)) return;
-    s_roll_last_step = step;
+    if (idx < 0 || (cell == s_roll_last_cell && row == s_roll_last_row)) return;
+    s_roll_last_cell = cell;
     s_roll_last_row = row;
     s_roll_moved = true;
+    const int cells = grid_cells(), was = note_pos(&s_roll_orig), from = cell_of(was);
     if (s_roll_mode == ROLL_STRETCH) {
-        int len = step - s_roll_orig.step + 1;
-        seq_roll_set(idx, s_roll_orig.step, s_roll_orig.pitch, len < 1 ? 1 : len);
-        s_roll_len = len < 1 ? 1 : len;
+        // To the end of the cell: that many steps, or (within its own) the shortest.
+        const int end = seq_cell_pos(cell + 1, cells);
+        int len = (end - s_roll_orig.step * SEQ_SUB + SEQ_SUB / 2) / SEQ_SUB;
+        if (len < 1 || cell <= from) len = 1;
+        seq_roll_set_at(idx, was, s_roll_orig.pitch, len);
+        s_roll_len = len;
         return;
     }
-    int new_step = s_roll_orig.step + (step - s_roll_anchor_step);
-    const int last = seq_len(&g_app.pattern) - 1;
-    new_step = new_step < 0 ? 0 : new_step > last ? last : new_step;
+    // As many cells along as the finger; what it was off the grid by, it stays.
+    const int count = seq_bars(&g_app.pattern) * cells;
+    int to = from + cell - s_roll_anchor_cell;
+    to = to < 0 ? 0 : to >= count ? count - 1 : to;
+    const int pos = seq_cell_pos(to, cells) + was - seq_cell_pos(from, cells);
     int rows = music_roll_rows(g_app.roll_chromatic);
     int abs_row = music_roll_row(s_roll_orig.pitch, g_app.roll_chromatic) + (row - s_roll_anchor_row);
     abs_row = abs_row < 0 ? 0 : abs_row >= rows ? rows - 1 : abs_row;
@@ -1948,7 +2268,7 @@ void roll_move(int step, int row) {
     SeqPattern pat;
     seq_snapshot(&pat);
     if (idx < pat.count && pat.notes[idx].pitch != pitch) audition(pitch);
-    seq_roll_set(idx, new_step, pitch, s_roll_orig.len);
+    seq_roll_set_at(idx, pos, pitch, s_roll_orig.len);
 }
 
 void roll_lift(RollTool tool) {
@@ -1963,20 +2283,43 @@ void roll_lift(RollTool tool) {
     g_app.roll_active = -1;
 }
 
-bool cell_on(int step, int row) {
+int grid_cells(void) { return seq_grid_cells(seq_quantize()); }
+int row_cells(int row) { return row == 0 || row == SEQ_ROW_ACCENT ? SEQ_STEPS : grid_cells(); }
+
+bool cell_on(int cell, int row) {
     int tmp[4];
-    if (row == 0) return seq_notes_at(&g_app.pattern, g_app.part, step, tmp, 4) > 0;
-    if (row == SEQ_ROW_ACCENT) return (g_app.pattern.accents >> step) & 1ull;
-    return (g_app.pattern.drums[step] >> (row - 1)) & 1u;
+    if (row == 0) return seq_notes_at(&g_app.pattern, g_app.part, cell, tmp, 4) > 0;
+    if (row == SEQ_ROW_ACCENT) return (g_app.pattern.accents >> cell) & 1ull;
+    const int from = seq_cell_pos(cell, grid_cells()), to = seq_cell_pos(cell + 1, grid_cells());
+    for (int step = from / SEQ_SUB; step * SEQ_SUB < to && step < SEQ_STEPS_MAX; step++) {
+        int at[2];
+        const int count = seq_drum_hits(&g_app.pattern, step, row - 1, at);
+        for (int k = 0; k < count; k++)
+            if (step * SEQ_SUB + at[k] >= from && step * SEQ_SUB + at[k] < to) return true;
+    }
+    return false;
 }
 
-void paint_cell(int step, int row, bool on) {
+void paint_cell(int cell, int row, bool on) {
+    const int from = seq_cell_pos(cell, grid_cells());
     if (row == 0)
-        seq_set_synth(g_app.part, step, on ? &s_last_note : NULL);
+        seq_set_synth(g_app.part, cell, on ? &s_last_note : NULL);
     else if (row == SEQ_ROW_ACCENT)
-        seq_set_accent(step, on);
-    else
-        seq_set_drum(step, row - 1, on);
+        seq_set_accent(cell, on);
+    else if (!on)
+        seq_take_drums(from, seq_cell_pos(cell + 1, grid_cells()), row - 1);
+    else if (!cell_on(cell, row))
+        seq_put_drum(from, row - 1);
+}
+
+int drum_marks(int step, int lane, int at[2], int width[2]) {
+    const int count = seq_drum_hits(&g_app.pattern, step, lane, at), cells = grid_cells();
+    for (int k = 0; k < count; k++) {
+        width[k] = cells == SEQ_STEPS ? SEQ_SUB - at[k] : SEQ_STEPS * SEQ_SUB / cells;
+        if (k + 1 < count && at[k] + width[k] > at[k + 1]) width[k] = at[k + 1] - at[k];
+        if (width[k] < 4) width[k] = 4;
+    }
+    return count;
 }
 
 // ✕: in the piano roll, only the current part's notes; on the grid, the
@@ -1998,6 +2341,8 @@ static void repeat_bar(SeqPattern *p, int len) {
     const int n = p->count;
     for (int s = SEQ_STEPS; s < len; s++) {
         p->drums[s] = p->drums[s % SEQ_STEPS];
+        p->late[s] = p->late[s % SEQ_STEPS];
+        p->again[s] = p->again[s % SEQ_STEPS];
         if ((p->accents >> (s % SEQ_STEPS)) & 1ull) p->accents |= 1ull << s;
     }
     for (int start = SEQ_STEPS; start < len; start += SEQ_STEPS)
@@ -2027,6 +2372,8 @@ void clear_track(int track) {
         return;
     }
     memset(p.drums, 0, sizeof(p.drums));
+    memset(p.late, 0, sizeof(p.late));
+    memset(p.again, 0, sizeof(p.again));
     p.accents = 0;
     seq_set_pattern(&p);
 }
@@ -2038,11 +2385,15 @@ void dice_track(int track) {
     repeat_bar(&d, seq_len(&p));
     if (track < PARTS) {
         memcpy(d.drums, p.drums, sizeof(d.drums));
+        memcpy(d.late, p.late, sizeof(d.late));
+        memcpy(d.again, p.again, sizeof(d.again));
         d.accents = p.accents;
         seq_set_part_pattern(track, &d);
         return;
     }
     memcpy(p.drums, d.drums, sizeof(p.drums));
+    memcpy(p.late, d.late, sizeof(p.late));
+    memcpy(p.again, d.again, sizeof(p.again));
     p.accents = d.accents;
     seq_set_pattern(&p);
 }
@@ -2050,11 +2401,12 @@ void dice_track(int track) {
 // A ready-made pattern, in the song's key, in place of the drums or of this
 // part's notes. One longer than the pattern makes it longer (what's there
 // repeats); a shorter one repeats.
-void groove_pick(int kind, int i) {
+void groove_pick(int genre, int i) {
     SeqPattern g, p;
-    groove_make(kind, i, &g);
-    g_app.groove_kind = kind;
-    g_app.groove_sel[kind] = i;
+    const int kind = groove_kind(i);
+    groove_make(genre, i, &g);
+    g_app.groove_genre = genre;
+    g_app.groove_sel[kind] = genre * GROOVES + i;
     undo_before_edit();
     seq_snapshot(&p);
     if (seq_len(&p) < g.len) {
@@ -2067,9 +2419,15 @@ void groove_pick(int kind, int i) {
         p.accents = 0;
         for (int s = 0; s < len; s++) {
             p.drums[s] = g.drums[s % g.len];
+            p.late[s] = g.late[s % g.len];
+            p.again[s] = g.again[s % g.len];
             if ((g.accents >> (s % g.len)) & 1ull) p.accents |= 1ull << s;
         }
         seq_set_pattern(&p);
+        if (g_app.groove_sounds && !g_app.kit.edited && g_app.kit.kit != groove_kit(genre)) {  // (a kit you've made stays)
+            drum_kit_stock(&g_app.kit, groove_kit(genre));
+            apply_kit();
+        }
     } else {
         int others = 0;
         for (int k = 0; k < p.count; k++) others += p.notes[k].part != g_app.part;
@@ -2092,13 +2450,42 @@ void groove_pick(int kind, int i) {
         roll_scroll_by(music_roll_row((lo + hi) / 2, g_app.roll_chromatic) - g_app.roll_rows / 2 - g_app.roll_scroll);
         if (g_app.groove_sounds)
             for (int k = 0; k < sound_count(); k++)
-                if (!strcmp(sound_get(k)->name, groove_sound(kind, i)) && k != g_app.sound) {
+                if (!strcmp(sound_get(k)->name, groove_sound(genre, i)) && k != g_app.sound) {
                     select_sound(k);
                     break;
                 }
     }
     if (full) notice("PATTERN FULL: SOME NOTES LEFT OUT");
     for (int k = 0; k < MUSIC_KEYS; k += 2) ui_seq_struck(k, kind == GROOVE_DRUMS);
+}
+
+// A genre's usual tempo and swing.
+void groove_tempo(int genre) {
+    seq_set_bpm(groove_bpm(genre));
+    seq_set_swing(groove_swing(genre));
+    char msg[sizeof(g_app.notice)];
+    const int pct = (int)(groove_swing(genre) / SEQ_SWING_MAX * 100 + 0.5f);
+    if (pct) snprintf(msg, sizeof(msg), "%d BPM, SWING %d%%", groove_bpm(genre), pct);
+    else snprintf(msg, sizeof(msg), "%d BPM, NO SWING", groove_bpm(genre));
+    notice(msg);
+}
+
+const char *quantize_name(int q) {
+    static const char *const kName[SEQ_Q_COUNT] = {"OFF", "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4"};
+    return q >= 0 && q < SEQ_Q_COUNT ? kName[q] : "?";
+}
+void quantize_track(int track) {
+    const int q = seq_quantize();
+    if (q == SEQ_Q_OFF) {
+        notice("QUANTIZE IS OFF: PICK A GRID");
+        return;
+    }
+    undo_before_edit();
+    seq_quantize_part(track, q);
+    char msg[sizeof(g_app.notice)];
+    if (track < PARTS) snprintf(msg, sizeof(msg), "PART %c MOVED TO THE %s GRID", '1' + track, quantize_name(q));
+    else snprintf(msg, sizeof(msg), "DRUMS MOVED TO THE %s GRID", quantize_name(q));
+    notice(msg);
 }
 
 void record_toggle(void) { seq_set_recording(!g_app.seq.recording); }
@@ -2141,7 +2528,7 @@ static void follow_sequencer(void) {
     // The keys light up for what they would play: the drums only on the
     // grid (whose drum lanes are the keys) or while R makes them drums;
     // elsewhere -- the piano roll, SYNTH... -- just the current part's notes.
-    const bool keys_are_drums = g_app.mode == PLAY_DRUM || (g_app.page == PAGE_SEQ && !g_app.roll_view && !g_app.arr_view && !g_app.groove_view);
+    const bool keys_are_drums = g_app.mode == PLAY_DRUM || (g_app.page == PAGE_SEQ && !g_app.roll_view && !g_app.arr_view && !g_app.groove_view && !g_app.quant_view);
     const bool drums_muted = (g_app.seq.muted >> PARTS) & 1u;
     for (int lane = 0; lane < SEQ_LANES && !drums_muted; lane++)
         if ((g_app.pattern.drums[step] >> lane) & 1u) {
@@ -2398,6 +2785,156 @@ void kit_lane_from_mic(void) {
     notice(msg);
 }
 
+// ----------------------------------------------------------- options ----
+
+#define OPTIONS_PATH STORAGE_DIR "/options.cfg"
+static bool s_options_changed;
+
+static void options_apply(void) {
+    click_set(g_app.opt.click);
+    seq_set_count_in(g_app.opt.count_in);
+}
+static void options_changed(void) {
+    s_options_changed = true;
+    options_apply();
+}
+static void options_save(void) {
+    s_options_changed = false;
+#if !defined(VM_DEMO) && !defined(VM_STORY)
+    FILE *f = fopen(OPTIONS_PATH, "w");
+    if (!f) return;
+    fprintf(f, "theme=%d\nclick=%d\ncount=%d\ncalm=%d\nskip_home=%d\n", s_theme, g_app.opt.click, g_app.opt.count_in, g_app.opt.calm,
+            g_app.opt.skip_home);
+    fclose(f);
+#endif
+}
+// False: there's no theme in it (then it's the one the last build kept with the song).
+static bool options_load(void) {
+    bool theme = false;
+#if !defined(VM_DEMO) && !defined(VM_STORY)
+    FILE *f = fopen(OPTIONS_PATH, "r");
+    char line[64], name[32];
+    int v;
+    while (f && fgets(line, sizeof(line), f)) {
+        if (sscanf(line, "%31[a-z_]=%d", name, &v) != 2) continue;
+        if (!strcmp(name, "theme") && v >= 0 && v < ui_theme_count()) s_theme = v, theme = true;
+        if (!strcmp(name, "click") && v >= 0 && v < CLICK_MODES) g_app.opt.click = v;
+        if (!strcmp(name, "count")) g_app.opt.count_in = v != 0;
+        if (!strcmp(name, "calm")) g_app.opt.calm = v != 0;
+        if (!strcmp(name, "skip_home")) g_app.opt.skip_home = v != 0;
+    }
+    if (f) fclose(f);
+#endif
+    options_apply();
+    return theme;
+}
+
+const char *option_name(int o) {
+    static const char *const kName[OPTION_COUNT] = {"THEME", "METRONOME", "COUNT-IN", "MOTION", "OPEN ON"};
+    return kName[o];
+}
+const char *option_value(int o) {
+    static const char *const kClick[CLICK_MODES] = {"OFF", "WHEN RECORDING", "ALWAYS"};
+    switch (o) {
+        case OPT_THEME: return ui_theme_name(s_theme);
+        case OPT_CLICK: return kClick[g_app.opt.click];
+        case OPT_COUNT_IN: return g_app.opt.count_in ? "1 BAR" : "OFF";
+        case OPT_MOTION: return g_app.opt.calm ? "CALM" : "FULL";
+        default: return g_app.opt.skip_home ? "MY SONG" : "THIS MENU";
+    }
+}
+const char *option_about(int o) {
+    switch (o) {
+        case OPT_THEME: return "THE COLOURS AND SHAPES OF EVERYTHING";
+        case OPT_CLICK: return "ONLY YOU HEAR IT: IT'S NEVER RECORDED";
+        case OPT_COUNT_IN: return "FOUR BEATS BEFORE A RECORDING STARTS";
+        case OPT_MOTION: return g_app.opt.calm ? "THE BACKGROUNDS KEEP STILL" : "THE BACKGROUNDS DRIFT";
+        default: return "WHERE THE APP STARTS";
+    }
+}
+void option_step(int o, int dir) {
+    switch (o) {
+        case OPT_THEME: theme_step(dir); return;
+        case OPT_CLICK: g_app.opt.click = (g_app.opt.click + dir + CLICK_MODES) % CLICK_MODES; break;
+        case OPT_COUNT_IN: g_app.opt.count_in = !g_app.opt.count_in; break;
+        case OPT_MOTION: g_app.opt.calm = !g_app.opt.calm; break;
+        default: g_app.opt.skip_home = !g_app.opt.skip_home; break;
+    }
+    options_changed();
+}
+
+// --------------------------------------------------------------- HOME ----
+
+#ifndef VM_VERSION
+#define VM_VERSION ""
+#endif
+const char *app_version(void) {
+    static char v[40];
+    const char *from = VM_VERSION;
+    if (*from == 'v') from++;
+    if (*from < '0' || *from > '9' || !strncmp(from, "0.0.0", 5)) return "DEV BUILD";
+    snprintf(v, sizeof(v), "VERSION %.30s", from);
+    for (char *c = v; *c; c++)
+        if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 'a' + 'A');
+    return v;
+}
+
+void home_open(HomeView view) {
+    if (g_app.page != PAGE_HOME) release_all();
+    if (g_app.lib_samples) open_library(false);  // (the library borrows the songs' list)
+    g_app.page = PAGE_HOME;
+    g_app.home = view;
+    g_app.confirm_name[0] = '\0';
+    if (view == HOME_MIXES) {
+        g_app.mix_count = mixes_list(MIXES_ROOT, g_app.mixes, MIXES_MAX);
+        g_app.mix_sel = -1;
+        g_app.mix_scroll = 0;
+    }
+}
+
+void home_new_song(void) {
+    start_job(JOB_NEW, NULL, "NEW SONG...");
+    g_app.page = PAGE_SOUND;
+}
+
+static void mix_path(int i, char *out, size_t len) { snprintf(out, len, "%s/%s.wav", MIXES_ROOT, g_app.mixes[i].name); }
+
+void mix_toggle(int i) {
+    if (i < 0 || i >= g_app.mix_count) return;
+    const bool stop = i == g_app.mix_sel && mix_status().playing;
+    g_app.mix_sel = i;
+    if (stop) {
+        mix_stop();
+        return;
+    }
+    if (g_app.mixdown) {
+        notice("WAIT FOR THE MIXDOWN");
+        return;
+    }
+    stop_transports();
+    char path[200];
+    mix_path(i, path, sizeof(path));
+    if (!mix_play(path)) notice("CAN'T PLAY THAT ONE");
+}
+
+void mix_remove(int i) {
+    if (i < 0 || i >= g_app.mix_count) return;
+    if (i == g_app.mix_sel) mix_stop();
+    char path[200];
+    mix_path(i, path, sizeof(path));
+    remove(path);
+    const int scroll = g_app.mix_scroll;
+    home_open(HOME_MIXES);
+    g_app.mix_scroll = scroll < g_app.mix_count ? scroll : 0;
+}
+
+// Once a frame. A mix plays while its list is up, and nothing else does.
+static void mix_player_tick(void) {
+    if (mix_status().playing && (g_app.page != PAGE_HOME || g_app.home != HOME_MIXES || seq_status().playing || g_app.mixdown)) mix_stop();
+    mix_fill();
+    g_app.mix_now = mix_status();
+}
+
 // ------------------------------------------------------------ the app ----
 
 void core_init(void) {
@@ -2435,7 +2972,7 @@ void core_init(void) {
     mix_default();
     g_app.arr_sel = -1;
     g_app.song_btn_hold = -1;
-    g_app.dice_hold = -1;
+    g_app.dice_hold = g_app.rec_hold = -1;
     for (int k = 0; k < GROOVE_KINDS; k++) g_app.groove_sel[k] = -1;
     g_app.bar_hold = -1;
     set_key(0, 0);
@@ -2447,15 +2984,19 @@ void core_init(void) {
     mkdir(STORAGE_DIR, 0777);
     {
         SaveState st;
+        const bool themed = options_load();
         if (storage_load(STORAGE_PATH, &st)) {
+            if (!themed) s_theme = ((st.theme % ui_theme_count()) + ui_theme_count()) % ui_theme_count();
             restore(&st);
 #ifndef VM_DEMO
             load_lanes(STORAGE_DIR);  // the drum lanes' own samples
 #endif
+            s_restored_tape = st;
             s_restored_unsaved = st.unsaved;
             s_restored_tape_changed = st.tape_changed;
             s_restored_mic_changed = st.mic_changed;
         }
+        ui_set_theme(s_theme);
         load_boing();  // the MIC placeholder, unless a saved take replaces it
 #ifndef VM_DEMO
         int rate = 0, frames = wav_read(STORAGE_DIR "/mic.wav", s_take_buf, SAMPLER_MAX_FRAMES, &rate);
@@ -2475,6 +3016,9 @@ void core_init(void) {
 #ifndef VM_DEMO
     load_tape();  // needs the tape memory from tape_init
 #endif
+    restore_tape(&s_restored_tape);
+    capture_tape(&s_saved);
+    capture_tape(&s_seen);
     g_app.audio_ok = audio_out_init();
     g_app.mic_ok = mic_init();
     mkdir(SONGS_ROOT, 0777);
@@ -2486,6 +3030,10 @@ void core_init(void) {
     if (s_restored_mic_changed) s_song_mic_gen = ~s_mic_gen;
     g_app.song_dirty = s_force_dirty;
     refresh_songs();
+    g_app.mix_sel = g_app.home_hold = -1;
+#if !defined(VM_DEMO) && !defined(VM_STORY)
+    if (!g_app.opt.skip_home) home_open(HOME_MENU);
+#endif
 }
 
 void core_frame_begin(void) {
@@ -2514,7 +3062,9 @@ void core_frame_begin(void) {
             ends = g_app.tape.ends;
         }
     }
+    tape_follow(g_app.tape_link);
     watch_takes();
+    bounce_tick();
 }
 
 void core_frame_end(void) {
@@ -2536,11 +3086,13 @@ void core_frame_end(void) {
     if (g_app.frame % 30 == 0) {
         update_song_dirty();  // first, so the autosave's "unsaved" is current
         autosave(false);
+        if (s_options_changed && !seq_status().playing) options_save();
     }
 #ifdef __ANDROID__
     if (vm_android_save_requested()) {  // going into the background, where Android may end the app unasked
         update_song_dirty();
         autosave(true);
+        if (s_options_changed) options_save();
         save_tape();
     }
 #endif
@@ -2575,6 +3127,7 @@ void core_frame_end(void) {
     fx_automation();
     punch_update();
     mixdown_tick();
+    mix_player_tick();
 }
 
 void core_run_job(void) {
@@ -2584,6 +3137,8 @@ void core_run_job(void) {
 
 void core_exit(void) {
     if (g_app.mixdown) mixdown_finish();  // quitting mid-mixdown: keep what was recorded
+    mix_stop();
+    if (s_options_changed) options_save();
 #ifndef VM_DEMO
     update_song_dirty();
     autosave(true);

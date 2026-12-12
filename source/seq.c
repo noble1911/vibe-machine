@@ -2,6 +2,8 @@
 
 #include "seq.h"
 
+#include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "engine.h"  // SYNTH_LEAD / SYNTH_DRUMS (constants only)
@@ -48,12 +50,14 @@ static uint32_t s_ends;
 static bool s_end_pending;  // the arrangement is over: stop at this bar line
 static float s_swing;
 static uint8_t s_muted;  // bit n = part n muted; bit PARTS = the drums
+static uint8_t s_mute_next;  // muted from the pattern's next step 0 on
 
 // Hits recorded slightly early (into the coming step) already sounded live;
 // skip them once when that step fires so they are not heard twice.
 static uint8_t s_skip_drums[SEQ_STEPS_MAX];
+static uint32_t s_skip_drums_at[SEQ_STEPS_MAX];  // ...which of them: how late (as SeqPattern.late)
 typedef struct {
-    uint8_t step, pitch, part;
+    uint8_t step, pitch, part, late;
 } Skip;
 static Skip s_skip_notes[MAX_SKIPS];
 static int s_nskip;
@@ -69,6 +73,8 @@ static RecHeld s_rec_held[MAX_REC_HELD];
 static int s_nrec;
 
 static bool s_playing, s_recording, s_start_pending;
+static bool s_count_in, s_counting;  // a bar before a recording; counting it now
+static double s_count_pos;           // samples into it
 static int s_bpm = 112;
 static int s_step;
 static double s_pos;     // samples since the current step fired
@@ -96,14 +102,18 @@ static double s_arp_off;    // samples until the sounding note stops
 static uint32_t s_arp_rng = 0x9E3779B9u;
 static bool s_arp_mid_done;  // 1/32 while playing: the mid-step tick has fired
 
-// The current step's SEQ_NOTE_HALF notes, waiting for the middle of the step.
-#define MAX_HALF 16
+// What the current step has later in it: SEQ_NOTE_HALF notes, waiting for
+// the middle of the step, and late notes and drums.
+#define MAX_LATER 56
+#define LATER_DRUM 0xFF  // (as the part)
 typedef struct {
-    uint8_t pitch, part, len;
+    uint8_t pitch, part, len, flags;
+    uint8_t at;  // sixteenths of the step
     float vel;
-} Half;
-static Half s_half[MAX_HALF];
-static int s_nhalf;
+} Later;
+static Later s_later[MAX_LATER];
+static int s_nlater;
+static int s_quant = SEQ_Q_16TH;
 
 static bool slot_used(int slot) {
     const SeqPattern *p = &s_pats[slot];
@@ -156,9 +166,9 @@ static int release_all(Event *ev, int n) {
     return n;
 }
 
-static bool take_skip(int step, int pitch, int part) {
+static bool take_skip(int step, int pitch, int part, int late) {
     for (int i = 0; i < s_nskip; i++)
-        if (s_skip_notes[i].step == step && s_skip_notes[i].pitch == pitch && s_skip_notes[i].part == part) {
+        if (s_skip_notes[i].step == step && s_skip_notes[i].pitch == pitch && s_skip_notes[i].part == part && s_skip_notes[i].late == late) {
             s_skip_notes[i] = s_skip_notes[--s_nskip];
             return true;
         }
@@ -288,24 +298,39 @@ static int start_note(int part, int pitch, float vel, double off, Event *ev, int
 static int fire_step(int step, Event *ev, int n) {
     const SeqPattern *p = &s_pats[s_cur];
     const bool accent = (p->accents >> step) & 1ull;
-    uint8_t hits = p->drums[step] & (uint8_t)~s_skip_drums[step];
+    uint8_t hits = p->drums[step];
+    const uint8_t skip = s_skip_drums[step];
+    const uint32_t skip_at = s_skip_drums_at[step];
     s_skip_drums[step] = 0;
+    if (step == 0 && s_mute_next) {
+        s_muted |= s_mute_next;
+        s_mute_next = 0;
+    }
     // An arrangement row can drop parts out on top of the mixer's mutes.
     const uint8_t muted = s_muted | (arranging() && s_arr_row >= 0 ? s_arr.rows[s_arr_row].mutes : 0);
     if ((muted >> PARTS) & 1u) hits = 0;
-    for (int lane = 0; lane < SEQ_LANES; lane++)
-        if ((hits & (1u << lane)) && room_for_on(n, 1))  // (drums are one-shots: no off)
-            ev[n++] = (Event){SYNTH_DRUMS, drum_note(lane), accent ? SEQ_VEL_DRUM_ACCENT : SEQ_VEL_DRUM};
+    s_nlater = 0;
+    for (int lane = 0; lane < SEQ_LANES; lane++) {
+        if (!((hits >> lane) & 1u)) continue;
+        const float vel = accent ? SEQ_VEL_DRUM_ACCENT : SEQ_VEL_DRUM;
+        int at[2];
+        const int count = seq_drum_hits(p, step, lane, at);
+        for (int k = 0; k < count; k++) {
+            if (((skip >> lane) & 1u) && (int)((skip_at >> (4 * lane)) & 15u) == at[k]) continue;
+            if (at[k] && s_nlater < MAX_LATER) s_later[s_nlater++] = (Later){(uint8_t)drum_note(lane), LATER_DRUM, 1, 0, (uint8_t)at[k], vel};
+            else if (room_for_on(n, 1)) ev[n++] = (Event){SYNTH_DRUMS, drum_note(lane), vel};  // (drums are one-shots: no off)
+        }
+    }
 
-    s_nhalf = 0;
     for (int i = 0; i < p->count; i++) {
         const SeqRollNote *rn = &p->notes[i];
-        if (rn->step != step || take_skip(step, rn->pitch, rn->part)) continue;
+        if (rn->step != step || take_skip(step, rn->pitch, rn->part, seq_note_late(rn->flags))) continue;
         if ((muted >> rn->part) & 1u) continue;
         float vel = rn->vel / 255.0f;
         if (accent && vel < SEQ_VEL_SYNTH_ACCENT) vel = SEQ_VEL_SYNTH_ACCENT;
-        if (rn->flags & SEQ_NOTE_HALF) {  // not yet: in the middle of the step
-            if (s_nhalf < MAX_HALF) s_half[s_nhalf++] = (Half){rn->pitch, rn->part, rn->len, vel};
+        if (seq_note_late(rn->flags)) {  // not yet
+            if (s_nlater < MAX_LATER)
+                s_later[s_nlater++] = (Later){rn->pitch, rn->part, rn->len, rn->flags, (uint8_t)seq_note_late(rn->flags), vel};
             continue;
         }
         // A slide holds on past the start of the next step, so the next note
@@ -324,18 +349,30 @@ static int fire_step(int step, Event *ev, int n) {
     return n;
 }
 
-// The middle of the step: its off-beat 1/32s (SEQ_NOTE_HALF) start, each
-// cutting its part's notes that were due to end within this step.
-static int fire_halves(Event *ev, int n) {
-    for (int h = 0; h < s_nhalf; h++) {
-        const Half *hn = &s_half[h];
-        for (int i = 0; i < s_nactive;)
-            if (s_active[i].part == hn->part && s_active[i].off <= s_ticks + 1.0) n = release_active(i, ev, n);
-            else i++;
-        const double gate = hn->len <= 1 ? 0.3 : SEQ_GATE;  // a 32nd, as the arpeggiator plays it
-        n = start_note(hn->part, hn->pitch, hn->vel, s_ticks + 0.5 + (hn->len - 1) + gate, ev, n);
+// The playhead is `into` (0..1) the step: what's due by then starts. An
+// off-beat 1/32 (SEQ_NOTE_HALF) cuts its part's notes that were due to end
+// within this step.
+static int fire_later(double into, Event *ev, int n) {
+    for (int h = 0; h < s_nlater;) {
+        const Later l = s_later[h];
+        if (l.at > into * 16.0) {
+            h++;
+            continue;
+        }
+        s_later[h] = s_later[--s_nlater];
+        if (l.part == LATER_DRUM) {
+            if (room_for_on(n, 1)) ev[n++] = (Event){SYNTH_DRUMS, l.pitch, l.vel};
+            continue;
+        }
+        double gate = (l.flags & SEQ_NOTE_SLIDE) ? 1.15 : SEQ_GATE;
+        if (l.flags & SEQ_NOTE_HALF) {
+            for (int i = 0; i < s_nactive;)
+                if (s_active[i].part == l.part && s_active[i].off <= s_ticks + 1.0) n = release_active(i, ev, n);
+                else i++;
+            if (l.len <= 1) gate = 0.3;  // a 32nd, as the arpeggiator plays it
+        }
+        n = start_note(l.part, l.pitch, l.vel, s_ticks + l.at / 16.0 + (l.len - 1) + gate, ev, n);
     }
-    s_nhalf = 0;
     return n;
 }
 
@@ -378,11 +415,24 @@ void seq_advance(int frames, int rate) {
     LOCK(&s_lock);
     s_rate = rate;
     if (s_latency_known) s_since_latency += frames;  // rendering ahead of the last measurement
-    s_clock.fired = false;
-    if (s_playing) {
+    s_clock.fired = s_clock.counted = false;
+    double over = 0.0;
+    if (s_counting) {
+        const double beat = s_rate * 60.0 / s_bpm;
+        const int was = s_count_pos < 0 ? -1 : (int)(s_count_pos / beat);
+        s_count_pos = s_count_pos < 0 ? 0 : s_count_pos + frames;
+        const int now = (int)(s_count_pos / beat);
+        s_clock.counted = now != was && now < 4;
+        s_clock.count = now < 4 ? 4 - now : 0;
+        if (now >= 4) {  // and here we go
+            s_counting = false;
+            over = s_count_pos - 4 * beat;
+        }
+    }
+    if (s_playing && !s_counting) {
         if (s_start_pending) {
             s_start_pending = false;
-            s_pos = 0.0;
+            s_pos = over;
             s_ticks = 0;
             if (arranging()) arr_enter(0);  // a song plays from its first row
             n = fire_step(0, ev, n);
@@ -394,7 +444,7 @@ void seq_advance(int frames, int rate) {
             while (s_pos >= (len = step_len_after(s_step))) {
                 s_pos -= len;
                 s_ticks++;
-                if (s_nhalf) n = fire_halves(ev, n);  // (a block longer than half a step: late, not lost)
+                if (s_nlater) n = fire_later(1.0, ev, n);  // (a block longer than what was left: late, not lost)
                 n = release_due(s_ticks, ev, n);  // notes ending on this boundary go first
                 int next = (s_step + 1) % seq_len(&s_pats[s_cur]);
                 if (next == 0) bar_end();
@@ -402,7 +452,7 @@ void seq_advance(int frames, int rate) {
                     s_end_pending = false;
                     s_playing = false;
                     s_ends++;
-                    s_nhalf = 0;
+                    s_nlater = 0;
                     n = release_all(ev, n);
                     break;
                 }
@@ -412,7 +462,7 @@ void seq_advance(int frames, int rate) {
                 if (arp_active() && (s_arp.rate != ARP_8TH || (s_ticks & 1) == 0)) n = arp_tick(next, false, ev, n);
             }
             const bool mid = s_playing && s_pos >= step_len_after(s_step) / 2.0;
-            if (mid && s_nhalf) n = fire_halves(ev, n);
+            if (s_nlater && s_playing) n = fire_later(s_pos / step_len_after(s_step), ev, n);
             if (mid && arp_active() && s_arp.rate == ARP_32ND && !s_arp_mid_done) {
                 s_arp_mid_done = true;  // 1/32: one more between the steps (recorded half a step late)
                 n = arp_tick(s_step, true, ev, n);
@@ -420,8 +470,8 @@ void seq_advance(int frames, int rate) {
             n = release_due(now_steps(), ev, n);
         }
     } else {
-        s_nhalf = 0;
-        n = release_all(ev, n);  // stopped: let go of anything still held
+        s_nlater = 0;
+        n = release_all(ev, n);  // stopped (or counting in): let go of anything still held
         if (arp_active()) {  // free-running at the tempo
             s_arp_clock -= frames;
             if (s_arp_clock <= 0) {
@@ -436,9 +486,11 @@ void seq_advance(int frames, int rate) {
         s_arp_off -= frames;
         if (s_arp_off <= 0) n = arp_off_event(ev, n);
     }
-    s_clock.playing = s_playing;
+    s_clock.playing = s_playing && !s_counting;
+    s_clock.recording = s_recording;
     s_clock.bpm = s_bpm;
-    if (!s_playing) s_clock.punch = 0;
+    s_clock.bars = seq_bars(&s_pats[s_cur]);
+    if (!s_clock.playing) s_clock.punch = 0;
     UNLOCK(&s_lock);
 
     // Talk to the engine outside our lock.
@@ -452,10 +504,20 @@ void seq_toggle_play(void) {
     LOCK(&s_lock);
     s_playing = !s_playing;
     if (s_playing) s_start_pending = true;
+    s_counting = s_playing && s_count_in && s_recording;
+    s_count_pos = -1;
+    s_clock.count = 0;
+    s_mute_next = 0;
     s_queued = -1;
     memset(s_skip_drums, 0, sizeof(s_skip_drums));
     s_nskip = 0;
     s_nrec = 0;
+    UNLOCK(&s_lock);
+}
+
+void seq_set_count_in(bool on) {
+    LOCK(&s_lock);
+    s_count_in = on;
     UNLOCK(&s_lock);
 }
 
@@ -513,6 +575,12 @@ void seq_set_part_mute(int part, bool muted) {
         s_muted |= (uint8_t)(1u << part);
     else
         s_muted &= (uint8_t)~(1u << part);
+    UNLOCK(&s_lock);
+}
+
+void seq_mute_next(uint8_t parts) {
+    LOCK(&s_lock);
+    s_mute_next = s_playing ? parts : 0;
     UNLOCK(&s_lock);
 }
 
@@ -600,13 +668,55 @@ void seq_copy_to_slot(int slot) {
     UNLOCK(&s_lock);
 }
 
+// --- drum hits (callers hold the lock) --------------------------------------
+static void drum_write(SeqPattern *p, int step, int lane, const int at[2], int count) {
+    const uint32_t keep = ~(15u << (4 * lane));
+    p->drums[step] = (uint8_t)((p->drums[step] & ~(1u << lane)) | (count ? 1u : 0u) << lane);
+    p->late[step] = (p->late[step] & keep) | (uint32_t)(count ? at[0] : 0) << (4 * lane);
+    p->again[step] = (p->again[step] & keep) | (uint32_t)(count > 1 ? at[1] : 0) << (4 * lane);
+}
+static void drum_put(SeqPattern *p, int step, int lane, int late) {
+    int at[2] = {0, 0};
+    int count = seq_drum_hits(p, step, lane, at);
+    for (int k = 0; k < count; k++)
+        if (at[k] == late) return;
+    if (count == 2) at[abs(at[0] - late) <= abs(at[1] - late) ? 0 : 1] = late;  // full: the nearer one moves
+    else at[count++] = late;
+    if (count == 2 && at[0] > at[1]) {
+        const int t = at[0];
+        at[0] = at[1];
+        at[1] = t;
+    }
+    drum_write(p, step, lane, at, count);
+}
+
+void seq_put_drum(int pos, int lane) {
+    if (pos < 0 || pos >= SEQ_STEPS_MAX * SEQ_SUB || lane < 0 || lane >= SEQ_LANES) return;
+    LOCK(&s_lock);
+    drum_put(&s_pats[s_cur], pos / SEQ_SUB, lane, pos % SEQ_SUB);
+    UNLOCK(&s_lock);
+}
+
+void seq_take_drums(int from, int to, int lane) {
+    if (lane < 0 || lane >= SEQ_LANES) return;
+    if (from < 0) from = 0;
+    if (to > SEQ_STEPS_MAX * SEQ_SUB) to = SEQ_STEPS_MAX * SEQ_SUB;
+    LOCK(&s_lock);
+    SeqPattern *p = &s_pats[s_cur];
+    for (int step = from / SEQ_SUB; step * SEQ_SUB < to; step++) {
+        int at[2], keep[2] = {0, 0}, left = 0;
+        const int count = seq_drum_hits(p, step, lane, at);
+        for (int k = 0; k < count; k++)
+            if (step * SEQ_SUB + at[k] < from || step * SEQ_SUB + at[k] >= to) keep[left++] = at[k];
+        if (left != count) drum_write(p, step, lane, keep, left);
+    }
+    UNLOCK(&s_lock);
+}
+
 void seq_set_drum(int step, int lane, bool on) {
     if (step < 0 || step >= SEQ_STEPS_MAX || lane < 0 || lane >= SEQ_LANES) return;
     LOCK(&s_lock);
-    if (on)
-        s_pats[s_cur].drums[step] |= (uint8_t)(1u << lane);
-    else
-        s_pats[s_cur].drums[step] &= (uint8_t)~(1u << lane);
+    drum_write(&s_pats[s_cur], step, lane, (int[2]){0, 0}, on);  // on the beat
     UNLOCK(&s_lock);
 }
 
@@ -636,11 +746,10 @@ static int add_locked(SeqPattern *p, int part, int step, int pitch, int len, int
     if (pitch > 127) pitch = 127;
     len = len < 1 ? 1 : len > SEQ_STEPS_MAX ? SEQ_STEPS_MAX : len;
     vel = vel < 1 ? 1 : vel > 255 ? 255 : vel;
-    // One note per (part, step, pitch) -- and on- or off-beat (SEQ_NOTE_HALF):
-    // adding again replaces it.
+    // One note per (part, pitch, place): adding again replaces it.
     for (int i = 0; i < p->count; i++)
         if (p->notes[i].step == step && p->notes[i].pitch == pitch && p->notes[i].part == part &&
-            ((p->notes[i].flags ^ flags) & SEQ_NOTE_HALF) == 0) {
+            seq_note_late(p->notes[i].flags) == seq_note_late(flags)) {
             p->notes[i].len = (uint8_t)len;
             p->notes[i].vel = (uint8_t)vel;
             p->notes[i].flags = (uint8_t)flags;
@@ -658,6 +767,8 @@ void seq_set_bars(int bars) {
     if (len > old) {  // the new bars start as copies of what's there
         for (int s = old; s < len; s++) {
             p->drums[s] = p->drums[s % old];
+            p->late[s] = p->late[s % old];
+            p->again[s] = p->again[s % old];
             p->fx[s] = p->fx[s % old];
             p->fx_x[s] = p->fx_x[s % old];
             p->fx_y[s] = p->fx_y[s % old];
@@ -698,6 +809,33 @@ void seq_set_synth(int part, int step, const SeqNote *note) {
     UNLOCK(&s_lock);
 }
 
+// The flags of a note that far into its step. (Half way is the arpeggiator's
+// kind of 1/32: it cuts short what was there.)
+static int at_flags(int late) { return late == SEQ_SUB / 2 ? SEQ_NOTE_HALF : late << SEQ_NOTE_LATE_SHIFT; }
+
+int seq_roll_add_at(int part, int pos, int pitch, int len, int vel) {
+    if (pos < 0) return -1;
+    LOCK(&s_lock);
+    const int i = add_locked(&s_pats[s_cur], part, pos / SEQ_SUB, pitch, len, vel, at_flags(pos % SEQ_SUB));
+    UNLOCK(&s_lock);
+    return i;
+}
+
+void seq_roll_set_at(int index, int pos, int pitch, int len) {
+    LOCK(&s_lock);
+    SeqPattern *p = &s_pats[s_cur];
+    if (index >= 0 && index < p->count) {
+        SeqRollNote *rn = &p->notes[index];
+        const int last = seq_len(p) * SEQ_SUB - 1;
+        pos = pos < 0 ? 0 : pos > last ? last : pos;
+        rn->step = (uint8_t)(pos / SEQ_SUB);
+        rn->flags = (uint8_t)((rn->flags & SEQ_NOTE_SLIDE) | at_flags(pos % SEQ_SUB));
+        rn->pitch = (uint8_t)(pitch < 0 ? 0 : pitch > 127 ? 127 : pitch);
+        rn->len = (uint8_t)(len < 1 ? 1 : len > SEQ_STEPS_MAX ? SEQ_STEPS_MAX : len);
+    }
+    UNLOCK(&s_lock);
+}
+
 int seq_roll_add(int part, int step, int pitch, int len, int vel) {
     LOCK(&s_lock);
     int i = add_locked(&s_pats[s_cur], part, step, pitch, len, vel, 0);
@@ -716,6 +854,8 @@ void seq_set_part_pattern(int part, const SeqPattern *src) {
         add_locked(p, part, n->step, n->pitch, n->len, n->vel, n->flags);
     }
     memcpy(p->drums, src->drums, sizeof(p->drums));
+    memcpy(p->late, src->late, sizeof(p->late));
+    memcpy(p->again, src->again, sizeof(p->again));
     p->accents = src->accents;
     UNLOCK(&s_lock);
 }
@@ -734,7 +874,7 @@ void seq_map_pitches(uint8_t parts, int (*map)(int pitch, void *ctx), void *ctx)
             for (int j = i + 1; j < p->count;) {
                 const SeqRollNote *a = &p->notes[i], *b = &p->notes[j];
                 if (a->part == b->part && a->step == b->step && a->pitch == b->pitch &&
-                    ((a->flags ^ b->flags) & SEQ_NOTE_HALF) == 0)
+                    seq_note_late(a->flags) == seq_note_late(b->flags))
                     remove_locked(p, j);
                 else
                     j++;
@@ -824,6 +964,7 @@ int seq_notes_at(const SeqPattern *p, int part, int step, int *pitches, int max)
 // lengths, for swing). Before the first step: negative.
 static double heard_steps(void) {
     double lat = (double)s_out_latency + s_since_latency + s_in_delay, pos = s_pos, t = s_ticks;
+    if (s_counting) return (s_count_pos - lat) / (s_rate * 15.0 / s_bpm) - SEQ_STEPS;
     if (lat <= pos) return t + (pos - lat) / step_len_after(s_step);
     lat -= pos;
     const int len = seq_len(&s_pats[s_cur]);
@@ -838,21 +979,90 @@ static double heard_steps(void) {
     return t;
 }
 
-// The step nearest to what the player hears: *tick is its number (steps
-// since play started) and *ahead is set when the clock hasn't fired it yet
-// (it will, so the hit just played must be skipped once). Returns its index
-// in the pattern.
-static int nearest_step(bool *ahead, uint32_t *tick) {
-    const double h = heard_steps();
-    long k = (long)h;
-    if (h < k) k--;  // floor
-    long t = h - k >= 0.5 ? k + 1 : k;
-    if (t < 0) t = 0;  // before the first step: it's the first step
-    if (t > (long)s_ticks + 1) t = (long)s_ticks + 1;
+// Whether a press goes into the pattern: while it plays, and as the count
+// ends, for one just ahead of the first beat.
+static bool taking(void) { return s_playing && s_recording && (!s_start_pending || (s_counting && heard_steps() > -0.75)); }
+
+// The grid each SeqQuantize is, in steps.
+static double grid_of(int q) {
+    static const double kGrid[SEQ_Q_COUNT] = {1.0 / 16, 0.5, 2.0 / 3, 1.0, 4.0 / 3, 2.0, 4.0};
+    return kGrid[q];
+}
+// The place on it nearest to `at` (in steps): a step, and sixteenths into it.
+static long snap_to(double at, int q, int *late) {
+    const double g = grid_of(q);
+    double t = floor(at / g + 0.5) * g;
+    if (t < 0.0) t = 0.0;
+    const long sixteenths = (long)(t * 16.0 + 0.5);
+    *late = (int)(sixteenths & 15);
+    return sixteenths >> 4;
+}
+// The flags that put a note there.
+static int late_flags(int late, int q) {
+    return q == SEQ_Q_32ND && late ? SEQ_NOTE_HALF : late << SEQ_NOTE_LATE_SHIFT;  // (a 1/32 the arpeggiator's way)
+}
+
+// Where on the grid the player's press goes: *tick is the step's number
+// (steps since play started), *late how far into it, and *ahead is set when
+// the clock hasn't fired that step yet (it will, so what was just played must
+// be skipped once). Returns its index in the pattern.
+static int nearest_step(bool *ahead, uint32_t *tick, int *late) {
+    const long t = snap_to(heard_steps(), s_quant, late);
     *tick = (uint32_t)t;
-    *ahead = t == (long)s_ticks + 1;
+    if (s_counting) {  // (the clock's still where it was when it last stopped)
+        *ahead = true;
+        return (int)t;
+    }
+    *ahead = t > (long)s_ticks;
     const int len = seq_len(&s_pats[s_cur]), d = (int)(t - (long)s_ticks);
     return ((s_step + d) % len + len) % len;
+}
+
+void seq_set_quantize(int q) {
+    LOCK(&s_lock);
+    s_quant = q >= 0 && q < SEQ_Q_COUNT ? q : SEQ_Q_16TH;
+    UNLOCK(&s_lock);
+}
+int seq_quantize(void) { return s_quant; }
+
+void seq_quantize_part(int part, int q) {
+    if (q <= SEQ_Q_OFF || q >= SEQ_Q_COUNT) return;
+    LOCK(&s_lock);
+    SeqPattern *p = &s_pats[s_cur];
+    const int len = seq_len(p);
+    if (part >= PARTS) {
+        static SeqPattern was;  // (big: not on the stack; we hold the lock)
+        was = *p;
+        for (int s = 0; s < len; s++) p->drums[s] = 0, p->late[s] = p->again[s] = 0;  // (the bars past the end stay as they are)
+        for (int s = 0; s < len; s++)
+            for (int lane = 0; lane < SEQ_LANES; lane++) {
+                int at[2], late;
+                const int count = seq_drum_hits(&was, s, lane, at);
+                for (int k = 0; k < count; k++) {
+                    const int to = (int)(snap_to(s + at[k] / 16.0, q, &late) % len);
+                    drum_put(p, to, lane, late);
+                }
+            }
+    } else {
+        for (int i = 0; i < p->count; i++) {
+            SeqRollNote *rn = &p->notes[i];
+            if (rn->part != part || rn->step >= len) continue;
+            int late;
+            rn->step = (uint8_t)(snap_to(rn->step + seq_note_late(rn->flags) / 16.0, q, &late) % len);
+            rn->flags = (uint8_t)((rn->flags & SEQ_NOTE_SLIDE) | late_flags(late, q));
+        }
+        for (int i = 0; i < p->count; i++)  // two that landed on the same spot are one
+            for (int j = i + 1; j < p->count;) {
+                const SeqRollNote *a = &p->notes[i], *b = &p->notes[j];
+                if (a->part == part && b->part == part && a->step == b->step && a->pitch == b->pitch &&
+                    seq_note_late(a->flags) == seq_note_late(b->flags))
+                    remove_locked(p, j);
+                else
+                    j++;
+            }
+    }
+    s_nrec = 0;
+    UNLOCK(&s_lock);
 }
 
 void seq_set_latency(int frames) {
@@ -872,12 +1082,16 @@ void seq_set_input_delay(int frames) {
 void seq_record_drum(int lane) {
     if (lane < 0 || lane >= SEQ_LANES) return;
     LOCK(&s_lock);
-    if (s_playing && s_recording && !s_start_pending) {
+    if (taking()) {
         bool ahead;
         uint32_t tick;
-        int step = nearest_step(&ahead, &tick);
-        s_pats[s_cur].drums[step] |= (uint8_t)(1u << lane);
-        if (ahead) s_skip_drums[step] |= (uint8_t)(1u << lane);
+        int late, step = nearest_step(&ahead, &tick, &late);
+        SeqPattern *p = &s_pats[s_cur];
+        drum_put(p, step, lane, late);
+        if (ahead) {
+            s_skip_drums[step] |= (uint8_t)(1u << lane);
+            s_skip_drums_at[step] = (s_skip_drums_at[step] & ~(15u << (4 * lane))) | (uint32_t)late << (4 * lane);
+        }
     }
     UNLOCK(&s_lock);
 }
@@ -885,17 +1099,17 @@ void seq_record_drum(int lane) {
 void seq_record_synth(int part, const SeqNote *note) {
     if (!note || !note->count) return;
     LOCK(&s_lock);
-    if (s_playing && s_recording && !s_start_pending) {
+    if (taking()) {
         bool ahead;
         uint32_t tick;
-        int step = nearest_step(&ahead, &tick);
+        int late, step = nearest_step(&ahead, &tick, &late);
         SeqPattern *p = &s_pats[s_cur];
         for (int i = 0; i < note->count; i++) {
-            int idx = add_locked(p, part, step, note->notes[i], 1, (int)(SEQ_VEL_SYNTH * 255), 0);
+            int idx = add_locked(p, part, step, note->notes[i], 1, (int)(SEQ_VEL_SYNTH * 255), late_flags(late, s_quant));
             if (idx < 0) continue;
-            if (ahead && s_nskip < MAX_SKIPS) s_skip_notes[s_nskip++] = (Skip){(uint8_t)step, note->notes[i], (uint8_t)part};
+            if (ahead && s_nskip < MAX_SKIPS) s_skip_notes[s_nskip++] = (Skip){(uint8_t)step, note->notes[i], (uint8_t)part, (uint8_t)late};
             if (s_nrec < MAX_REC_HELD)  // remember when it started, to set its length on release
-                s_rec_held[s_nrec++] = (RecHeld){idx, note->notes[i], (uint8_t)part, (double)tick, (uint8_t)s_cur};
+                s_rec_held[s_nrec++] = (RecHeld){idx, note->notes[i], (uint8_t)part, tick + late / 16.0, (uint8_t)s_cur};
         }
     }
     UNLOCK(&s_lock);
@@ -923,7 +1137,8 @@ void seq_record_release(int part, const SeqNote *note) {
 SeqStatus seq_status(void) {
     LOCK(&s_lock);
     SeqStatus st = {s_playing, s_recording, s_bpm, s_step, s_fired, s_cur, s_queued, s_song, s_swing, 0, s_muted,
-                    arranging() && s_playing ? s_arr_row : -1, s_arr_rep, s_ends, {0}};
+                    arranging() && s_playing ? s_arr_row : -1, s_arr_rep, s_ends, {0}, 0};
+    if (s_counting) st.count = s_clock.count ? s_clock.count : 4;
     for (int i = 0; i < SEQ_SLOTS; i++) {
         if (slot_used(i)) st.used |= (uint8_t)(1u << i);
         st.slot_bars[i] = (uint8_t)seq_bars(&s_pats[i]);

@@ -8,10 +8,13 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "click.h"
 #include "core.h"
 #include "engine.h"
 #include "grooves.h"
 #include "mic.h"
+#include "storage.h"
+#include "wav.h"
 #include "ui.h"
 
 static int s_fails;
@@ -30,6 +33,10 @@ void ui_key_struck(int key, PlayMode mode) { (void)key, (void)mode; }
 void ui_seq_struck(int key, bool drum) { (void)key, (void)drum; }
 void ui_set_theme(int index) { s_theme = index; }
 int ui_theme_count(void) { return 9; }
+const char *ui_theme_name(int index) {
+    static const char *const kName[9] = {"A", "B", "C", "D", "E", "F", "G", "H", "I"};
+    return kName[index];
+}
 bool audio_out_init(void) { return true; }
 void audio_out_exit(void) {}
 void audio_out_capture(bool on) { (void)on; }
@@ -51,10 +58,24 @@ static volatile bool s_quit;
 static pthread_mutex_t s_m = PTHREAD_MUTEX_INITIALIZER;
 static double s_sum;
 static long s_n;
-static void safe_point(void) { seq_advance(engine_block_frames(), engine_sample_rate()); }
+static SeqClock s_clk;
+static void safe_point(void) {
+    seq_advance(engine_block_frames(), engine_sample_rate());
+    s_clk = seq_clock();
+}
 static void *audio(void *arg) {
     while (!s_quit) {
-        const int16_t *out = engine_render_block(safe_point);
+        static int16_t out[1024];
+        const int frames = engine_block_frames();
+        mixer_keep_strips(tape_strip_sources());
+        memcpy(out, engine_render_block(safe_point), (size_t)frames * 4);
+        tape_clock(s_clk.bpm, s_clk.playing, s_clk.fired, s_clk.step, s_clk.bars);
+        const float *strips[TAPE_SOURCES];
+        for (int k = 0; k < TAPE_SOURCES; k++) strips[k] = mixer_strip_block(k);
+        tape_play_block(out, frames, engine_sample_rate());
+        tape_record_block(out, strips, frames);
+        mix_play_block(out, frames, engine_sample_rate());
+        click_block(out, frames, engine_sample_rate(), &s_clk);
         pthread_mutex_lock(&s_m);
         for (int i = 0; i < engine_block_frames() * 2; i++, s_n++) s_sum += (double)out[i] * out[i];
         pthread_mutex_unlock(&s_m);
@@ -100,6 +121,8 @@ int main(void) {
     pthread_create(&thread, NULL, audio, NULL);
     run(2);
     CHECK(g_app.part == 0 && g_app.sound == 0, "starts on part 1's JUNO");
+    CHECK(g_app.page == PAGE_HOME && g_app.home == HOME_MENU, "...and on HOME");
+    g_app.page = PAGE_SOUND;
 
     const float quiet = run(20);
     source_press(0, 0);
@@ -146,6 +169,33 @@ int main(void) {
     undo_step(true);
     run(1);
     CHECK(cell_on(5, 3) == !was, "...and redone");
+
+    // The grid and the roll at 1/32: two places to a step.
+    seq_set_quantize(SEQ_Q_32ND);
+    run(1);
+    const int n32 = g_app.pattern.count;
+    for (int c = 20; c < 24; c++) paint_cell(c, 4, true), run(1);
+    bool four = true;
+    for (int c = 20; c < 24; c++) four &= cell_on(c, 4);
+    CHECK(four && !cell_on(24, 4), "1/32 cells painted on the grid");
+    paint_cell(21, 4, false);
+    run(1);
+    CHECK(cell_on(20, 4) && !cell_on(21, 4) && cell_on(22, 4), "...and one taken away");
+    for (int c = 20; c < 24; c++) paint_cell(c, 4, false), run(1);
+    for (int c = 8; c < 12; c++) roll_press(c, 5, false, ROLL_TOOL_DRAW), roll_lift(ROLL_TOOL_DRAW), undo_touch_end(), run(1);
+    CHECK(g_app.pattern.count == n32 + 4, "1/32 notes drawn side by side on the roll");
+    roll_press(9, 5, false, ROLL_TOOL_DRAW);
+    roll_move(15, 5);
+    roll_lift(ROLL_TOOL_DRAW);
+    undo_touch_end();
+    run(1);
+    const SeqRollNote *moved = &g_app.pattern.notes[g_app.pattern.count - 3];
+    CHECK(moved->step == 7 && seq_note_late(moved->flags) == 8, "...and one moved to another half step");
+    for (int c = 8; c < 16; c++)
+        if (c == 8 || c == 10 || c == 11 || c == 15) roll_press(c, 5, false, ROLL_TOOL_DRAW), roll_lift(ROLL_TOOL_DRAW), undo_touch_end(), run(1);
+    CHECK(g_app.pattern.count == n32, "...and taken away");
+    seq_set_quantize(SEQ_Q_16TH);
+    run(1);
 
     // The roll: draw a note, stretch it, tap it away.
     const int had = g_app.pattern.count;
@@ -199,7 +249,7 @@ int main(void) {
     undo_before_edit();
     switch_part(1);
     g_app.groove_sounds = true;
-    groove_pick(GROOVE_BASS, 2);
+    groove_pick(1, GROOVE_BASS * GROOVES_PER_KIND + 1);  // TECHNO's ACID
     run(1);
     CHECK(seq_len(&g_app.pattern) == 32 && part_notes(1) > 10, "a two-bar bassline makes it two bars");
     CHECK(g_app.pattern.drums[16] == g_app.pattern.drums[0] && part_notes(0) == 2 * count_notes(&before, 0), "...and the rest repeats");
@@ -240,6 +290,64 @@ int main(void) {
     run(2);
     CHECK(!g_app.seq.playing, "it stops");
 
+    // BOUNCE: the drums become audio on the tape and carry on from there.
+    {
+        seq_set_bpm(240);  // a bar a second
+        seq_set_part_mute(0, true), seq_set_part_mute(1, true), seq_set_part_mute(2, true);
+        run(2);
+        int t = -1;
+        CHECK(bounce_state(MIX_DRUMS, NULL) == BOUNCE_LIVE, "the drums are live");
+        bounce(MIX_DRUMS);
+        run(30);
+        CHECK(g_app.seq.playing && bounce_state(MIX_DRUMS, &t) == BOUNCE_WAIT, "a bounce starts it playing, and waits");
+        run(60);
+        CHECK(bounce_state(MIX_DRUMS, NULL) == BOUNCE_REC && g_app.tape.recording, "...records the next time round");
+        run(60);
+        CHECK(bounce_state(MIX_DRUMS, NULL) == BOUNCE_ON_TAPE && ((g_app.seq.muted >> MIX_DRUMS) & 1u) && !g_app.tape.recording,
+              "...then the live drums are muted (%s)", g_app.notice);
+        CHECK(g_app.tape.loop[t] == 1 && g_app.tape.source[t] == MIX_DRUMS, "...and the tape loops their bar");
+        const float taped = run(60);
+        tape_mute(t, true);
+        run(5);
+        const float off = run(60);
+        tape_mute(t, false);
+        CHECK(taped > 300 && taped > off * 3, "they're heard from the tape (%.0f, without %.0f)", taped, off);
+        seq_set_bpm(120);
+        run(5);
+        CHECK(g_app.tape.bpm == 240, "the tape remembers its tempo");
+        CHECK(tape_bar_to_sample() && !strcmp(g_app.tape_sample, "TAPE 1 BAR 1"), "its bar saved as a sample: %s", g_app.tape_sample);
+        CHECK(tape_bar_to_sample() && !strcmp(g_app.tape_sample, "TAPE 1 BAR 1-2"), "...and again, next to it");
+        const int part = g_app.part, sound = g_app.parts[2].sound;
+        tape_bar_use(2);
+        CHECK(g_app.part == 2 && g_app.sound == sound_sample_index() && fabsf(g_app.part_sample_secs[2] - 2.0f) < 0.02f,
+              "...onto part 3, as long as it is at this tempo (%.2f s)", g_app.part_sample_secs[2]);
+        select_sound(sound);
+        switch_part(part);
+        bounce(MIX_DRUMS);
+        run(2);
+        CHECK(bounce_state(MIX_DRUMS, NULL) == BOUNCE_LIVE && !((g_app.seq.muted >> MIX_DRUMS) & 1u) && g_app.tape.muted[t], "live again");
+        // Stopping half way leaves nothing behind.
+        bounce(MIX_DRUMS);
+        run(5);
+        start_pressed();
+        run(5);
+        CHECK(!g_app.tape.used[t] && bounce_state(MIX_DRUMS, NULL) == BOUNCE_LIVE && !g_app.tape.bounce, "stopped, a bounce leaves nothing");
+        bounce(1);
+        run(2);
+        const bool nothing = part_notes(1) == 0;
+        CHECK(nothing == !g_app.tape.bounce, "a part with no notes has nothing to bounce");
+        if (!nothing) bounce(1);
+        if (g_app.seq.playing) start_pressed();
+        run(2);
+        // For the song: a taped loop that comes back with it.
+        seq_set_bpm(240);
+        bounce(TAPE_SRC_ALL);
+        run(150);
+        CHECK(bounce_state(TAPE_SRC_ALL, &t) == BOUNCE_ON_TAPE && (g_app.seq.muted & 0xF) == 0xF, "everything onto the tape");
+        start_pressed();
+        run(2);
+    }
+
     // A song, saved, changed and loaded back.
     change_key(5, 1);
     seq_set_bpm(97);
@@ -256,10 +364,66 @@ int main(void) {
     run(4);
     CHECK(g_app.seq.bpm == 97 && g_app.key_root == 5 && g_app.key_scale == 1, "its tempo and key are back");
     CHECK(fabsf(g_app.mix[1].level - 0.3f) < 0.01f, "its mix is back");
+    CHECK(g_app.tape.bpm == 240 && bounce_state(TAPE_SRC_ALL, NULL) == BOUNCE_ON_TAPE && g_app.tape.loop[0] == 1,
+          "its tape is back, at its tempo and looping");
     CHECK(g_app.parts[0].sound == 2 && cell_on(5, 3) == !was, "its sounds and pattern are back");
 
+    // The options are the app's, not the song's.
+    run(2);
+    run(40);  // (it looks every half second)
+    const bool dirty = g_app.song_dirty;
     theme_next();
-    CHECK(s_theme == 1, "the next theme");
+    run(40);  // (it looks every half second)
+    CHECK(s_theme == 1 && g_app.song_dirty == dirty, "the next theme; the song's as saved as it was");
+    CHECK(song_load_selected(), "load the song again");
+    run(4);
+    CHECK(s_theme == 1, "...and the theme stays");
+    for (int o = 0; o < OPTION_COUNT; o++) {
+        char was_value[24];
+        snprintf(was_value, sizeof(was_value), "%s", option_value(o));
+        option_step(o, 1);
+        const bool changed = strcmp(was_value, option_value(o)) != 0;
+        option_step(o, -1);
+        CHECK(changed && !strcmp(was_value, option_value(o)), "%s: %s, and back", option_name(o), was_value);
+    }
+    option_step(OPT_CLICK, 1);
+    option_step(OPT_COUNT_IN, 1);
+    option_step(OPT_MOTION, 1);
+    run(40);
+    char saved[128] = "";
+    FILE *cfg = fopen(STORAGE_DIR "/options.cfg", "r");
+    if (cfg) saved[fread(saved, 1, sizeof(saved) - 1, cfg)] = 0, fclose(cfg);
+    CHECK(!strcmp(saved, "theme=1\nclick=1\ncount=1\ncalm=1\nskip_home=0\n"), "the options are kept");
+    if (g_app.seq.playing) start_pressed();
+    run(2);
+    if (!g_app.seq.recording) record_toggle();
+    start_pressed();
+    run(4);
+    CHECK(g_app.seq.count == 4, "a recording counts in");
+    start_pressed();
+    record_toggle();
+    run(2);
+
+    // Your mixes.
+    mkdir(STORAGE_DIR "/mixes", 0777);
+    static int16_t tone[2 * 44100];
+    for (int i = 0; i < 2 * 44100; i++) tone[i] = (int16_t)(8000 * sinf(i * 0.05f));
+    wav_write(STORAGE_DIR "/mixes/A MIX.wav", tone, 2 * 44100, 44100);
+    home_open(HOME_MIXES);
+    CHECK(g_app.mix_count == 1 && !strcmp(g_app.mixes[0].name, "A MIX") && g_app.mixes[0].secs == 2, "a mix is listed");
+    mix_toggle(0);
+    const float mixed = run(20);
+    CHECK(g_app.mix_now.playing && mixed > 1000, "...and plays (%.0f)", mixed);
+    home_open(HOME_MENU);
+    run(2);
+    CHECK(!g_app.mix_now.playing, "...until you leave the list");
+    home_open(HOME_MIXES);
+    mix_remove(0);
+    CHECK(g_app.mix_count == 0, "...and goes");
+    home_new_song();
+    run(4);
+    CHECK(g_app.page == PAGE_SOUND && g_app.song_name[0] == 0, "NEW SONG, from the menu");
+    CHECK(!strcmp(app_version(), "DEV BUILD"), "a dev build says so");
     s_quit = true;
     pthread_join(thread, NULL);
     core_exit();

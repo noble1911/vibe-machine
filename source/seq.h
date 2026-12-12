@@ -55,6 +55,13 @@ typedef struct {
 // 1/32 records the notes between the steps like this). A one-step one
 // sounds for a 32nd, and cuts the part's own short notes from that step.
 #define SEQ_NOTE_HALF 2
+// The top four bits: how far into its step the note starts, in sixteenths
+// of it (QUANTIZE off, or triplets).
+#define SEQ_NOTE_LATE_SHIFT 4
+static inline int seq_note_late(int flags) { return (flags & SEQ_NOTE_HALF) ? 8 : (flags >> SEQ_NOTE_LATE_SHIFT) & 15; }
+
+// QUANTIZE: what live recording lands on.
+typedef enum { SEQ_Q_OFF, SEQ_Q_32ND, SEQ_Q_16T, SEQ_Q_16TH, SEQ_Q_8T, SEQ_Q_8TH, SEQ_Q_4TH, SEQ_Q_COUNT } SeqQuantize;
 
 typedef struct {
     uint8_t len;                   // steps: 16, 32 or 64 (0 counts as 16)
@@ -67,7 +74,29 @@ typedef struct {
     uint8_t fx[SEQ_STEPS_MAX], fx_x[SEQ_STEPS_MAX], fx_y[SEQ_STEPS_MAX];
     // PUNCH-ins sequenced per step: bit k = PunchKind k is on for that step.
     uint16_t punch[SEQ_STEPS_MAX];
+    // How far into the step each drum lane's hit comes: four bits a lane
+    // (lane 0 lowest), in sixteenths of the step.
+    uint32_t late[SEQ_STEPS_MAX];
+    // A lane can hit twice in a step (a 1/32 roll, triplets): where the second
+    // one comes, the same way; 0 is none (it's after the first).
+    uint32_t again[SEQ_STEPS_MAX];
 } SeqPattern;
+static inline int seq_drum_late(const SeqPattern *p, int step, int lane) { return (int)((p->late[step] >> (4 * lane)) & 15u); }
+static inline int seq_drum_again(const SeqPattern *p, int step, int lane) { return (int)((p->again[step] >> (4 * lane)) & 15u); }
+// The lane's hits on that step, in sixteenths of it: how many (0..2).
+static inline int seq_drum_hits(const SeqPattern *p, int step, int lane, int at[2]) {
+    if (!((p->drums[step] >> lane) & 1u)) return 0;
+    at[0] = seq_drum_late(p, step, lane);
+    at[1] = seq_drum_again(p, step, lane);
+    return at[1] ? 2 : 1;
+}
+
+// Places in a pattern, counted in sixteenths of a step: SEQ_SUB to a step.
+#define SEQ_SUB 16
+// The grid to write on that goes with a QUANTIZE: cells in a bar. (Wider than
+// a step, or OFF: the steps.) And where a cell starts.
+static inline int seq_grid_cells(int q) { return q == SEQ_Q_32ND ? 32 : q == SEQ_Q_16T ? 24 : q == SEQ_Q_8T ? 12 : SEQ_STEPS; }
+static inline int seq_cell_pos(int cell, int cells) { return (cell * SEQ_STEPS * SEQ_SUB + cells / 2) / cells; }
 
 static inline int seq_len(const SeqPattern *p) { return p->len ? p->len : SEQ_STEPS; }
 static inline int seq_bars(const SeqPattern *p) { return seq_len(p) / SEQ_STEPS; }
@@ -104,6 +133,7 @@ typedef struct {
     int arr_rep;     // which repeat of it (0-based)
     uint32_t ends;   // bumps each time an arrangement plays to its end and stops
     uint8_t slot_bars[SEQ_SLOTS];  // each slot's length in bars
+    int count;       // counting in: beats to go before it starts (4..1), else 0
 } SeqStatus;
 
 // The arpeggiator: plays the notes you hold one at a time, on the
@@ -138,18 +168,28 @@ typedef struct {
     uint16_t punch;
     uint8_t fx, fx_x, fx_y;  // the fired step's recorded FX-pad move (fx: FxKind + 1, or 0)
     int bpm;
+    int bars;                // the pattern's length
+    bool recording;
+    int count;               // counting in: beats to go (4..1), else 0 (`playing` is false meanwhile)...
+    bool counted;            // ...and one of them starts in this block
 } SeqClock;
 SeqClock seq_clock(void);
 
 // --- UI thread -----------------------------------------------------------
 void seq_toggle_play(void);
 void seq_set_recording(bool on);
+// Starting with recording on: count a bar first (off to begin with).
+void seq_set_count_in(bool on);
 void seq_set_bpm(int bpm);
 void seq_set_swing(float swing);
 void seq_set_song(bool on);
 void seq_set_arrangement(const SeqArrangement *a);
 void seq_get_arrangement(SeqArrangement *out);
 void seq_set_part_mute(int part, bool muted);  // part PARTS = the drums
+// Mute these parts as well (bit n = part n, bit PARTS = the drums) exactly
+// when the pattern next starts again: something else (the tape) takes over
+// on that beat. 0, or stopping, forgets it.
+void seq_mute_next(uint8_t parts);
 void seq_clear(void);                       // the current slot
 void seq_reset(void);  // a new song: empty slots, starter groove in A, no swing / song
 void seq_set_pattern(const SeqPattern *p);  // the current slot
@@ -169,6 +209,9 @@ void seq_select_slot(int slot);
 void seq_copy_to_slot(int slot);
 
 void seq_set_drum(int step, int lane, bool on);
+// The same anywhere: a hit at `pos` (in SEQ_SUBs), and none from `from` up to `to`.
+void seq_put_drum(int pos, int lane);
+void seq_take_drums(int from, int to, int lane);
 void seq_set_accent(int step, bool on);
 // The grid's synth row for one part: replace whatever that part starts on
 // `step` with `note` (one step long), or clear it (note NULL or count 0).
@@ -178,6 +221,9 @@ void seq_set_synth(int part, int step, const SeqNote *note);
 // stay valid until a note is removed.
 int seq_roll_add(int part, int step, int pitch, int len, int vel);  // index, or -1 if full
 void seq_roll_set(int index, int step, int pitch, int len);
+// The same at `pos`, which may be part way into a step (in SEQ_SUBs).
+int seq_roll_add_at(int part, int pos, int pitch, int len, int vel);
+void seq_roll_set_at(int index, int pos, int pitch, int len);
 void seq_roll_remove(int index);
 void seq_roll_set_vel(int index, int vel);  // 1..255
 void seq_roll_set_flags(int index, int flags);
@@ -196,8 +242,15 @@ void seq_map_pitches(uint8_t parts, int (*map)(int pitch, void *ctx), void *ctx)
 // notes are taken as that part's); drums and accents come from `p` too.
 void seq_set_part_pattern(int part, const SeqPattern *p);
 
+// QUANTIZE (a SeqQuantize; 1/16 to start with): where live recording puts
+// things. And the same for what's in the current slot already: `part`'s notes,
+// or (PARTS) the drums, move to the nearest place on the grid (OFF: nothing).
+void seq_set_quantize(int q);
+int seq_quantize(void);
+void seq_quantize_part(int part, int q);
+
 // Live recording (only acts while playing and recording): the hit lands on
-// the step nearest to what the player heard when they pressed. Synth notes
+// the place nearest to what the player heard when they pressed. Synth notes
 // are as long as you hold them: call seq_record_release() with the same
 // note when the key comes up.
 // The clock runs ahead of the speaker by the audio queued for output: the

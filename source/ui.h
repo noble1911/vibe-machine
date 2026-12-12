@@ -28,7 +28,7 @@
 #define KEYS_H 66
 #define KEY_W (BOTTOM_W / MUSIC_KEYS)
 
-// SOUND page: four vertical sliders and a theme button.
+// SOUND page: four vertical sliders and the MENU button.
 #define SLIDER_X0 8
 #define SLIDER_W 46
 #define SLIDER_GAP 16
@@ -56,10 +56,10 @@ typedef enum {
     SND_HIT_ARP_RATE,
     SND_HIT_ARP_OCT,
 } SoundRowHit;
-#define THEME_X 262
-#define THEME_Y 46
-#define THEME_W 52
-#define THEME_H 62
+#define MENU_X 262
+#define MENU_Y 46
+#define MENU_W 52
+#define MENU_H 62
 
 // SEQ page: transport stickers in the tab row, then the step grid
 // (one synth row above eight drum lanes).
@@ -150,9 +150,13 @@ typedef enum {
 // SOUND (takes the sound too) and the close box, then 2 x 6 names.
 #define GRV_HEAD_Y 26
 #define GRV_HEAD_H 15
-#define GRV_TAB_X0 4
-#define GRV_TAB_W 48
-#define GRV_TAB_PITCH 50
+#define GRV_PREV_X 4      // < GENRE >
+#define GRV_ARROW_W 18
+#define GRV_NAME_X 24
+#define GRV_NAME_W 96
+#define GRV_NEXT_X 122
+#define GRV_BPM_X 146     // that genre's tempo: tap to take it
+#define GRV_BPM_W 58
 #define GRV_SND_X 210
 #define GRV_SND_W 76
 #define GRV_CLOSE_X 292
@@ -163,7 +167,19 @@ typedef enum {
 #define GRV_H 14
 #define GRV_PITCH_X 157
 #define GRV_PITCH_Y 16
-typedef enum { GRV_HIT_NONE = -1, GRV_HIT_CLOSE, GRV_HIT_SOUND, GRV_HIT_TAB, GRV_HIT_ROW = GRV_HIT_TAB + 4 } GrooveHit;
+typedef enum { GRV_HIT_NONE = -1, GRV_HIT_CLOSE, GRV_HIT_SOUND, GRV_HIT_PREV, GRV_HIT_NEXT, GRV_HIT_BPM, GRV_HIT_ROW } GrooveHit;
+// The QUANTIZE sheet: a chip for each SeqQuantize, and what's there already
+// moved onto the grid (this part's notes, the drums).
+#define QNT_X0 4
+#define QNT_W 41
+#define QNT_PITCH 45
+#define QNT_Y 48
+#define QNT_H 20
+#define QNT_TIDY_Y 108
+#define QNT_TIDY_H 20
+#define QNT_TIDY_W 152
+#define QNT_TIDY_PITCH 157
+typedef enum { QNT_HIT_NONE = -1, QNT_HIT_CLOSE, QNT_HIT_PART, QNT_HIT_DRUMS, QNT_HIT_GRID } QuantHit;
 
 // SYNTH page: part stickers in the tab row (tap: pick, hold: mute).
 #define PART_TAB_X0 136
@@ -362,7 +378,15 @@ typedef enum {
 #define TAPE_WIN_Y 26
 #define TAPE_WIN_W 234
 #define TAPE_WIN_H 80
-#define TAPE_WIN_SECONDS 8.0f  // seconds of tape visible in the window
+#define TAPE_WIN_BARS 4.0f  // bars of tape visible in the window
+// TOOLS, over the window: bounce to tape; the track's loop, a bar to a
+// sample; that sample onto a part.
+#define TAPE_TOOL_X 126      // the chips, right of each row's label
+#define TAPE_TOOL_PITCH 37
+#define TAPE_TOOL_W 34
+#define TAPE_TOOL_Y 31
+#define TAPE_TOOL_ROW 24
+#define TAPE_TOOL_H 19
 #define TAPE_BTN_Y 110
 #define TAPE_BTN_H 22
 #define TAPE_REW_X 82
@@ -371,7 +395,7 @@ typedef enum {
 #define TAPE_BTN_W 32
 #define TAPE_TIME_X 190
 #define TAPE_TIME_W 84
-#define TAPE_SMP_X 278      // SAMPLE: the bar under the playhead -> the MIC sound
+#define TAPE_SMP_X 278      // TOOLS
 #define TAPE_SMP_W 38
 #define TAPE_SPEED_Y 136
 #define TAPE_SPEED_H 22
@@ -417,10 +441,10 @@ typedef enum {
     MIX_HIT_KNOB,  // + knob
 } MixHit;
 
-// SOUND page: SONGS button under THEME.
-#define SONGS_BTN_X THEME_X
+// SOUND page: SONGS button under MENU.
+#define SONGS_BTN_X MENU_X
 #define SONGS_BTN_Y 136
-#define SONGS_BTN_W THEME_W
+#define SONGS_BTN_W MENU_W
 #define SONGS_BTN_H 22
 // SONGS page: the list (with scroll stickers) and a column of buttons.
 #define SONG_LIST_X 4
@@ -449,6 +473,32 @@ typedef enum {
     SONG_HIT_CONFIRM,  // the "replace?" card while it is up
     SONG_HIT_ROW,      // + visible row index
 } SongHit;
+// HOME (the main menu): its own whole screen, no tabs and no keys.
+#define HOME_BACK_W 64      // MENU, top left of the pages under it
+#define HOME_BACK_H 20
+#define HOME_OPT_Y0 34      // OPTIONS: a row each; the left half steps back, the right half on
+#define HOME_OPT_PITCH 40
+#define HOME_MIX_Y0 34      // YOUR MIXES: the list, and its scroll stickers
+#define HOME_MIX_ROWS 7
+#define HOME_MIX_PITCH 29
+#define HOME_SCROLL_X 282
+#define HOME_DEL_X 232
+#define HOME_DEL_W 80
+typedef enum {
+    HOME_HIT_NONE = -1,
+    HOME_HIT_CONTINUE,
+    HOME_HIT_NEW,
+    HOME_HIT_LOAD,
+    HOME_HIT_MIXES,
+    HOME_HIT_OPTIONS,
+    HOME_HIT_ABOUT,
+    HOME_HIT_BACK,
+    HOME_HIT_UP,
+    HOME_HIT_DOWN,
+    HOME_HIT_DELETE,
+    HOME_HIT_ROW,  // + the option, or the row of the list
+} HomeHit;
+
 #define SONG_CONFIRM_X 10
 #define SONG_CONFIRM_Y 44
 #define SONG_CONFIRM_W 184
@@ -462,7 +512,7 @@ typedef enum {
     TAPE_HIT_LINK,
     TAPE_HIT_WINDOW,
     TAPE_HIT_SPEED,
-    TAPE_HIT_SAMPLE,
+    TAPE_HIT_TOOLS,
     TAPE_HIT_TRACK,  // + track index
     TAPE_HIT_MUTE = TAPE_HIT_TRACK + TAPE_TRACKS,  // + track index
     TAPE_HIT_SOURCE = TAPE_HIT_MUTE + TAPE_TRACKS,  // + track index
@@ -484,6 +534,7 @@ void ui_exit(void);
 // Switch colour theme (wraps around). Rebuilds the patterns.
 void ui_set_theme(int index);
 int ui_theme_count(void);
+const char *ui_theme_name(int index);
 
 // Once per frame, before drawing: clears text, advances animation.
 void ui_update(const AppState *app, const AudioStats *stats);
@@ -496,6 +547,9 @@ void ui_draw_bottom(const AppState *app);
 // bursts, and what FX and PUNCH do to them. (The phone UI's visualiser.)
 void ui_draw_scene(const AppState *app, const int16_t *scope, float eye);
 
+// The big title, a letter `pitch` wide, centred on cx.
+void ui_title(float cx, float y, float pitch, bool two_lines);
+
 // Tell the visuals a key was struck (spawns a burst of motifs).
 void ui_key_struck(int key, PlayMode mode);
 // A smaller burst for a hit fired by the sequencer.
@@ -504,12 +558,13 @@ void ui_seq_struck(int key, bool drum);
 // Hit tests in bottom-screen pixels. Return -1 / false when nothing is hit.
 int ui_hit_slider(int x, int y);
 int ui_hit_key(int x, int y);
-bool ui_hit_theme(int x, int y);
+bool ui_hit_menu(int x, int y);  // the SOUND page's MENU button
 int ui_hit_sound_rows(int x, int y);  // the SOUND page's KEY / ARP rows: a SoundRowHit
 int ui_hit_tab(int x, int y);  // a Page, or -1
 SeqButton ui_hit_seq_button(int x, int y);
 // row 0 is the synth row, rows 1..8 are drum lanes 0..7, SEQ_ROW_ACCENT accents.
-bool ui_hit_seq_cell(int x, int y, int *step, int *row);
+// cells: how many the bar is drawn with (the synth and accent rows: always the steps)
+bool ui_hit_seq_cell(int x, int y, int cells, int *cell, int *row);
 int ui_hit_seq_slot(int x, int y);  // 0..7, SEQ_HIT_SONG, SEQ_HIT_SWING or -1
 float ui_swing_at(int x);           // swing strip position -> 0..SEQ_SWING_MAX
 bool ui_hit_roll_toggle(int x, int y);
@@ -517,12 +572,13 @@ int ui_hit_roll_part(int x, int y);     // part 0..PARTS-1, or -1
 int ui_hit_part_tab(int x, int y);      // SYNTH page part sticker, or -1
 bool ui_hit_seq_part_chip(int x, int y);  // the grid's synth-row chip
 bool ui_hit_roll_keys(int x, int y);
-int ui_hit_groove(int x, int y);  // the pattern library: a GrooveHit (tabs and rows offset by index)
+int ui_hit_groove(int x, int y);  // the pattern library: a GrooveHit (rows offset by index)
+int ui_hit_quant(int x, int y);   // a QuantHit (the grids offset by index)
 int ui_hit_arr(int x, int y);  // SONG sheet: an ArrHit
 // Roll cell under (x, y): step 0..15 and row 0..ROLL_ROWS-1 counted up from
 // the bottom. The clamped form always answers (for drags off the edge).
-bool ui_roll_cell(int x, int y, int *step, int *row);
-void ui_roll_cell_clamped(int x, int y, int *step, int *row);
+bool ui_roll_cell(int x, int y, int cells, int *cell, int *row);
+void ui_roll_cell_clamped(int x, int y, int cells, int *cell, int *row);
 int ui_hit_sound_tile(int x, int y, int page);  // the sound tapped on that page, or -1
 int ui_hit_synth_extra(int x, int y);   // PRESETS / EDIT tiles: a SynHit
 int ui_hit_edit(int x, int y);          // the EDIT view's header: an EditHit
@@ -552,8 +608,18 @@ bool ui_hit_songs_button(int x, int y);  // on the SOUND page
 // MIX page: a MixHit (knobs offset by MixKnob), and the strip it is on.
 int ui_hit_mix(int x, int y, int *strip);
 bool ui_hit_mixdown(int x, int y);
+int ui_hit_home(int x, int y);  // HOME, whichever view is up: a HomeHit
 int ui_hit_songs(int x, int y, bool confirming);  // a SongHit (rows offset by index)
-int ui_hit_tape(int x, int y);  // a TapeHit (tracks / mutes offset by index)
+int ui_hit_tape(int x, int y);
+// The open TOOLS sheet.
+enum {
+    TAPE_TOOL_NONE = -1,
+    TAPE_TOOL_BOUNCE,  // + part 0..2, MIX_DRUMS, then everything
+    TAPE_TOOL_LOOP = TAPE_TOOL_BOUNCE + TAPE_SOURCES + 1,
+    TAPE_TOOL_SAMPLE,
+    TAPE_TOOL_USE,     // + part
+};
+int ui_hit_tape_tools(int x, int y);  // a TapeHit (tracks / mutes offset by index)
 float ui_tape_speed_at(int x);  // speed strip position -> -2..2 (snaps to -1, 0, 1)
 // The TAPE page shows REC armed and the speed knob from these.
 void ui_tape_ui_state(bool armed, float speed);

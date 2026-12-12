@@ -14,6 +14,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "core.h"
 #include "motif.h"
 #include "patch_names.h"
 #include "shapes.h"
@@ -142,8 +143,9 @@ void ui_top_update(const AppState *app, const AudioStats *stats) {
     s_time_acc += speed;
     while (s_time_acc >= 1.0f) {
         s_time_acc -= 1.0f;
-        for (int i = 0; i < BIG_TRIS; i++) s_big[i].angle += s_big[i].spin * dir;
-        for (int i = 0; i < TOP_MOTIFS; i++) {
+        const bool calm = app->opt.calm;  // (only the bursts move)
+        for (int i = 0; i < BIG_TRIS && !calm; i++) s_big[i].angle += s_big[i].spin * dir;
+        for (int i = 0; i < TOP_MOTIFS && !calm; i++) {
             Motif *m = &s_motifs[i];
             m->vx *= dir, m->vy *= dir, m->spin *= dir;
             motif_step(m, TOP_W, TOP_H);
@@ -388,6 +390,35 @@ static void draw_song_name(const AppState *app) {
     }
 }
 
+// The theme's name as it changes, the count before a recording, and "no audio".
+static void draw_cards(const AppState *app) {
+    const Theme *t = ui_theme();
+    if (s_toast > 0) {
+        int age = TOAST_FRAMES - s_toast;
+        float drop = age < 10 ? (10 - age) * 4.0f : 0.0f;
+        float y = 62 - drop;
+        sh_card(90, y, 220, 46, rgba(t->pal[1], 0xFF), rgba(t->ink, 0xFF), 4);
+        uint32_t ink = ink_on(t, t->pal[1]);
+        ui_text(200, y + 4, 0.4f, rgba(ink, 0xFF), C2D_AlignCenter, "THEME %d / %d", ui_theme_index() + 1,
+                ui_theme_count());
+        ui_text(200, y + 18, 0.75f, rgba(ink, 0xFF), C2D_AlignCenter, "%s", t->name);
+    }
+
+    if (!app->audio_ok) {
+        sh_card(70, 120, TOP_W - 140, 52, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 4);
+        sh_rect(72, 122, TOP_W - 144, 13, rgba(t->pal[0], 0xFF));
+        ui_text(78, 121, 0.4f, rgba(ink_on(t, t->pal[0]), 0xFF), 0, "ERROR");
+        ui_text(TOP_W / 2.0f, 138, 0.48f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter,
+                "No audio: DSP firmware missing");
+        ui_text(TOP_W / 2.0f, 154, 0.4f, rgba(ink_on(t, t->card), 0xC0), C2D_AlignCenter,
+                "Copy dspfirm.cdc to sdmc:/3ds/");
+    }
+    if (app->seq.count > 0) {
+        sh_card(164, 66, 72, 72, rgba(t->pal[0], 0xFF), rgba(t->ink, 0xFF), 5);
+        ui_text(200, 74, 1.8f, rgba(ink_on(t, t->pal[0]), 0xFF), C2D_AlignCenter, "%d", app->seq.count);
+    }
+}
+
 static void draw_hud(const AppState *app, const AudioStats *stats) {
     const Theme *t = ui_theme();
     draw_title();
@@ -450,9 +481,10 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
     const TapeStatus *tp = &app->tape;
     if (tp->playing || tp->used[0] || tp->used[1] || tp->used[2] || tp->used[3]) {
         // Tape counter in the title bar, with a blinking dot while recording.
-        int whole = (int)tp->seconds;
-        ui_text(wx + ww - 8, wy + 1, 0.4f, rgba(ink_on(t, t->pal[0]), 0xFF), C2D_AlignRight, "TAPE %d  %02d:%02d.%d %s",
-                tp->track + 1, whole / 60, whole % 60, (int)((tp->seconds - whole) * 10),
+        int tape_bar, tape_beat;
+        tape_where(&tape_bar, &tape_beat);
+        ui_text(wx + ww - 8, wy + 1, 0.4f, rgba(ink_on(t, t->pal[0]), 0xFF), C2D_AlignRight, "TAPE %d  BAR %d.%d %s",
+                tp->track + 1, tape_bar, tape_beat,
                 tp->recording ? "REC" : tp->playing ? (tp->speed < 0 ? "REV" : "PLAY") : "");
         if (tp->recording && ((s_frame / 12) & 1)) sh_circle(wx + ww - 150, wy + 8.5f, 3.5f, rgba(t->ink, 0xFF));
     } else {
@@ -498,26 +530,6 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
         }
     }
 
-    if (s_toast > 0) {
-        int age = TOAST_FRAMES - s_toast;
-        float drop = age < 10 ? (10 - age) * 4.0f : 0.0f;
-        float y = 62 - drop;
-        sh_card(90, y, 220, 46, rgba(t->pal[1], 0xFF), rgba(t->ink, 0xFF), 4);
-        uint32_t ink = ink_on(t, t->pal[1]);
-        ui_text(200, y + 4, 0.4f, rgba(ink, 0xFF), C2D_AlignCenter, "THEME %d / %d", ui_theme_index() + 1,
-                ui_theme_count());
-        ui_text(200, y + 18, 0.75f, rgba(ink, 0xFF), C2D_AlignCenter, "%s", t->name);
-    }
-
-    if (!app->audio_ok) {
-        sh_card(70, 120, TOP_W - 140, 52, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 4);
-        sh_rect(72, 122, TOP_W - 144, 13, rgba(t->pal[0], 0xFF));
-        ui_text(78, 121, 0.4f, rgba(ink_on(t, t->pal[0]), 0xFF), 0, "ERROR");
-        ui_text(TOP_W / 2.0f, 138, 0.48f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter,
-                "No audio: DSP firmware missing");
-        ui_text(TOP_W / 2.0f, 154, 0.4f, rgba(ink_on(t, t->card), 0xC0), C2D_AlignCenter,
-                "Copy dspfirm.cdc to sdmc:/3ds/");
-    }
 }
 
 // The scene's reaction to the FX page (drawn over the scene, under the HUD).
@@ -671,7 +683,9 @@ void ui_draw_scene(const AppState *app, const int16_t *scope, float eye) {
 
 void ui_draw_top(const AppState *app, const AudioStats *stats, const int16_t *scope, float eye) {
     ui_draw_scene(app, scope, eye);
-    draw_hud(app, stats);
+    if (app->page == PAGE_HOME) ui_title(TOP_W / 2.0f + shift(eye, -0.5f), 22, 32, false);
+    else draw_hud(app, stats);
+    draw_cards(app);
     draw_caption(app);
     draw_notice(app);
 }

@@ -66,7 +66,7 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
   `make -C tests`: the probe fails if a sound is silent or a macro has no
   audible effect. AMY evaluates `mod0`/`mod1` once per block, so use
   `ALGO` operators (not mod-source FM) for audio-rate FM.
-- `fx.c`, `punch.c`, `tape.c`, `dice.c`, `grooves.c`, `storage.c`, `sampler.c`, `wav.c` and `seq.c`
+- `fx.c`, `punch.c`, `tape.c`, `dice.c`, `grooves.c`, `storage.c`, `sampler.c`, `wav.c`, `click.c`, `mixes.c` and `seq.c`
   must keep building on a PC (seq.c switches its lock on `__3DS__`):
   `make -C tests` runs probes for all of them. Timing changes to the
   sequencer must keep `tests/seq_probe` passing.
@@ -79,7 +79,7 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
   `source/` needs a shim version too, or the Android build breaks (CI's
   `android` job). The phone's UI is `android/phone/`: immediate mode, theme
   colours only and always through `hue()` (never white on a white card), buttons
-  `OFF` / `ON` for switches and `ACT` for actions, one `FILE_ID` per file, and no 3DS buttons. Keep `#ifdef __ANDROID__` in `source/` to a minimum. The
+  `OFF` / `ON` for switches and `ACT` for actions, each group of controls in a `section()` panel, one `FILE_ID` per file, and no 3DS buttons. Keep `#ifdef __ANDROID__` in `source/` to a minimum. The
   release signing key is in the repo secrets (`VM_KEYSTORE_*`); never
   commit a keystore.
 - Original visual design only: no copying another product's graphics,

@@ -78,6 +78,10 @@ CFLAGS	:=	-g -Wall -O2 -mword-relocations \
 			$(ARCH)
 
 CFLAGS	+=	$(INCLUDE) -D__3DS__ $(AMY_DEFINES)
+# HOME's ABOUT shows it: a release's tag, or nothing (a dev build).
+ifdef VM_VERSION
+CFLAGS	+=	-DVM_VERSION='"$(VM_VERSION)"'
+endif
 ifdef DEMO
 # Screenshot/attract build: cycles themes and plays silent notes by itself.
 CFLAGS	+=	-DVM_DEMO

@@ -269,9 +269,9 @@ static void sound_tiles(R r, int cols) {
 
 static void sub_sound(R r) {
     if (g_phone.wide) {
-        sound_tiles(cut_left(&r, r.w * 0.42f, GAP), 3);
+        sound_tiles(panel(cut_left(&r, r.w * 0.58f, 12), NULL), 5);
     } else {
-        sound_tiles(cut_top(&r, fminf(6 * 38, r.h * 0.52f), GAP), 4);
+        sound_tiles(section(&r, fminf(6 * 36, r.h * 0.52f), "ALL THE SOUNDS"), 4);
     }
     const Sound *s = sound_get(g_app.sound);
     if (s->kind == SOUND_BANK) patch_list(r);
@@ -284,8 +284,8 @@ static void sub_sound(R r) {
 // --------------------------------------------------- the EDIT layer's tabs
 
 static void split(R *r, R *controls, float h) {  // the picture, and the sliders under (or beside) it
-    if (g_phone.wide) *controls = cut_right(r, r->w * 0.48f, GAP);
-    else *controls = cut_bottom(r, h, GAP);
+    if (g_phone.wide) *controls = panel(cut_right(r, r->w * 0.48f, 12), NULL);
+    else *controls = section_bottom(r, h, NULL);
 }
 
 static void sub_env(R r) {
@@ -435,7 +435,7 @@ static void sub_voice(R r) {
 
 static void kit_page(R r) {
     const Theme *t = ui_theme();
-    R head = cut_top(&r, 42, GAP);
+    R head = section(&r, 40, g_phone.wide ? NULL : "DRUM KIT");
     if (icon_button(ID(0), cut_left(&head, 46, 2), hue(3), ACT, IC_LEFT)) kit_change(-1);
     if (icon_button(ID(1), cut_right(&head, 46, 2), hue(3), ACT, IC_RIGHT)) kit_change(1);
     card(head, t->card, false);
@@ -444,9 +444,9 @@ static void kit_page(R r) {
 
     // The picked lane: its sample, tune and level.
     R ed;
-    if (g_phone.wide) ed = cut_right(&r, r.w * 0.45f, GAP);
-    else ed = cut_bottom(&r, 4 * 48, GAP);
     const int l = g_app.kit_lane;
+    if (g_phone.wide) ed = panel(cut_right(&r, r.w * 0.45f, 12), drum_lane_name(l));
+    else ed = section_bottom(&r, 4 * 44, drum_lane_name(l));
     const DrumLane *d = &g_app.kit.lane[l];
     const uint32_t face = hue(l + l / 2);
     R a = row(ed, 4, 0, GAP);
@@ -511,12 +511,9 @@ void page_sound(R r) {
         return;
     }
     static const char *const kSub[SUBS] = {"SOUND", "SHAPE", "FILTER", "LFO", "VOICE"};
-    R top = cut_top(&r, 42, GAP), subs;
-    if (g_phone.wide) {
-        subs = cut_right(&top, top.w * 0.5f, GAP);
-    } else {
-        subs = cut_top(&r, 40, GAP);
-    }
+    R top = section(&r, 40, g_phone.wide ? NULL : "SOUND"), subs;
+    if (g_phone.wide) subs = cut_right(&top, top.w * 0.5f, 14);
+    else subs = section(&r, 38, "WHAT TO CHANGE");
     for (int k = 0; k < SUBS; k++)
         if (button_now(ID(k), col(subs, SUBS, k, 4), hue(4), s_sub == (Sub)k, kSub[k])) s_sub = (Sub)k;
     if (button(ID(0), cut_right(&top, 70, GAP), hue(3), ACT, "SAVED")) library_open(LIB_SOUNDS, -1);

@@ -52,6 +52,9 @@ typedef struct {
     SampleEdit sample_edit;  // the MIC sound's START / END / CHOP
     SeqArrangement arr;      // the SONG sheet
     uint8_t tape_muted;      // bit t = tape track t muted
+    int tape_bpm;                    // the tempo the tape was recorded at (0: nothing on it, or an older song)
+    uint8_t tape_loop[TAPE_TRACKS];  // bars each track loops, 0 = the whole tape
+    int quantize;                    // a SeqQuantize
     uint8_t key_root, key_scale;  // the song's key
     SeqArp arp;
     bool old_mic_macros;     // loaded from before MIC's first macro became DECAY (not saved)

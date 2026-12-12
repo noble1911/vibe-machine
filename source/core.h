@@ -34,6 +34,23 @@ void core_exit(void);         // saves, and stops the sound
 
 void notice(const char *msg);  // a short message over the screen
 int theme_next(void);          // switch to the next theme
+void theme_step(int dir);
+
+// ------------------------------------------------------------------- HOME
+// VM_VERSION comes from the build: a release's tag ("v0.3.1-beta").
+const char *app_version(void);  // "VERSION 0.3.1-BETA", or "DEV BUILD"
+#define APP_WEBSITE "github.com/noble1911/vibe-machine"
+void home_open(HomeView view);
+void home_new_song(void);       // start another (whatever isn't saved is lost: ask first)
+// The options both front ends show: what each is called, what it's set to,
+// and what that means; and the next (or previous) setting.
+typedef enum { OPT_THEME, OPT_CLICK, OPT_COUNT_IN, OPT_MOTION, OPT_START, OPTION_COUNT } Option;
+const char *option_name(int o);
+const char *option_value(int o);
+const char *option_about(int o);
+void option_step(int o, int dir);
+void mix_toggle(int i);  // play g_app.mixes[i], or stop it
+void mix_remove(int i);  // ...delete it
 
 // ------------------------------------------------------------- playing notes
 // A source holds what one finger (or button) started, so changing mode or
@@ -92,7 +109,6 @@ void take_hear(float pos);  // the slice under pos (0..1), or the whole region
 void take_drag(int grab, float pos);  // g_app.smp_grab's START / END / cut to pos
 void take_drop(int grab);             // ...let go: onto a zero crossing
 void part_sample_from_mic(void);
-void grab_from_tape(void);
 
 // ----------------------------------------------------------------- transport
 void start_pressed(void);   // play / stop (with SEQ LINK, the tape too)
@@ -100,18 +116,42 @@ void tape_button(int hit);  // TAPE_HIT_REW / PLAY / REC / LINK (ui.h)
 void tape_speed(float speed);
 float tape_speed_now(void);
 void tape_source_next(int track);
+void tape_wipe(int track);       // (a part that was bounced there plays live again)
+void tape_loop_next(int track);  // whole tape -> the pattern's length -> twice that... -> whole tape
+// Turn a part, the drums (MIX_DRUMS) or everything (TAPE_SRC_ALL) into audio:
+// one pass of the pattern onto a tape track, which then loops it in place of
+// the live one. Again while it's at it: cancel. Again after: live again.
+typedef enum { BOUNCE_LIVE, BOUNCE_WAIT, BOUNCE_REC, BOUNCE_ON_TAPE } BounceState;
+void bounce(int src);
+BounceState bounce_state(int src, int *track);  // track (may be NULL): where it's going, or is
+void tape_where(int *bar, int *beat);     // the playhead, both from 1
+bool tape_bar_to_sample(void);  // the bar under it on the picked track -> the SAMPLES library
+void tape_bar_use(int part);    // ...and from there onto a part's SAMPLE sound
 
 // --------------------------------------------------------------- the pattern
-// The grid and the roll show one bar: column c is step page_step(c).
-static inline int page_step(int column) { return g_app.bar_page * SEQ_STEPS + column; }
-bool cell_on(int step, int row);              // row: 0 the part, 1.. the drum lanes, SEQ_ROW_ACCENT
-void paint_cell(int step, int row, bool on);  // (the part's row gets the last note you played)
+// The grid and the roll are written on at the QUANTIZE grid: the steps, or
+// 1/32s (32 cells to a bar), or triplets (24 or 12). The grid's synth and
+// accent rows always go by the step.
+int grid_cells(void);      // in a bar
+int row_cells(int row);    // ...in this row of the grid
+// They show one bar: column c of `cells` is the pattern's cell...
+static inline int page_cell(int column, int cells) { return g_app.bar_page * cells + column; }
+static inline int page_step(int column) { return page_cell(column, SEQ_STEPS); }
+bool cell_on(int cell, int row);              // row: 0 the part, 1.. the drum lanes, SEQ_ROW_ACCENT
+void paint_cell(int cell, int row, bool on);  // (the part's row gets the last note you played)
+// To draw them: a lane's hits on a step, where each starts and how wide it is,
+// in SEQ_SUBs. Returns how many. And where a note ends.
+int drum_marks(int step, int lane, int at[2], int width[2]);
+int roll_note_end(const SeqRollNote *n);
 void clear_pattern(void);                     // the roll: this part's notes; the grid: everything
 void dice_pattern(void);
 void clear_track(int track);  // a part's notes, or (PARTS) the drums and accents
 void dice_track(int track);   // ...new ones
-void groove_pick(int kind, int i);  // a ready-made pattern (grooves.h): the drums, or this part's notes
+void groove_pick(int genre, int i);  // a ready-made pattern (grooves.h): the drums, or this part's notes
+void groove_tempo(int genre);        // ...and that genre's usual tempo and swing
 void record_toggle(void);
+const char *quantize_name(int q);  // a SeqQuantize: "1/16"
+void quantize_track(int track);    // a part's notes, or (PARTS) the drums, onto the QUANTIZE grid
 void pattern_length_next(void);  // 1 -> 2 -> 4 bars
 void pattern_copy_to(int slot);
 void pattern_slot(int slot);  // play / edit this one (and give it to the picked arrangement row)
@@ -123,14 +163,14 @@ void arr_move(int dir);       // ...and its place in the song
 int roll_pitch(int row);      // the pitch of a row on screen
 void roll_scroll_by(int rows);
 
-// One touch on the current part's roll, as the cells it goes through (step
-// in the pattern, row on screen). An empty cell: a new note, stretched by
+// One touch on the current part's roll, as the cells it goes through (of the
+// pattern's grid_cells(), and the row on screen). An empty cell: a new note, stretched by
 // dragging; a note's last cell: stretches it; elsewhere on it: moves it. A
 // tap that moved nothing removes the note -- or, with the VEL tool, makes
 // it louder / softer, or with SLIDE switches its glide.
 typedef enum { ROLL_TOOL_DRAW, ROLL_TOOL_VEL, ROLL_TOOL_SLIDE } RollTool;
-void roll_press(int step, int row, bool right_half, RollTool tool);
-void roll_move(int step, int row);
+void roll_press(int cell, int row, bool right_half, RollTool tool);
+void roll_move(int cell, int row);
 void roll_lift(RollTool tool);
 
 // Undo. An edit saves the slot first; a touch that may edit several times

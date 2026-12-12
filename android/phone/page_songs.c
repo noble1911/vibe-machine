@@ -1,5 +1,5 @@
-// page_songs.c -- your songs: save, load, start another; and the app's own
-// few settings.
+// page_songs.c -- your songs: save, load, start another; and the way to
+// the main menu.
 
 #define FILE_ID 8
 #include <math.h>
@@ -11,7 +11,7 @@
 #include "ui.h"
 
 #define GAP 6.0f
-#define ROW_H 50.0f
+#define LINE_H 50.0f
 
 static Scroll s_scroll;
 
@@ -51,7 +51,6 @@ static void name_it(void) {
 static void load_now(void) { song_load_selected(); }
 static void new_now(void) { song_hold_done(SONG_HIT_NEW); }
 static void delete_now(void) { song_hold_done(SONG_HIT_DELETE); }
-static void old_layout(void) { phone_set(false); }
 
 static void song_buttons(R r) {
     const Theme *t = ui_theme();
@@ -79,14 +78,10 @@ static void song_buttons(R r) {
 }
 
 static void extras(R r) {
-    const Theme *t = ui_theme();
     const R a = row(r, 2, 0, GAP), b = row(r, 2, 1, GAP);
     if (button(ID(0), col(a, 2, 0, GAP), hue(4), ACT, "SAMPLES")) library_open(LIB_SAMPLES, -1);
     if (button(ID(1), col(a, 2, 1, GAP), hue(4), ACT, "SAVED SOUNDS")) library_open(LIB_SOUNDS, -1);
-    char label[40];
-    snprintf(label, sizeof(label), "LOOK: %s", t->name);
-    if (button(ID(2), col(b, 2, 0, GAP), hue(0), ACT, label)) theme_next();
-    if (button(ID(3), col(b, 2, 1, GAP), hue(2), ACT, "3DS LAYOUT")) ask("SWITCH TO THE 3DS'S TWO SCREENS?", "SWITCH", old_layout);
+    if (button(ID(2), b, hue(0), ACT, "MAIN MENU: MIXES, THEMES, OPTIONS")) home_open(HOME_MENU);
 }
 
 void page_songs(R r) {
@@ -94,13 +89,13 @@ void page_songs(R r) {
     if (g_app.lib_samples && !sheet_shown()) open_library(false);  // (the library sheet borrows the list)
     if (g_phone.wide) {
         track_row(&r);
-        R side = cut_right(&r, r.w * 0.45f, GAP);
-        const float h = fminf(102, (side.h - GAP) / 2);
-        song_buttons(cut_top(&side, h, GAP));
-        extras(cut_top(&side, h, GAP));
+        R side = cut_right(&r, r.w * 0.45f, 12);
+        const float h = fminf(96, (side.h - 8 - 2 * 19) / 2);
+        song_buttons(section(&side, h, "SONGS"));
+        extras(section(&side, h, "LIBRARY AND MENU"));
     } else {
-        extras(cut_bottom(&r, 94, GAP));
-        song_buttons(cut_bottom(&r, 102, GAP + 4));
+        extras(section_bottom(&r, 90, "LIBRARY AND MENU"));
+        song_buttons(section_bottom(&r, 94, "SONGS"));
     }
     card(r, t->card, false);
     const R in = {r.x + 2, r.y + 2, r.w - 7, r.h - 7};
@@ -110,10 +105,10 @@ void page_songs(R r) {
     static int sel = -1;
     if (sel != g_app.song_sel) {
         sel = g_app.song_sel;
-        if (sel >= 0) scroll_to(&s_scroll, sel, ROW_H, in.h);
+        if (sel >= 0) scroll_to(&s_scroll, sel, LINE_H, in.h);
     }
-    const int hit = list(ID(0), in, &s_scroll, g_app.song_count, ROW_H, song_row);
+    const int hit = list(ID(0), in, &s_scroll, g_app.song_count, LINE_H, song_row);
     if (hit >= 0) sel = g_app.song_sel = hit;
-    g_app.song_rows = (int)(in.h / ROW_H) + 2;  // (the core reads the details of the rows on screen)
-    g_app.song_scroll = (int)(s_scroll.y / ROW_H);
+    g_app.song_rows = (int)(in.h / LINE_H) + 2;  // (the core reads the details of the rows on screen)
+    g_app.song_scroll = (int)(s_scroll.y / LINE_H);
 }

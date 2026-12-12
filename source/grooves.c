@@ -1,4 +1,5 @@
-// grooves.c -- see grooves.h. All written for Vibe Machine.
+// grooves.c -- see grooves.h. All written for Vibe Machine: the rhythms each
+// style is built on, not anybody's record.
 
 #include "grooves.h"
 
@@ -7,27 +8,13 @@
 
 // Drums: a string per lane, its first letter the lane (Kick Snare Hat Open
 // Clap Rim Tom, Z the crash), then a character a step: x a hit, X an
-// accented one (the whole step's). Bars may be spaced out.
+// accented one (the whole step's). Bars may be spaced out; a lane shorter
+// than the longest repeats.
 typedef struct {
     const char *name;
     const char *lane[6];
 } Drums;
 static const char kLanes[SEQ_LANES + 1] = "KSHOCRTZ";
-
-static const Drums kDrums[GROOVES_PER_KIND] = {
-    {"HOUSE", {"KX...x...x...x...", "C....x.......x...", "O..x...x...x...x.", "Hx..xx..xx..xx..x"}},
-    {"TECHNO", {"KX...X...X...X...", "Hxxxxxxxxxxxxxxxx", "O..x...x...x...x.", "R...x..x....x..x.", "C............x..."}},
-    {"DISCO", {"KX...x...x...x...", "S....x.......x...", "Hxx..xx..xx..xx..", "O..x...x...x...x."}},
-    {"BOOM BAP", {"KX......x..x..... X.x....x..x.....", "S....X.......X... ....X.......X..x", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.x.x...", "O................ ..............x."}},
-    {"TRAP", {"KX.....x...x..... X..x......x...x.", "S........X....... ........X.......", "Hx.x.x.x.x.x.xxxx x.x.xxx.x.x.x.xx", "O................ ..............x."}},
-    {"BREAKS", {"KX..x......x..x.. X..x...x..x.....", "S....X..x....X..x ....X..x.x..X.x.", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.x.x..."}},
-    {"DRUM+BASS", {"KX.........x..... X.........x..x..", "S....X.......X... ....X..x....X..x", "Hx.x.x.xxx.x.x.x. x.x.x.x.x.xxx.x."}},
-    {"ELECTRO", {"KX.....x...x..... X.....x...x..x..", "C....X.......X... ....X.......X...", "Hx.xxx.xxx.xxx.xx x.xxx.xxx.xxx.xx", "T................ .............x.x"}},
-    {"REGGAETON", {"KX...x...x...x...", "S...X..X....X..X.", "Hx.x.x.x.x.x.x.x."}},
-    {"FUNK", {"KX.x....x..x..... X.x....x..x...x.", "S....X..x.x..X..x ....X..x.x..X...", "Hxxxxxxxxxxxxxxxx xxxxxxxxxxxxxx..", "O................ ..............x."}},
-    {"2-STEP", {"KX.........x..... X......x..x.....", "S....X.......X... ....X.......X...", "H..x..xx...x..xx. ..x..xx...x..x.x", "R.......x........ ...x.........x.."}},
-    {"BOSSA", {"KX..xx..xx..xx..x x..xx..xx..xx..x", "Rx..x..x...x..x.. ..x..x..x..x..x.", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.x.x.x."}},
-};
 
 // Notes: a character a step. 0..9 then a, b, c... a step of the scale,
 // counted from the root `base` octaves from middle C (7 to the octave, in
@@ -41,61 +28,311 @@ typedef struct {
     const char *notes, *marks;
 } Line;
 
-static const Line kBass[GROOVES_PER_KIND] = {
-    {"OFFBEAT", "REESE", -2, 1, "..0...0...0...0.", NULL},
-    {"ROLLING", "REESE", -2, 1, ".000.000.000.000 .000.000.000.047", NULL},
-    {"ACID", "SQUELCH", -2, 1, "0.070.30.7.0270. 0.070.30.a.7540.", "A..s....A..s.s.. A..s....A..sss.."},
-    {"OCTAVES", "BOOM", -2, 1, "0.7.0.7.0.7.0.7. 5.c.5.c.5.c.5.c. 3.a.3.a.3.a.3.a. 4.b.4.b.4.b.4.b.", NULL},
-    {"FUNKY", "SQUELCH", -2, 1, "0..0..7.6.4..60. 0..0..7...2.3.4.", "A.....A......... A.....A........."},
-    {"DEEP SUB", "BOOM", -2, 1, "0-----------..0- 3-------4-------", NULL},
-    {"WALKING", "PLUCK", -2, 1, "0---2---4---5--- 7---5---4---2--- 3---5---7---5--- 4---3---2---1---", NULL},
-    {"DUB", "BOOM", -2, 1, "0-..0-..4-2-.... ....0-2-4-..2-..", NULL},
-    {"HIP HOP", "BOOM", -2, 1, "0--..0-...2-3-.. 0--..0-...4-2-..", NULL},
-    {"808", "BOOM", -2, 1, "0-----0-..0----- 5-----5-..4-----", "A.........s..... A.........s....."},
-    {"SYNTHWAVE", "SQUELCH", -2, 1, "0.0.0.0.0.0.0.0. 5.5.5.5.5.5.5.5. 3.3.3.3.3.3.3.3. 4.4.4.4.4.4.4.6.", "A...A...A...A... A...A...A...A... A...A...A...A... A...A...A...A..."},
-    {"JUNGLE", "REESE", -2, 1, "0-----..0-3-2-.. 0-----..6---4---", NULL},
+typedef struct {
+    const char *name;
+    uint8_t bpm, swing;  // how fast it usually goes; percent of SEQ_SWING_MAX
+    uint8_t kit;         // the drum kit it's usually played on (drums.h)
+    Drums drums[GROOVES_PER_KIND];
+    Line line[GROOVE_KINDS - 1][GROOVES_PER_KIND];  // bass, keys, synth
+} Genre;
+
+enum { K808, K909, KLINN, KMR12, KTOKYO, KPOWER, KPERC };
+
+static const Genre kGenre[GROOVE_GENRES] = {
+    {"HOUSE", 124, 8, K909,
+     {
+         {"FOUR TO THE FLOOR", {"KX...x...x...x...", "C....x.......x...", "O..x...x...x...x.", "Hx..xx..xx..xx..x"}},
+         {"DEEP", {"KX...x...x...x... X...x...x...x..x", "C....x.......x...", "H..xx..xx..xx..xx", "O..x...x...x...x.", "R...x..x....x..x. ...x..x....x.x.."}},
+         {"JACKIN", {"KX...x...x...x.x. X...x...x..xx.x.", "C....X.......X... ....X..x....X...", "Hx.xxx.xxx.xxx.xx", "O..x...x...x...x.", "T................ ..........x..x.."}},
+     },
+     {
+         {
+             {"OFFBEAT", "REESE", -2, 1, "..0...0...0...0.", NULL},
+             {"ROUND", "BOOM", -2, 1, "0..0..0...7.0... 0..0..0...4.5.6.", NULL},
+             {"ORGAN BASS", "ORGAN", -2, 1, "0..0.0..7..0.0.. 3..3.3..4..4.6..", NULL},
+         },
+         {
+             {"HOUSE PIANO", "E.PIANO", 0, 3, "0..0..0...0..0.. 5..5..5...4..4..", "A..A..A...A..A.. A..A..A...A..A.."},
+             {"DEEP CHORDS", "E.PIANO", 0, 4, "0..0.....0..0... 3..3.....3..4...", NULL},
+             {"ORGAN STAB", "ORGAN", 0, 3, "..0..0....0..0.. ..5..5....4..4..", NULL},
+         },
+         {
+             {"FILTER HOOK", "PLUCK", 0, 1, "0.0.4..7..4.2... 0.0.4..7..9.7...", NULL},
+             {"DREAMY PAD", "STRINGS", 0, 4, "0--------------- 3---------------", NULL},
+             {"BELL RIFF", "BELL", 0, 1, "0..4..7...4..2.. 0..4..9...7..4..", NULL},
+         },
+     }},
+    {"TECHNO", 132, 0, K909,
+     {
+         {"DRIVING", {"KX...X...X...X...", "Hxxxxxxxxxxxxxxxx", "O..x...x...x...x.", "R...x..x....x..x.", "C............x..."}},
+         {"WAREHOUSE", {"KX...X...X...X...", "O..x...x...x...x.", "Rx..x..x..x..x..x", "T......x......x.. ......x...x..x..", "C............x..."}},
+         {"MINIMAL", {"Kx...x...x...x...", "C....x.......x...", "H..x...x...x..xx.", "R.......x..x..... .......x..x....x"}},
+     },
+     {
+         {
+             {"ROLLING", "REESE", -2, 1, ".000.000.000.000 .000.000.000.047", NULL},
+             {"ACID", "SQUELCH", -2, 1, "0.070.30.7.0270. 0.070.30.a.7540.", "A..s....A..s.s.. A..s....A..sss.."},
+             {"HYPNO", "REESE", -2, 1, "0.00.00.0.00.00. 0.00.00.0.00.01.", NULL},
+         },
+         {
+             {"DUB CHORD", "ORGAN", 0, 4, "...0.....0...... ...0.....0..0...", NULL},
+             {"ECHO STAB", "E.PIANO", 0, 3, "0..0......0..... 0..0......1.....", "A..A......A..... A..A......A....."},
+             {"SPIRAL", "MALLET", 0, 1, "0.7.3.7.0.7.4.7. 0.7.3.7.0.7.2.7.", NULL},
+         },
+         {
+             {"TRANCE STABS", "SUPERSAW", 0, 3, "0..0..0..0..0.0. 5..5..5..4..4.4.", NULL},
+             {"ARP UP", "PLUCK", 0, 1, "0247024702470247", "A...A...A...A..."},
+             {"ACID LEAD", "SQUELCH", 0, 1, "0.73.0.a7.30.47. 0.73.0.b7.a0.43.", "A.s..A.s..A...s. A.s..A.s..A...s."},
+         },
+     }},
+    {"GRIME", 140, 0, K808,
+     {
+         {"COLD SNAP", {"KX.....x...x..... X.....x...x..x..", "C........X....... ........X.......", "Hx..x..x.x..x..x. x..x..x.x..x.xxx", "R...x......x....."}},
+         {"EIGHT BAR RUN", {"KX..x..x...x..x.. X..x..x...x.x...", "S....X.......X... ....X.......X..x", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.x.xxxx", "O................ ..............x."}},
+         {"HALF STEP", {"KX.........x..x.. X..x......x.....", "C........X....... ........X.....x.", "Hx.xxx.x.x.xxx.x. x.xxx.x.x.x.xxxx", "O.............x.. ..............x.", "T................ ............x.x."}},
+     },
+     {
+         {
+             {"SQUARE SUB", "CHIP", -2, 1, "0--0--0---3-1-.. 0--0--0---6-4-..", "A.........A..... A.........A....."},
+             {"COLD SLIDE", "SQUELCH", -2, 1, "0-----0-..3---.. 0-----0-..1-0-..", "A.....s...s..... A.....s...s....."},
+             {"WOBBLE", "REESE", -2, 1, "0--..0--3-..1-.. 0--..0--6-..4-..", NULL},
+         },
+         {
+             {"STRING STABS", "STRINGS", 0, 3, "0-.0-.0-..1-.... 0-.0-.0-..6-....", "A..A..A...A..... A..A..A...A....."},
+             {"MIDNIGHT KEYS", "E.PIANO", 0, 1, "0..7..8.7...4... 0..7..8.a...7...", NULL},
+             {"EAST BELLS", "MALLET", 0, 1, "0.2.4.7.4.2.0... 0.2.4.9.7.4.2...", NULL},
+         },
+         {
+             {"BRASS HITS", "SUPERSAW", 0, 3, "0..0....0..1.... 0..0....6..4....", "A..A....A..A.... A..A....A..A...."},
+             {"ICE LEAD", "CHIP", 0, 1, "0..3..2.0....... 0..3..4.7.4.....", "A..A..A.A....... A..A..A.A......."},
+             {"WAR HORN", "FOLD", -1, 1, "0---..0-1---.... 0---..0-6---....", NULL},
+         },
+     }},
+    {"UK GARAGE", 132, 45, K909,
+     {
+         {"2-STEP", {"KX.........x..... X......x..x.....", "S....X.......X... ....X.......X...", "H..x..xx...x..xx. ..x..xx...x..x.x", "R.......x........ ...x.........x.."}},
+         {"FOUR BY FOUR", {"KX...x...x...x..x X...x...x.x.x...", "C....x.......x...", "H..x..xx..x..x.x.", "O..x...x...x...x."}},
+         {"SKIPPY", {"KX.....x...x..... X..x......x...x.", "S....X.......X... ....X.......X..x", "H..xx.x.x..xx.x.. ..xx.x.x.xx..xx.", "R......x..x...... ...x.....x......"}},
+     },
+     {
+         {
+             {"WARP", "REESE", -2, 1, "0-..0.3-..0-..6. 0-..0.3-..4-..2.", NULL},
+             {"BUMPY", "BOOM", -2, 1, "0..0...0..3..0.. 0..0...0..6..4..", NULL},
+             {"ORGAN LINE", "ORGAN", -2, 1, "0.0..7..0.0..4.. 3.3..a..4.4..2..", NULL},
+         },
+         {
+             {"CHOPPED KEYS", "E.PIANO", 0, 4, "0..0..0.....0... 5..5..4.....4...", NULL},
+             {"SOUL ORGAN", "ORGAN", 0, 4, "..0..0....3..... ..0..0....4.....", NULL},
+             {"VIBES", "MALLET", 0, 1, "0..2..4...7..4.. 5..4..2...4..2..", NULL},
+         },
+         {
+             {"VOX CHOP", "VOX", 0, 1, "0.0..4.4..2..0.. 0.0..7.4..2.....", NULL},
+             {"PLUCK SKIP", "PLUCK", 0, 1, "0..4..7..4.2..4. 0..4..9..7.4..2.", NULL},
+             {"SILK PAD", "STRINGS", 0, 4, "0-------5------- 3-------4-------", NULL},
+         },
+     }},
+    {"BREAKBEAT", 130, 0, KPOWER,
+     {
+         {"BREAKS", {"KX..x......x..x.. X..x...x..x.....", "S....X..x....X..x ....X..x.x..X.x.", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.x.x..."}},
+         {"BIG BEAT", {"KX..x..x...x..... X..x..x...x...x.", "S....X.......X... ....X.......X.xx", "Hx.x.x.x.x.x.x.x.", "O..............x.", "ZX............... ................"}},
+         {"CHOPPED UP", {"KX.x.......x..... X.x.......xx....", "S....X..x.x..X... ....X..x.x..X.xx", "Hx.x.x.xxx.x.x.x. x.x.x.xxx.x.....", "O................ .............x.."}},
+     },
+     {
+         {
+             {"BIG RIFF", "SQUELCH", -2, 1, "0.0.3.0.4.3.0... 0.0.3.0.6.4.3...", "A...A...A....... A...A...A......."},
+             {"RAVE BASS", "REESE", -2, 1, "0-..0-..0-3-4-.. 0-..0-..0-6-4-..", NULL},
+             {"LOW SLUNG", "PLUCK", -2, 1, "0..0.0..3.4..0.. 0..0.0..7.6..4..", NULL},
+         },
+         {
+             {"RAVE PIANO", "E.PIANO", 0, 3, "0..0..0.0..0..0. 5..5..5.4..4..4.", "A..A..A.A..A..A. A..A..A.A..A..A."},
+             {"HARDCORE ORGAN", "ORGAN", 0, 3, "0.0..0..0.0..... 6.6..6..3.3.....", NULL},
+             {"BLUES RIFF", "E.PIANO", 0, 1, "0.0.2.3.4.3.2.0. 0.0.2.3.6.4.3.2.", NULL},
+         },
+         {
+             {"RAVE STABS", "SUPERSAW", 0, 3, "0..0..0.....0... 6..6..0.....3...", "A..A..A.....A... A..A..A.....A..."},
+             {"BIG SAW", "FOLD", -1, 1, "0--.0-3-..2-0-.. 0--.0-6-..4-2-..", NULL},
+             {"ACID BREAK", "SQUELCH", 0, 1, "0.7.0.a.7.0.5.3. 0.7.0.a.b.a.7.4.", "A..s..A...s..A.. A..s..A...s..A.."},
+         },
+     }},
+    {"DRUM+BASS", 174, 0, KPOWER,
+     {
+         {"TWO STEP ROLL", {"KX.........x..... X.........x..x..", "S....X.......X... ....X..x....X..x", "Hx.x.x.xxx.x.x.x. x.x.x.x.x.xxx.x."}},
+         {"JUNGLE", {"KX.x.......xx.... X.x.......x.....", "S....X..x.x..X..x ....X..x.x....X.", "Hx.x.x.x.x.x.x.x.", "O................ ..........x....."}},
+         {"HALFTIME", {"KX.....x......... X..x......x.....", "S........X....... ........X......x", "Hx.x.x.xxx.x.x.x. x.x.xxx.x.x.x.xx"}},
+     },
+     {
+         {
+             {"JUNGLE SUB", "REESE", -2, 1, "0-----..0-3-2-.. 0-----..6---4---", NULL},
+             {"ROLLER", "REESE", -2, 1, "0-0-..0-..3-0-.. 0-0-..0-..6-4-..", NULL},
+             {"DEEP SUB", "BOOM", -2, 1, "0-----------..0- 3-------4-------", NULL},
+         },
+         {
+             {"LIQUID", "E.PIANO", 0, 4, "0-----0---..5--- 3-----3---..4---", NULL},
+             {"ATMOSPHERE", "VOX", 0, 3, "0--------------- 5---------------", NULL},
+             {"TUMBLE", "MALLET", 0, 1, "0.2.4...7.4.2... 0.2.4...9.7.4...", NULL},
+         },
+         {
+             {"STAB RUSH", "SUPERSAW", 0, 3, "0..0......0..... 3..3......4.....", NULL},
+             {"SKY ARP", "PLUCK", 0, 1, "0.4.7.9.7.4.9.7. 5.7.9.c.9.7.c.9.", NULL},
+             {"GLASS BELLS", "BELL", 0, 1, "7.....9.....4... 8.....6.....4...", NULL},
+         },
+     }},
+    {"HIP HOP", 90, 30, KLINN,
+     {
+         {"BOOM BAP", {"KX......x..x..... X.x....x..x.....", "S....X.......X... ....X.......X..x", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.x.x...", "O................ ..............x."}},
+         {"DUSTY", {"KX..x......x.x... X..x...x..x.....", "S....X.......X...", "Hx.xxx.x.x.x.x.xx x.xxx.x.x.x.x.x."}},
+         {"HEAD NOD", {"KX.......x.x..... X......xx.......", "C....X.......X...", "Hx...x...x...x..x x...x...x..xx...", "R..x...x...x...x. ..x...x...x....."}},
+     },
+     {
+         {
+             {"HEAVY", "BOOM", -2, 1, "0--..0-...2-3-.. 0--..0-...4-2-..", NULL},
+             {"WALKING", "PLUCK", -2, 1, "0---2---4---5--- 7---5---4---2--- 3---5---7---5--- 4---3---2---1---", NULL},
+             {"LAID BACK", "PLUCK", -2, 1, "0-...0..3-..2-.. 0-...0..4-..6-..", NULL},
+         },
+         {
+             {"LO-FI", "E.PIANO", 0, 4, "0-------..2----- 3-------..4-----", NULL},
+             {"JAZZ", "E.PIANO", 0, 4, "0-----0-....0-.. 5-----5-....5-.. 1-----1-....1-.. 4-------4---....", NULL},
+             {"SAMPLE FLIP", "E.PIANO", 0, 4, "0-----..0..3---- 2-----..2..4----", NULL},
+         },
+         {
+             {"MELLOW PLUCK", "PLUCK", 0, 1, "0..2..4..2..0... 5..4..2...1.0...", NULL},
+             {"VINYL STRINGS", "STRINGS", 0, 3, "0-------3------- 5-------4-------", NULL},
+             {"WEST LEAD", "FOLD", 0, 1, "7---9-7-6---4--- 7---9-b-a---7---", NULL},
+         },
+     }},
+    {"TRAP+DRILL", 140, 0, K808,
+     {
+         {"TRAP", {"KX.....x...x..... X..x......x...x.", "S........X....... ........X.......", "Hx.x.x.x.x.x.xxxx x.x.xxx.x.x.x.xx", "O................ ..............x."}},
+         {"DRILL", {"KX.....x....x.... X..x......x.....", "C........X....... ........X.....X.", "Hx..x..x.x..x..x. x..x..x.x..xxxxx", "R...x............ .....x.........."}},
+         {"SPARSE", {"KX.........x..... X.....x.........", "C........X.......", "Hx.x.x.x.x.x.x.x. x.x.xxxxx.x.x.xx", "O......x......... ..............x."}},
+     },
+     {
+         {
+             {"808", "BOOM", -2, 1, "0-----0-..0----- 5-----5-..4-----", "A.........s..... A.........s....."},
+             {"808 GLIDE", "BOOM", -2, 1, "0-----3-..0---7- 0-----5-..4---..", "s.....s...s..... s.....s...s....."},
+             {"LOW RUMBLE", "BOOM", -2, 1, "0---------0-0--- 6---------4-4---", NULL},
+         },
+         {
+             {"DARK KEYS", "E.PIANO", 0, 1, "0.4.7.4.8.4.7.4. 0.4.7.4.a.4.8.7.", NULL},
+             {"DRAMA", "E.PIANO", 0, 3, "0-----------0--- 5-----------5--- 2-----------2--- 4-----------4---", "A............... A............... A............... A..............."},
+             {"MUSIC BOX", "MALLET", 0, 1, "7...9...7.4.2... 7...9...a.9.7...", NULL},
+         },
+         {
+             {"BELL LOOP", "BELL", 0, 1, "0...7...8.7.4... 0...7...a.8.7...", NULL},
+             {"CHOIR", "VOX", 0, 3, "0-------4------- 5-------3-------", NULL},
+             {"PLUCK HOOK", "PLUCK", 0, 1, "0..0..3..2..0... 0..0..7..4..2...", NULL},
+         },
+     }},
+    {"DISCO+FUNK", 114, 0, KLINN,
+     {
+         {"DISCO", {"KX...x...x...x...", "S....x.......x...", "Hxx..xx..xx..xx..", "O..x...x...x...x."}},
+         {"FUNK", {"KX.x....x..x..... X.x....x..x...x.", "S....X..x.x..X..x ....X..x.x..X...", "Hxxxxxxxxxxxxxxxx xxxxxxxxxxxxxx..", "O................ ..............x."}},
+         {"TIGHT POCKET", {"KX..x..x...x..x.. X..x..x..x....x.", "S....X..x.x..X... ....X..x.x..X..x", "Hx.xxx.xxx.xxx.xx", "R..x.....x.....x."}},
+     },
+     {
+         {
+             {"OCTAVES", "BOOM", -2, 1, "0.7.0.7.0.7.0.7. 5.c.5.c.5.c.5.c. 3.a.3.a.3.a.3.a. 4.b.4.b.4.b.4.b.", NULL},
+             {"FUNKY", "SQUELCH", -2, 1, "0..0..7.6.4..60. 0..0..7...2.3.4.", "A.....A......... A.....A........."},
+             {"SLAP", "SQUELCH", -2, 1, "0.07..0.0..7.6.. 0.07..0.3..4.6..", "A..A...........A A..A............"},
+         },
+         {
+             {"DISCO KEYS", "E.PIANO", 0, 4, "..0..0....0..0.. ..3..3....4..4..", NULL},
+             {"SOUL STABS", "ORGAN", 0, 4, "0..0......3..4.. 0..0......1..4..", "A.........A..... A.........A....."},
+             {"GOSPEL", "ORGAN", 0, 3, "0---3-0-....4-3- 0---3---4---0---", NULL},
+         },
+         {
+             {"STRING RISE", "STRINGS", 0, 3, "0-------1------- 2-------4-------", NULL},
+             {"HORN SECTION", "SUPERSAW", 0, 3, "0.0..0....0..... 3.3..3....4.....", "A.A..A....A..... A.A..A....A....."},
+             {"CLAV RIFF", "PLUCK", 0, 1, "0.02.04..0.2.0.. 0.02.07..4.2.0..", NULL},
+         },
+     }},
+    {"REGGAE+LATIN", 94, 0, KLINN,
+     {
+         {"ONE DROP", {"K........X.......", "R........x.......", "Hx.x.x.x.x.x.x.x.", "O................ ..............x.", "T................ ............x..."}},
+         {"REGGAETON", {"KX...x...x...x...", "S...X..X....X..X.", "Hx.x.x.x.x.x.x.x."}},
+         {"BOSSA", {"KX..xx..xx..xx..x x..xx..xx..xx..x", "Rx..x..x...x..x.. ..x..x..x..x..x.", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.x.x.x."}},
+     },
+     {
+         {
+             {"DUB", "BOOM", -2, 1, "0-..0-..4-2-.... ....0-2-4-..2-..", NULL},
+             {"STEPPER", "BOOM", -2, 1, "0-0-..2-4-..2-.. 0-0-..4-3-..1-..", NULL},
+             {"TUMBAO", "PLUCK", -2, 1, "0.....4---7-..0- ......4---7-..3-", NULL},
+         },
+         {
+             {"REGGAE SKANK", "ORGAN", 0, 3, "..0...0...0...0. ..3...3...4...4.", NULL},
+             {"BUBBLE", "ORGAN", 0, 3, ".00..00..00..00. .33..33..44..44.", NULL},
+             {"MONTUNO", "E.PIANO", 0, 1, "0.47.2.47.0.47.4 1.58.3.58.4.6b.8", NULL},
+         },
+         {
+             {"MELODICA", "VOX", 0, 1, "0-2-4---2-0-.... 0-2-4---6-4-....", NULL},
+             {"STEEL PAN", "MALLET", 0, 1, "0.2.4.4.7.4.2.0. 3.5.7.7.5.4.2.1.", NULL},
+             {"SUNNY PLUCK", "PLUCK", 0, 1, "0..4..7.4..2..4. 3..5..a.4..6..b.", NULL},
+         },
+     }},
+    {"SYNTHWAVE", 104, 0, KTOKYO,
+     {
+         {"RETRO", {"KX...x...X...x...", "S....X.......X...", "Hx.x.x.x.x.x.x.x.", "T................ ............xxxx"}},
+         {"ELECTRO", {"KX.....x...x..... X.....x...x..x..", "C....X.......X... ....X.......X...", "Hx.xxx.xxx.xxx.xx x.xxx.xxx.xxx.xx", "T................ .............x.x"}},
+         {"NIGHT RIDE", {"KX.....x.x....... X.....x.x.....x.", "S....X.......X...", "Hxxxxxxxxxxxxxxxx", "O..............x.", "ZX............... ................"}},
+     },
+     {
+         {
+             {"SYNTHWAVE", "SQUELCH", -2, 1, "0.0.0.0.0.0.0.0. 5.5.5.5.5.5.5.5. 3.3.3.3.3.3.3.3. 4.4.4.4.4.4.4.6.", "A...A...A...A... A...A...A...A... A...A...A...A... A...A...A...A..."},
+             {"ENGINE", "REESE", -2, 1, "0000000000000000 5555555544444444", "A...A...A...A... A...A...A...A..."},
+             {"ARCADE", "CHIP", -2, 1, "0.7.0.7.0.7.0.7. 3.a.3.a.4.b.4.b.", NULL},
+         },
+         {
+             {"POP", "E.PIANO", 0, 3, "0-----0-----0--- 5-----5-----5--- 3-----3-----3--- 4-----4-----4---", NULL},
+             {"NEON CHORDS", "STRINGS", 0, 3, "0---..0---..0--- 5---..5---..4---", NULL},
+             {"BROKEN CHORDS", "E.PIANO", -1, 1, "0.4.7.9.b.9.7.4. 5.9.c.e.g.e.c.9. 3.7.a.c.e.c.a.7. 4.8.b.d.f.d.b.8.", NULL},
+         },
+         {
+             {"NIGHT DRIVE", "PLUCK", 0, 1, "0.4.7.4.2.4.7.9. 5.7.9.7.5.7.9.c. 3.5.7.5.3.5.7.a. 4.6.8.6.4.6.8.b.", NULL},
+             {"CHIP RUN", "CHIP", 0, 1, "0.4.7.4.9.7.4.2. 0.4.7.4.b.9.7.4.", NULL},
+             {"LEAD HOOK", "FOLD", 0, 1, "7--.7.6-4---..2. 4--.4.3-2---....", "A.......A....... A.......A......."},
+         },
+     }},
+    {"CHILL", 80, 25, KMR12,
+     {
+         {"SLOW BEAT", {"KX......x..x..... X......x.x......", "S....x.......x... ....x.......x..x", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.xxx.x."}},
+         {"HALF AWAKE", {"KX.......x.....x. X.......x.......", "R....x.......x... ....x.......x...", "H..x...x...x...x. ..x...x...x.x.x."}},
+         {"HEARTBEAT", {"Kx..x............ x..x......x.....", "R........x.......", "O................ ............x..."}},
+     },
+     {
+         {
+             {"LONG NOTES", "BOOM", -2, 1, "0--------------- 5--------------- 3--------------- 4---------------", NULL},
+             {"SLEEPY", "PLUCK", -2, 1, "0-----4-7-----.. 3-----7-4-----..", NULL},
+             {"DRIFT", "BOOM", -2, 1, "0-------..0-2--- 3-------..4-6---", NULL},
+         },
+         {
+             {"BALLAD", "E.PIANO", 0, 3, "0-------0------- 4-------4------- 5-------5------- 3-------3---4---", NULL},
+             {"LULLABY", "MALLET", 0, 1, "0...2...4...2... 5...4...2-1-.... 3...1...6...1... 2...1...0-------", NULL},
+             {"RAIN", "E.PIANO", 0, 4, "0-------4------- 2-------5-------", NULL},
+         },
+         {
+             {"WARM PAD", "STRINGS", 0, 3, "0--------------- 5--------------- 3--------------- 4---------------", NULL},
+             {"ARP WAVE", "BELL", 0, 1, "0.2.4.7.9.7.4.2.", NULL},
+             {"CALL + ANSWER", "FOLD", 0, 1, "0.2.4---....7.5. 4---2---0---....", NULL},
+         },
+     }},
 };
 
-static const Line kKeys[GROOVES_PER_KIND] = {
-    {"HOUSE PIANO", "E.PIANO", 0, 3, "0..0..0...0..0.. 5..5..5...4..4..", "A..A..A...A..A.. A..A..A...A..A.."},
-    {"BALLAD", "E.PIANO", 0, 3, "0-------0------- 4-------4------- 5-------5------- 3-------3---4---", NULL},
-    {"POP", "E.PIANO", 0, 3, "0-----0-----0--- 5-----5-----5--- 3-----3-----3--- 4-----4-----4---", NULL},
-    {"JAZZ", "E.PIANO", 0, 4, "0-----0-....0-.. 5-----5-....5-.. 1-----1-....1-.. 4-------4---....", NULL},
-    {"LO-FI", "E.PIANO", 0, 4, "0-------..2----- 3-------..4-----", NULL},
-    {"GOSPEL", "ORGAN", 0, 3, "0---3-0-....4-3- 0---3---4---0---", NULL},
-    {"REGGAE SKANK", "ORGAN", 0, 3, "..0...0...0...0. ..3...3...4...4.", NULL},
-    {"SOUL STABS", "ORGAN", 0, 4, "0..0......3..4.. 0..0......1..4..", "A.........A..... A.........A....."},
-    {"BROKEN CHORDS", "E.PIANO", -1, 1, "0.4.7.9.b.9.7.4. 5.9.c.e.g.e.c.9. 3.7.a.c.e.c.a.7. 4.8.b.d.f.d.b.8.", NULL},
-    {"LULLABY", "MALLET", 0, 1, "0...2...4...2... 5...4...2-1-.... 3...1...6...1... 2...1...0-------", NULL},
-    {"DISCO KEYS", "E.PIANO", 0, 4, "..0..0....0..0.. ..3..3....4..4..", NULL},
-    {"DRAMA", "E.PIANO", 0, 3, "0-----------0--- 5-----------5--- 2-----------2--- 4-----------4---", "A............... A............... A............... A..............."},
-};
+static int kind_of(int i) { return i / GROOVES_PER_KIND; }
+static const Line *line(int genre, int i) { return &kGenre[genre].line[kind_of(i) - 1][i % GROOVES_PER_KIND]; }
 
-static const Line kSynth[GROOVES_PER_KIND] = {
-    {"ARP UP", "PLUCK", 0, 1, "0247024702470247", "A...A...A...A..."},
-    {"ARP WAVE", "BELL", 0, 1, "0.2.4.7.9.7.4.2.", NULL},
-    {"TRANCE STABS", "SUPERSAW", 0, 3, "0..0..0..0..0.0. 5..5..5..4..4.4.", NULL},
-    {"WARM PAD", "STRINGS", 0, 3, "0--------------- 5--------------- 3--------------- 4---------------", NULL},
-    {"CHIP RUN", "CHIP", 0, 1, "0.4.7.4.9.7.4.2. 0.4.7.4.b.9.7.4.", NULL},
-    {"NIGHT DRIVE", "PLUCK", 0, 1, "0.4.7.4.2.4.7.9. 5.7.9.7.5.7.9.c. 3.5.7.5.3.5.7.a. 4.6.8.6.4.6.8.b.", NULL},
-    {"RAVE STABS", "SUPERSAW", 0, 3, "0..0..0.....0... 6..6..0.....3...", "A..A..A.....A... A..A..A.....A..."},
-    {"LEAD HOOK", "FOLD", 0, 1, "7--.7.6-4---..2. 4--.4.3-2---....", "A.......A....... A.......A......."},
-    {"GLASS BELLS", "BELL", 0, 1, "7.....9.....4... 8.....6.....4...", NULL},
-    {"CALL + ANSWER", "FOLD", 0, 1, "0.2.4---....7.5. 4---2---0---....", NULL},
-    {"MELLOW PLUCK", "PLUCK", 0, 1, "0..2..4..2..0... 5..4..2...1.0...", NULL},
-    {"CHOIR", "VOX", 0, 3, "0-------4------- 5-------3-------", NULL},
-};
-
-static const Line *line(int kind, int i) {
-    return (kind == GROOVE_BASS ? kBass : kind == GROOVE_KEYS ? kKeys : kSynth) + i;
-}
-
+const char *groove_genre_name(int genre) { return kGenre[genre].name; }
+int groove_bpm(int genre) { return kGenre[genre].bpm; }
+float groove_swing(int genre) { return kGenre[genre].swing / 100.0f * SEQ_SWING_MAX; }
+int groove_kit(int genre) { return kGenre[genre].kit; }
+GrooveKind groove_kind(int i) { return (GrooveKind)kind_of(i); }
 const char *groove_kind_name(int kind) {
     static const char *const kNames[GROOVE_KINDS] = {"DRUMS", "BASS", "KEYS", "SYNTH"};
     return kNames[kind];
 }
-const char *groove_name(int kind, int i) { return kind == GROOVE_DRUMS ? kDrums[i].name : line(kind, i)->name; }
-const char *groove_sound(int kind, int i) { return kind == GROOVE_DRUMS ? NULL : line(kind, i)->sound; }
+const char *groove_name(int genre, int i) {
+    return kind_of(i) == GROOVE_DRUMS ? kGenre[genre].drums[i].name : line(genre, i)->name;
+}
+const char *groove_sound(int genre, int i) { return kind_of(i) == GROOVE_DRUMS ? NULL : line(genre, i)->sound; }
 
 // The pitch of a step counted seven to the octave. The scales with fewer
 // notes take it from the major or minor scale they're cut from, moved to
@@ -120,26 +357,31 @@ static void add(SeqPattern *p, int step, int pitch, int vel, int flags) {
         p->notes[p->count++] = (SeqRollNote){(uint8_t)step, (uint8_t)pitch, 1, (uint8_t)vel, 0, (uint8_t)flags};
 }
 
-void groove_make(int kind, int i, SeqPattern *out) {
+void groove_make(int genre, int i, SeqPattern *out) {
     memset(out, 0, sizeof(*out));
     int len = 0;
-    if (kind == GROOVE_DRUMS) {
-        for (int l = 0; l < 6 && kDrums[i].lane[l]; l++) {
-            const char *c = kDrums[i].lane[l];
-            const int lane = (int)(strchr(kLanes, *c) - kLanes);
-            int s = 0;
-            while (*++c) {
-                if (*c == ' ') continue;
-                if (*c != '.') out->drums[s] |= (uint8_t)(1u << lane);
-                if (*c == 'X') out->accents |= 1ull << s;
-                s++;
+    if (kind_of(i) == GROOVE_DRUMS) {
+        const Drums *d = &kGenre[genre].drums[i];
+        for (int pass = 0; pass < 2; pass++)  // how long it is, then the hits
+            for (int l = 0; l < 6 && d->lane[l]; l++) {
+                const int lane = (int)(strchr(kLanes, d->lane[l][0]) - kLanes);
+                char hits[SEQ_STEPS_MAX];
+                int n = 0;
+                for (const char *c = d->lane[l] + 1; *c && n < SEQ_STEPS_MAX; c++)
+                    if (*c != ' ') hits[n++] = *c;
+                if (!pass) {
+                    if (n > len) len = n;
+                    continue;
+                }
+                for (int s = 0; s < len; s++) {
+                    if (hits[s % n] != '.') out->drums[s] |= (uint8_t)(1u << lane);
+                    if (hits[s % n] == 'X') out->accents |= 1ull << s;
+                }
             }
-            if (s > len) len = s;
-        }
         out->len = (uint8_t)len;
         return;
     }
-    const Line *g = line(kind, i);
+    const Line *g = line(genre, i);
     const char *m = g->marks;
     for (const char *c = g->notes; *c; c++) {
         const char mark = m ? *m++ : '.';  // (spaced like the notes)

@@ -2,6 +2,7 @@
 // reverse, mute, clear and the idle pass-through.
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "tape.h"
@@ -39,6 +40,177 @@ static double run(double secs, int tone, double *pitch_hz) {
     }
     if (pitch_hz) *pitch_hz = crossings / 2.0 / secs;
     return sqrt(sq / n) / 32768.0;
+}
+
+// --- with the sequencer -----------------------------------------------------
+// A stand-in for it: steps at `bpm` from frame 0, and a synth that plays a
+// different pitch on each beat of a `bars`-bar pattern, with a tail that rings
+// into the next beat.
+static long s_f;       // frames since it started
+static int s_next;     // the next step to fire
+static int s_synth = 1;  // it's heard (and recorded)
+static float s_peakjump;
+static int s_lastout;
+static void beat_start(void) { s_f = 0, s_next = 0; }
+static double beat_run(double secs, int bpm, int bars, int16_t *out, long max) {
+    int16_t b[BLOCK * 2];
+    double sq = 0;
+    long n = 0;
+    const double step = RATE * 15.0 / bpm;
+    static double ph;
+    s_peakjump = 0;
+    for (long done = 0; done < (long)(secs * RATE); done += BLOCK) {
+        int fired = 0;
+        if (s_f >= s_next * step) fired = 1, s_next++;
+        tape_clock(bpm, true, fired, (s_next - 1) % (16 * bars), bars);
+        for (int i = 0; i < BLOCK; i++) {
+            const double beat = (s_f + i) / (step * 4);
+            const double hz = 200.0 + 40.0 * ((long)beat % (4 * bars));
+            ph += 2 * M_PI * hz / RATE;
+            b[2 * i] = b[2 * i + 1] = s_synth ? (int16_t)(8000 * sin(ph)) : 0;
+        }
+        tape_process(b, NULL, BLOCK, RATE);
+        for (int i = 0; i < BLOCK; i++, n++) {
+            const float j = fabsf((float)(b[2 * i] - s_lastout));
+            if (j > s_peakjump) s_peakjump = j;
+            s_lastout = b[2 * i];
+            sq += (double)b[2 * i] * b[2 * i];
+            if (out && n < max) out[n] = b[2 * i];
+        }
+        s_f += BLOCK;
+    }
+    return sqrt(sq / n) / 32768.0;
+}
+// The pitch of out[a..b).
+static double pitch(const int16_t *o, long a, long b) {
+    long c = 0;
+    for (long i = a + 1; i < b; i++) c += (o[i] >= 0) != (o[i - 1] >= 0);
+    return c / 2.0 / ((b - a) / (double)RATE);
+}
+
+static void with_the_beat(void) {
+    static int16_t out[RATE * 12];
+    for (int t = 0; t < TAPE_TRACKS; t++) tape_clear(t), tape_mute(t, false), tape_set_source(t, TAPE_SRC_ALL);
+    tape_record(false);
+    tape_set_speed(1.0f);
+    tape_follow(true);
+    // Bounce a two-bar pattern at 120 (a bar is 2 s): one pass to listen,
+    // one to record, then it plays.
+    tape_bounce(1, 2, 1, false);
+    tape_rewind();
+    tape_play(true);
+    beat_start();
+    beat_run(3.9, 120, 2, NULL, 0);
+    const int waited = tape_status().bounce == TAPE_BOUNCE_WAIT && !tape_status().used[1];
+    beat_run(2.0, 120, 2, NULL, 0);
+    TapeStatus st = tape_status();
+    check(waited && st.bounce == TAPE_BOUNCE_REC && st.recording && st.track == 1, "a bounce waits for the top of the pattern");
+    beat_run(2.2, 120, 2, NULL, 0);  // to 8.1 s
+    st = tape_status();
+    int len = 0;
+    tape_track_data(1, &len);
+    check(st.takes == 1 && !st.recording && st.playing && !st.bounce && st.loop[1] == 2 && abs(len - 2 * 2 * TAPE_RATE) < 100,
+          "...records exactly one pass, then loops it");
+    check(st.bpm == 120 && fabsf(st.bar - 2.0f) < 0.001f && fabsf(st.length - 60.0f) < 0.01f, "the tape knows its tempo, and bars");
+    s_synth = 0;
+    beat_run(0.1, 120, 2, NULL, 0);
+    double rms = beat_run(12.0, 120, 2, out, RATE * 12);  // from 8.2 s: 0.2 s into the loop
+    int good = 0, all = 0;
+    for (int beat = 0; beat < 23; beat++) {  // the middle of each beat
+        const long a = (long)((beat * 0.5 + 0.35 - 0.2 + 0.0) * RATE), b = a + RATE / 10;
+        if (a < 0 || b > RATE * 12) continue;
+        all++;
+        good += fabs(pitch(out, a, b) - (200.0 + 40.0 * (beat % 8))) < 12.0;
+    }
+    printf("  looped: %d of %d beats right, rms %.3f, biggest jump %.0f\n", good, all, rms, s_peakjump);
+    check(good == all && all > 20, "the loop plays on in time, beat for beat");
+    check(s_peakjump < 900, "...with no click where it goes round");
+
+    // Faster: the tape keeps up, at a higher pitch.
+    beat_start();
+    tape_rewind();
+    beat_run(4.0, 150, 2, out, RATE * 12);
+    good = all = 0;
+    for (int beat = 0; beat < 9; beat++) {  // 0.4 s a beat
+        const long a = (long)((beat * 0.4 + 0.15) * RATE), b = a + RATE / 10;
+        all++;
+        good += fabs(pitch(out, a, b) - 1.25 * (200.0 + 40.0 * (beat % 8))) < 14.0;
+    }
+    check(good == all && tape_status().bpm == 120, "at a new tempo it stays on the beat (and its pitch goes with it)");
+    // For minutes: no drift.
+    beat_run(95.0, 137, 2, NULL, 0);
+    {
+        st = tape_status();
+        const double at = fmod(st.seconds / st.bar, 1.0), beat = fmod(s_f / (RATE * 240.0 / 137), 1.0);
+        (void)at, (void)beat;
+        double secs = 0;  // run up to a bar line, and look at the head there
+        const int n0 = s_next;
+        while (s_next == n0 || (s_next - 1) % 16) beat_run(0.0029, 137, 2, NULL, 0), secs += 0.0029;
+        st = tape_status();
+        double off = fmod(st.seconds / st.bar, 1.0);
+        if (off > 0.5) off -= 1.0;
+        printf("  after 95 s at 137: %.1f ms off the bar\n", off * st.bar * 1000);
+        check(fabs(off * st.bar) < 0.012 && secs < 2.0, "...and after a minute and a half it still is");
+    }
+    // Scratched away, it finds the beat again at the next bar.
+    tape_scrub(true, 3.0f);
+    beat_run(0.33, 120, 2, NULL, 0);
+    tape_scrub(false, 0.0f);
+    beat_start();
+    beat_run(4.6, 120, 2, NULL, 0);
+    st = tape_status();
+    {
+        double off = fmod(st.seconds - 4.6 + 60.0, 4.0);
+        if (off > 2.0) off -= 4.0;
+        check(fabs(off) < 0.02, "scratched away, it's back with the pattern by the next bar");
+    }
+    // Any track can loop; one that's longer than the tape plays it all.
+    tape_set_loop(1, 5);
+    const int four = tape_status().loop[1];
+    tape_set_loop(1, 1);
+    check(four == 4 && tape_track_frame(1, 5.0f) == TAPE_RATE && tape_track_frame(0, 5.0f) == 5 * TAPE_RATE,
+          "loops are 1, 2, 4... bars, and fold along the tape");
+    // EVERYTHING: the other tracks go quiet as it takes over, and were in it.
+    s_synth = 0;
+    tape_set_loop(1, 2);
+    beat_start();
+    tape_rewind();
+    tape_bounce(3, 2, 0, true);
+    beat_run(4.2, 120, 2, NULL, 0);
+    st = tape_status();
+    check(st.muted[1] && !st.muted[3] && st.loop[3] == 2 && st.takes == 2, "a bounce of everything mutes the other tracks");
+    rms = beat_run(2.0, 120, 2, NULL, 0);
+    check(rms > 0.05, "...which play on in it");
+    // Cancelled before the pattern comes round: nothing happens.
+    tape_bounce(0, 2, 0, false);
+    tape_bounce_cancel();
+    beat_run(4.5, 120, 2, NULL, 0);
+    check(!tape_status().used[0] && !tape_status().bounce, "a cancelled bounce records nothing");
+    // Recording while the tape runs fast leaves no holes.
+    tape_mute(3, true);
+    s_synth = 1;
+    tape_select(0);
+    tape_rewind();
+    beat_start();
+    tape_record(true);
+    beat_run(1.0, 240 + 60, 1, NULL, 0);  // 2.5 x
+    tape_record(false);
+    tape_play(false);
+    s_synth = 0;
+    beat_run(0.5, 120, 1, NULL, 0);
+    {
+        const int16_t *d = tape_track_data(0, &len);
+        int run = 0, worst = 0;
+        for (int i = 0; i < len; i++) {
+            run = d[i] == 0 ? run + 1 : 0;
+            if (run > worst) worst = run;
+        }
+        check(len > 2.3 * TAPE_RATE && worst < 12, "a take at a fast tempo leaves no gaps on the tape");
+    }
+    for (int t = 0; t < TAPE_TRACKS; t++) tape_clear(t), tape_mute(t, false);
+    tape_clock(96, false, false, 0, 1);
+    check(tape_status().bpm == 96 && tape_status().loop[1] == 0, "wiped, the tape takes the sequencer's tempo again");
+    tape_follow(false);
 }
 
 int main(void) {
@@ -278,6 +450,8 @@ int main(void) {
         check(clean && dirty && still && saved && forced && tape_dirty(1),
               "a save marks what it read: recording on meanwhile keeps it dirty");
     }
+
+    with_the_beat();
 
     tape_exit();
     printf(fails ? "\n%d tape problem(s)\n" : "\nall tape OK\n", fails);

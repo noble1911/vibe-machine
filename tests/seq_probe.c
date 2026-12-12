@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "click.h"
 #include "engine.h"
 #include "seq.h"
 
@@ -230,6 +231,102 @@ int main(void) {
     printf("  recorded: %d note(s), step %d, length %d\n", got.count, got.count ? got.notes[0].step : -1,
            got.count ? got.notes[0].len : -1);
     check(got.count == 1 && got.notes[0].step == 2 && got.notes[0].len == 3, "a live note is recorded as long as it was held");
+
+    // --- QUANTIZE --------------------------------------------------------------
+    {
+        // A press 2.4 steps in, on each grid: where it goes (in sixteenths).
+        static const int want[SEQ_Q_COUNT] = {38, 40, 43, 32, 43, 32, 64};
+        bool ok = true;
+        for (int q = 0; q < SEQ_Q_COUNT; q++) {
+            seq_set_quantize(q);
+            seq_clear();
+            seq_set_recording(true);
+            s_nhits = 0;
+            s_clock = 0;
+            seq_toggle_play();
+            run(step * 2.4 / RATE);
+            seq_record_drum(1);
+            SeqNote n = {2, 1, {64}};
+            seq_record_synth(1, &n);
+            run(step * 0.9 / RATE);
+            seq_record_release(1, &n);
+            run(step * 10.0 / RATE);
+            const int live = s_nhits;  // still in the first bar: not heard twice
+            seq_toggle_play();
+            seq_set_recording(false);
+            seq_snapshot(&got);
+            int drum = -1;
+            for (int s = 0; s < 16; s++)
+                if (got.drums[s] & 2) drum = s * 16 + seq_drum_late(&got, s, 1);
+            const int note = got.count == 1 ? got.notes[0].step * 16 + seq_note_late(got.notes[0].flags) : -1;
+            const bool good = abs(drum - want[q]) <= (q ? 0 : 1) && note == drum && live == 0;
+            if (!good) printf("  grid %d: drum at %d, note at %d, wanted %d, %d heard again\n", q, drum, note, want[q], live);
+            ok &= good;
+        }
+        check(ok, "live hits land on the QUANTIZE grid, or (off) where they were played");
+        // A roll faster than the steps, on the drums and on one note: every
+        // hit is kept, and played back.
+        for (int q = SEQ_Q_32ND; q <= SEQ_Q_16T; q++) {
+            const double every = q == SEQ_Q_32ND ? 0.5 : 2.0 / 3;
+            seq_set_quantize(q);
+            seq_clear();
+            seq_set_recording(true);
+            s_clock = 0;
+            seq_toggle_play();
+            run(step * every / RATE);  // (the first one on the second place)
+            for (int k = 1; k <= 11; k++) {
+                SeqNote n = {2, 1, {64}};
+                seq_record_drum(1);
+                seq_record_synth(1, &n);
+                run(step * every * 0.4 / RATE);
+                seq_record_release(1, &n);
+                run(step * every * 0.6 / RATE);
+            }
+            seq_toggle_play();
+            seq_set_recording(false);
+            seq_snapshot(&got);
+            int hits = 0;
+            for (int s = 0; s < 16; s++) {
+                int at[2];
+                hits += seq_drum_hits(&got, s, 1, at);
+            }
+            s_nhits = 0;
+            s_clock = 0;
+            seq_toggle_play();
+            run(step * 15.5 / RATE);
+            seq_toggle_play();
+            check(hits == 11 && got.count == 11 && s_nhits == 22, q == SEQ_Q_32ND ? "a roll of 1/32s keeps every hit" : "...and one of triplets");
+            if (hits != 11 || got.count != 11 || s_nhits != 22) printf("  %d hits, %d notes, %d heard\n", hits, got.count, s_nhits);
+        }
+        seq_set_quantize(SEQ_Q_16TH);
+        // Played back where they are: a drum 5/16 late, a note 11/16 late.
+        SeqPattern lp;
+        memset(&lp, 0, sizeof(lp));
+        lp.drums[4] = 2;
+        lp.late[4] = 5u << 4;
+        lp.notes[lp.count++] = (SeqRollNote){6, 60, 1, 200, 0, 11 << SEQ_NOTE_LATE_SHIFT};
+        seq_set_pattern(&lp);
+        s_nhits = s_noffs = 0;
+        s_clock = 0;
+        seq_toggle_play();
+        run(step * 10 / RATE);
+        seq_toggle_play();
+        check(s_nhits == 2 && labs(s_hits[0].t - (long)(step * (4 + 5 / 16.0))) <= BLOCK &&
+                  labs(s_hits[1].t - (long)(step * (6 + 11 / 16.0))) <= BLOCK && s_noffs == 1 &&
+                  labs(s_offs[0].t - (long)(step * (6 + 11 / 16.0 + 0.55))) <= BLOCK,
+              "late hits sound as late as they were played");
+        seq_set_bars(2);
+        seq_snapshot(&got);
+        check(seq_drum_late(&got, 20, 1) == 5 && seq_note_late(got.notes[1].flags) == 11, "...and copy into new bars");
+        seq_quantize_part(PARTS, SEQ_Q_16TH);
+        seq_quantize_part(0, SEQ_Q_16TH);
+        seq_snapshot(&got);
+        check((got.drums[4] & 2) && !got.late[4] && got.notes[0].step == 7 && !seq_note_late(got.notes[0].flags) && got.count == 2,
+              "quantizing a part afterwards puts it on the grid");
+        seq_set_quantize(SEQ_Q_16TH);
+        seq_set_bars(1);
+        seq_clear();
+    }
 
     // --- parts ----------------------------------------------------------------
     memset(&roll, 0, sizeof(roll));
@@ -643,6 +740,82 @@ int main(void) {
         seq_snapshot(&back);
         check(back.punch[7] == 0x0101 && back.punch[23] == 0x0101 && back.punch[19] == 0x0042,
               "PUNCH-ins copy into a pattern's new bars");
+    }
+
+    {   // seq_mute_next: silent from the pattern's next start, not before
+        seq_init(record);
+        seq_set_bpm(120);
+        SeqPattern p = only_lane(1);
+        memset(p.drums, 0, sizeof(p.drums));
+        p.len = 16;
+        p.drums[0] = p.drums[14] = 1;
+        seq_put_slot(0, &p);
+        s_nhits = 0;
+        seq_toggle_play();
+        run(0.5);
+        seq_mute_next(1u << PARTS);
+        run(1.4);  // step 14 is at 1.75 s
+        const int before = s_nhits;
+        const bool not_yet = !seq_status().muted;
+        run(2.0);
+        seq_toggle_play();
+        check(before == 2 && not_yet && s_nhits == 2 && seq_status().muted == 1u << PARTS,
+              "a mute can wait for the pattern to come round");
+        seq_set_part_mute(PARTS, false);
+        seq_toggle_play();
+        seq_mute_next(1u << PARTS);
+        seq_toggle_play();
+        seq_toggle_play();
+        run(2.5);
+        seq_toggle_play();
+        check(!seq_status().muted, "...and stopping forgets it");
+    }
+
+    {   // A bar counted in before a recording; what's played as it ends is the first beat's.
+        seq_reset();
+        seq_set_bpm(120);
+        seq_clear();
+        seq_set_latency(0);
+        seq_set_input_delay(0);
+        seq_set_count_in(true);
+        seq_set_recording(true);
+        s_clock = 0;
+        s_nhits = 0;
+        seq_toggle_play();
+        int beats = 0, ticks = 0;
+        long first = -1, loud_at = -1;
+        bool quiet = true;
+        click_set(CLICK_OFF);
+        for (long f = 0; f < (long)(2.2 * RATE); f += BLOCK) {
+            seq_set_latency(0);  // (measured every block, as in the app)
+            if (f <= (long)(1.97 * RATE) && f + BLOCK > (long)(1.97 * RATE)) seq_record_drum(0);  // a touch early
+            if (f <= (long)(0.97 * RATE) && f + BLOCK > (long)(0.97 * RATE)) seq_record_drum(1);  // just tapping along
+            seq_advance(BLOCK, RATE);
+            const SeqClock c = seq_clock();
+            static int16_t out[BLOCK * 2];
+            memset(out, 0, sizeof(out));
+            click_block(out, BLOCK, RATE, &c);
+            int peak = 0;
+            for (int i = 0; i < BLOCK * 2; i++) peak = abs(out[i]) > peak ? abs(out[i]) : peak;
+            if (c.counted) beats++, ticks += peak > 2000, loud_at = f;
+            if (c.fired && first < 0) first = f;
+            quiet &= !(c.count && c.playing);
+        }
+        seq_toggle_play();
+        seq_set_recording(false);
+        SeqPattern got2;
+        seq_snapshot(&got2);
+        check(beats == 4 && ticks == 4 && labs(loud_at - (long)(1.5 * RATE)) <= BLOCK && quiet, "four beats are counted, and heard");
+        check(labs(first - 2L * RATE) <= BLOCK, "...and the pattern starts on the next");
+        if (got2.drums[0] != 1 || s_nhits) printf("  drums %x late %x, %d heard, step %d bar %d\n", got2.drums[0], (unsigned)got2.late[0], s_nhits, seq_status().step, got2.len);
+        check(got2.drums[0] == 1 && s_nhits == 0, "a hit just before the start is the first step's, heard once");
+        first = -1;
+        seq_toggle_play();
+        seq_advance(BLOCK, RATE);
+        check(seq_clock().fired && !seq_status().count, "no count when it isn't recording");
+        seq_toggle_play();
+        seq_advance(BLOCK, RATE);
+        seq_set_count_in(false);
     }
 
     printf(fails ? "\n%d sequencer problem(s)\n" : "\nall sequencer OK\n", fails);

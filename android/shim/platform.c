@@ -294,6 +294,7 @@ static const u32 s_note_buttons[MUSIC_KEYS] = {
 };
 
 static u32 note_button_at(float x, float y) {  // 0: not on a key
+    if (g_app.page == PAGE_HOME) return 0;  // (no keys there)
     int bx, by;
     to_bottom(x, y, &bx, &by);
     const int k = ui_hit_key(bx, by);
@@ -595,11 +596,42 @@ float platform_dp(void) {
 
 ANativeActivity *platform_activity(void) { return s_app ? s_app->activity : NULL; }
 
+static bool s_awake, s_on_stage;
+static void awake_apply(void) {
+    ANativeActivity *act = platform_activity();
+    const bool on = s_awake || s_on_stage;
+    if (act) ANativeActivity_setWindowFlags(act, on ? AWINDOW_FLAG_KEEP_SCREEN_ON : 0, on ? 0 : AWINDOW_FLAG_KEEP_SCREEN_ON);
+}
+void platform_awake(bool on) {
+    s_awake = on;
+    awake_apply();
+}
+
+void platform_open_url(const char *url) {
+    ANativeActivity *act = platform_activity();
+    JNIEnv *env = NULL;
+    if (!act || (*act->vm)->AttachCurrentThread(act->vm, &env, NULL) != JNI_OK) return;
+    if ((*env)->PushLocalFrame(env, 16) == 0) {
+        // startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        const jclass uri = (*env)->FindClass(env, "android/net/Uri"), intent = (*env)->FindClass(env, "android/content/Intent");
+        const jobject at = (*env)->CallStaticObjectMethod(
+            env, uri, (*env)->GetStaticMethodID(env, uri, "parse", "(Ljava/lang/String;)Landroid/net/Uri;"), (*env)->NewStringUTF(env, url));
+        const jobject view = (*env)->NewObject(env, intent, (*env)->GetMethodID(env, intent, "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V"),
+                                               (*env)->NewStringUTF(env, "android.intent.action.VIEW"), at);
+        (*env)->CallVoidMethod(env, act->clazz, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, act->clazz), "startActivity",
+                                                                    "(Landroid/content/Intent;)V"), view);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);  // (no browser)
+        (*env)->PopLocalFrame(env, NULL);
+    }
+    (*act->vm)->DetachCurrentThread(act->vm);
+}
+
 void platform_stage(bool on) {
     ANativeActivity *act = platform_activity();
     JNIEnv *env = NULL;
     if (!act) return;
-    ANativeActivity_setWindowFlags(act, on ? AWINDOW_FLAG_KEEP_SCREEN_ON : 0, on ? 0 : AWINDOW_FLAG_KEEP_SCREEN_ON);
+    s_on_stage = on;
+    awake_apply();
     if ((*act->vm)->AttachCurrentThread(act->vm, &env, NULL) != JNI_OK) return;
     if ((*env)->PushLocalFrame(env, 4) == 0) {
         jmethodID set = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, act->clazz), "setRequestedOrientation", "(I)V");
