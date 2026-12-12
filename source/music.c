@@ -135,6 +135,16 @@ static const char *chord_name(const int *n, char *buf, size_t len) {
     return buf;
 }
 
+void music_chord_notes(int degree, int notes[MUSIC_MAX_NOTES]) {
+    for (int i = 0; i < 3; i++) notes[i] = degree_note(degree + 2 * i, 0);
+}
+const char *music_chord_label(int degree) {
+    static char buf[12];
+    int n[MUSIC_MAX_NOTES];
+    music_chord_notes(degree, n);
+    return chord_name(n, buf, sizeof(buf));
+}
+
 const char *music_key_label(int key, PlayMode mode) {
     static char buf[MUSIC_KEYS][12];
     if (key < 0 || key >= MUSIC_KEYS) return "";

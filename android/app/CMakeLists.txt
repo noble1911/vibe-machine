@@ -1,4 +1,5 @@
-# Vibe Machine for Android: every file in source/ (but the 3DS mic), AMY
+# Vibe Machine for Android: every file in source/ (but the 3DS mic), the
+# phone's own screens (android/phone), AMY
 # (the same two-core copy the 3DS build makes, tools/amy-dualcore.sh) and
 # the shim in android/shim that stands in for libctru and citro2d.
 cmake_minimum_required(VERSION 3.22.1)
@@ -23,7 +24,7 @@ set(AMY_FILES amy.c algorithms.c api.c amy_midi.c custom.c cv_trigger.c delay.c 
 list(TRANSFORM AMY_FILES PREPEND ${AMY_DIR}/)
 set_source_files_properties(${AMY_FILES} PROPERTIES COMPILE_OPTIONS "-w")
 
-file(GLOB APP_FILES ${ROOT}/source/*.c)
+file(GLOB APP_FILES CONFIGURE_DEPENDS ${ROOT}/source/*.c ${ROOT}/android/phone/*.c)
 list(REMOVE_ITEM APP_FILES ${ROOT}/source/mic.c)
 # main.c's main() is the app's loop: android_main (shim/platform.c) calls it.
 set_source_files_properties(${ROOT}/source/main.c PROPERTIES COMPILE_DEFINITIONS "main=vm_main")
@@ -38,7 +39,7 @@ add_library(vibemachine SHARED
     ${GLUE}/android_native_app_glue.c)
 
 target_include_directories(vibemachine PRIVATE
-    ${SHIM}/include ${SHIM} ${ROOT}/source ${AMY_DIR} ${ROOT}/third_party/stb ${GLUE})
+    ${SHIM}/include ${SHIM} ${ROOT}/android/phone ${ROOT}/source ${AMY_DIR} ${ROOT}/third_party/stb ${GLUE})
 
 # As the 3DS build (Makefile), at the phones' own rate: 48 kHz.
 target_compile_definitions(vibemachine PRIVATE

@@ -16,6 +16,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "vm_android.h"
 
@@ -325,11 +326,51 @@ void C2D_SceneBegin(C3D_RenderTarget *target) {
     s_k = r.s;
 }
 
+void gfx_android_begin_phone(float k) {
+    if (!s_drawing) return;
+    flush();
+    glDisable(GL_SCISSOR_TEST);
+    s_ox = s_oy = 0.0f;
+    s_k = k;
+}
+
+void gfx_android_clip(float x, float y, float w, float h) {
+    if (!s_drawing) return;
+    flush();
+    const int x0 = (int)(x * s_k), y0 = (int)(y * s_k), x1 = (int)ceilf((x + w) * s_k), y1 = (int)ceilf((y + h) * s_k);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(x0, s_h - y1, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0);  // (GL counts from the bottom)
+}
+
+void gfx_android_unclip(void) {
+    if (!s_drawing) return;
+    flush();
+    glDisable(GL_SCISSOR_TEST);
+}
+
 void gfx_android_begin_overlay(void) {
     flush();
     glDisable(GL_SCISSOR_TEST);
     s_ox = s_oy = 0.0f;
     s_k = 1.0f;
+}
+
+// Everything in the app counts 60ths of a second by frames. Screens that
+// refresh faster (90, 120 Hz) wait for the time to come round.
+static void pace(void) {
+    static struct timespec next;
+    const long frame = 1000000000L / 60;
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    const long long ahead = (next.tv_sec - now.tv_sec) * 1000000000LL + (next.tv_nsec - now.tv_nsec);
+    if (ahead > 1500000 && ahead < 2 * frame) {  // (a 60 Hz screen's vsync keeps time by itself)
+        const struct timespec wait = {0, (long)ahead - 1000000};
+        nanosleep(&wait, NULL);
+    } else if (ahead < -frame || ahead >= 2 * frame) {
+        next = now;  // fell behind (or the first frame): start counting from here
+    }
+    next.tv_nsec += frame;
+    if (next.tv_nsec >= 1000000000L) next.tv_nsec -= 1000000000L, next.tv_sec++;
 }
 
 void C3D_FrameEnd(u8 flags) {
@@ -340,6 +381,7 @@ void C3D_FrameEnd(u8 flags) {
     flush();
     s_drawing = false;
     eglSwapBuffers(s_dpy, s_surf);
+    pace();
 }
 
 // ------------------------------------------------------------- shapes

@@ -1430,7 +1430,7 @@ static void draw_fx_auto(const AppState *app) {
 
 // Each pad's mascot: a little googly-eyed creature for what it does. `lit`
 // = engaged (it moves); `t` drives the motion.
-static void draw_punch_icon(int k, float cx, float cy, float s, uint32_t col, bool lit, float t, const AppState *app) {
+void ui_punch_icon(int k, float cx, float cy, float s, uint32_t col, bool lit, float t, const AppState *app) {
     const Theme *th = ui_theme();
     const u32 c = rgba(col, 0xFF), ink = rgba(th->ink, 0xFF), card = rgba(th->card, 0xFF);
     const bool blink = ((s_frame + k * 23) % 170) < 5;
@@ -1568,7 +1568,7 @@ static void draw_punch_page(const AppState *app) {
         const uint32_t edge = waiting && ((s_frame >> 2) & 1) ? col : t->ink;
         sh_card(x, y, PUNCH_PAD_W, PUNCH_PAD_H, rgba(face, 0xFF), rgba(edge, 0xFF), lit ? 0.0f : 2.0f);
         if (lit) sh_rect(x + 2, y + 2, PUNCH_PAD_W - 4, 3, rgba(0xFFFFFF, (uint8_t)(0x40 + ui_bump() * 0x80)));
-        draw_punch_icon(k, x + 14, y + PUNCH_PAD_H / 2.0f, 8.0f, lit ? t->card : col, lit, (float)s_frame, app);
+        ui_punch_icon(k, x + 14, y + PUNCH_PAD_H / 2.0f, 8.0f, lit ? t->card : col, lit, (float)s_frame, app);
         const uint32_t tc = ink_on(t, face);
         const char *label = punch_label((PunchKind)k);  // (the long ones a size down, to fit)
         ui_text(x + 26, y + 4, strlen(label) > 6 ? 0.36f : 0.4f, rgba(tc, 0xFF), 0, "%s", label);

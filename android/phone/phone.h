@@ -1,0 +1,61 @@
+// phone.h -- the phone's own interface: what the shim calls (top), and
+// what its pages share (below). It's the same app as on the 3DS (core.h,
+// and everything under it) with another front end.
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+// ------------------------------------------------- for main.c and the shim
+bool phone_on(void);       // the phone UI is showing (not the 3DS's two screens)
+void phone_set(bool on);   // ...switch (remembered)
+void phone_frame(void);    // one frame of it: input, drawing, the lot
+bool phone_back(void);     // Android's back button; false: leave the app
+
+// -------------------------------------------------------- for the pages
+#include "widgets.h"
+
+typedef enum { TAB_PLAY, TAB_PATTERN, TAB_SOUND, TAB_FX, TAB_MIX, TAB_TAPE, TAB_SONGS, TABS } Tab;
+
+// The track being worked on: a part, or the drums. Play, Pattern and Sound
+// all follow it.
+#define TRACKS (PARTS + 1)
+#define DRUMS PARTS
+typedef struct {
+    Tab tab;
+    int track;
+    bool wide;         // landscape
+    bool chords;       // Play: a pad is a chord
+    float bottom;      // dp under the page that belong to the system's gesture bar
+} Phone;
+extern Phone g_phone;
+void pick_track(int track);
+void go_tab(Tab tab);
+
+void page_play(R r);
+void page_pattern(R r);
+void page_sound(R r);
+void page_fx(R r);
+void page_mix(R r);
+void page_tape(R r);
+void page_songs(R r);
+
+// The row of track stickers: in the top bar when there's room (landscape),
+// else off the top of *r.
+void track_row(R *r);
+// One row of pads in the key (or the drums), to hear what you're doing.
+void pads_strip(R r);
+const char *sound_name(void);  // the current part's sound: "Juno A11 Brass Set 1", "PLUCK"
+void key_name(char *out, size_t len);
+
+// Sheets over the page. One at a time; a tap outside closes it.
+typedef void (*SheetFn)(R r);
+void sheet_open(SheetFn draw, float w, float h, const char *title);
+void sheet_close(void);
+bool sheet_shown(void);
+// The library, as a sheet: WAVs (LOAD goes to the MIC sound, or `part`'s
+// SAMPLE) or saved sounds (to the current part).
+typedef enum { LIB_SAMPLES, LIB_SOUNDS } LibKind;
+void library_open(LibKind kind, int part);
+void ask(const char *question, const char *yes, void (*fn)(void));
+void ask_text(const char *title, const char *initial, void (*done)(const char *text));

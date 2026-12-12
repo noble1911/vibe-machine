@@ -1,0 +1,406 @@
+// page_pattern.c -- the sequencer: the drums on a grid, a part's notes on a
+// piano roll. The grid zooms between a whole bar and half of one, and the
+// strip above it is the whole pattern in miniature: touch it to go there.
+
+#define FILE_ID 3
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "phone.h"
+#include "shapes.h"
+#include "ui.h"
+
+#define GAP 6.0f
+#define LANES (DRUM_LANES + 1)  // and the accents
+
+static bool s_zoom;   // half a bar on screen instead of a whole one
+static int s_half;    // ...which half
+static RollTool s_tool;
+
+static int view_steps(void) { return s_zoom ? SEQ_STEPS / 2 : SEQ_STEPS; }
+static int view_first(void) { return g_app.bar_page * SEQ_STEPS + (s_zoom ? s_half * SEQ_STEPS / 2 : 0); }
+
+// ------------------------------------------------------- the song (arranging)
+
+static void arrange_sheet(R r) {
+    const Theme *t = ui_theme();
+    const u32 on_bg = opaque(t->on_bg);
+    const SeqArrangement *a = &g_app.arr;
+    const bool sel = g_app.arr_sel >= 0 && g_app.arr_sel < a->count;
+    R top = cut_top(&r, 40, 8);
+    if (button(ID(0), col(top, 2, 0, GAP), t->pal[1], g_app.seq.song, g_app.seq.song ? "SONG: ON" : "SONG: OFF")) seq_set_song(!g_app.seq.song);
+    if (button(ID(1), col(top, 2, 1, GAP), t->pal[3], a->loop, a->loop ? "THEN: FROM THE TOP" : "THEN: STOP")) arr_hit(ARR_HIT_END);
+    // The picked row's settings along the bottom, the rows in between.
+    R edit = cut_bottom(&r, 3 * 40 + 2 * GAP, 8);
+    const int rows = SEQ_ARR_ROWS / 8;
+    const R grid = {r.x, r.y, r.w, fminf(r.h, rows * 48)};
+    for (int i = 0; i <= a->count && i < SEQ_ARR_ROWS; i++) {
+        const R c = col(row(grid, rows, i / 8, 4), 8, i % 8, 4);
+        if (i == a->count) {
+            if (icon_button(ID(i), c, t->pal[0], false, IC_PLUS)) {
+                if (a->count == 0) seq_set_song(true);
+                arr_hit(ARR_HIT_CELL + i);
+            }
+            break;
+        }
+        const SeqArrRow *w = &a->rows[i];
+        const uint32_t pal = t->pal[w->slot % THEME_PALETTE];
+        const bool on = i == g_app.arr_sel;
+        if (button(ID(i), c, pal, true, "") && !on) g_app.arr_sel = i;
+        const u32 ink = opaque(ink_on(t, pal));
+        const float cx = c.x + c.w / 2 + 0.5f;
+        if (c.h > 36) {
+            textf(cx, c.y + c.h * 0.36f, 16, ink, CENTER, c.w - 6, "%c", 'A' + w->slot);
+            textf(cx, c.y + c.h * 0.74f, 10, ink, CENTER, c.w - 6, w->mutes ? "x%d -" : "x%d", w->reps);
+        } else {
+            textf(cx, c.y + c.h * 0.46f, 13, ink, CENTER, c.w - 8, "%c x%d", 'A' + w->slot, w->reps);
+        }
+        if (on) sh_rect(c.x + 4, c.y + c.h - 6, c.w - 8, 3, ink);
+        if (g_app.seq.playing && g_app.seq.song && g_app.seq.arr_row == i) sh_tri(c.x + 9, c.y + 10, 5, 0, ink);
+    }
+    if (!sel) {
+        text(edit.x + 2, edit.y + 12, 13, on_bg, LEFT, edit.w, a->count ? "TAP A ROW TO CHANGE IT" : "+ ADDS THE PATTERN YOU'RE ON TO THE SONG.");
+        if (!a->count) text(edit.x + 2, edit.y + 32, 13, on_bg, LEFT, edit.w, "WITHOUT ANY, SONG PLAYS YOUR PATTERNS IN ORDER.");
+        return;
+    }
+    const SeqArrRow *w = &a->rows[g_app.arr_sel];
+    const R slots = cut_top(&edit, 40, GAP);
+    for (int k = 0; k < SEQ_SLOTS; k++) {
+        const char label[2] = {(char)('A' + k), 0};
+        if (button(ID(k), col(slots, SEQ_SLOTS, k, 4), t->pal[k % THEME_PALETTE], w->slot == k, label)) arr_set_slot(k);
+    }
+    const R parts = cut_top(&edit, 40, GAP);  // who plays in it
+    static const char *const kPart[PARTS + 1] = {"PART 1", "PART 2", "PART 3", "DRUMS"};
+    for (int k = 0; k <= PARTS; k++)
+        if (button(ID(k), col(parts, PARTS + 1, k, 4), track_rgb(k), !((w->mutes >> k) & 1u), kPart[k])) arr_hit(ARR_HIT_MUTE + k);
+    if (button(ID(0), cut_right(&edit, 84, GAP), t->pal[0], true, "REMOVE")) arr_hit(ARR_HIT_DEL);
+    if (icon_button(ID(1), cut_left(&edit, 42, 2), t->pal[2], false, IC_LEFT)) arr_move(-1);
+    if (icon_button(ID(2), cut_left(&edit, 42, GAP), t->pal[2], false, IC_RIGHT)) arr_move(1);
+    if (icon_button_now(ID(3), cut_left(&edit, 42, 2), t->pal[3], false, IC_MINUS)) arr_set_reps(w->reps - 1);
+    if (icon_button_now(ID(4), cut_right(&edit, 42, 2), t->pal[3], false, IC_PLUS)) arr_set_reps(w->reps + 1);
+    card(edit, t->card, false);
+    textf(edit.x + edit.w / 2 - 1.5f, edit.y + edit.h / 2 - 1.5f, 14, opaque(ink_on(t, t->card)), CENTER, edit.w - 8, "x%d", w->reps);
+}
+
+// ------------------------------------------------------------ the controls
+
+static void slots(R r, int cols) {
+    const Theme *t = ui_theme();
+    const int rows = SEQ_SLOTS / cols;
+    for (int k = 0; k < SEQ_SLOTS; k++) {
+        const R c = col(row(r, rows, k / cols, 4), cols, k % cols, 4);
+        const bool on = g_app.seq.slot == k, next = g_app.seq.queued == k, used = (g_app.seq.used >> k) & 1u;
+        const uint32_t pal = t->pal[k % THEME_PALETTE];
+        const char label[2] = {(char)('A' + k), 0};
+        const int hit = hold_button(ID(k), c, pal, on || (next && (g_tick & 8)), label);
+        if (hit == 1) pattern_slot(k);
+        if (hit == 2) {
+            char msg[40];
+            snprintf(msg, sizeof(msg), "%c COPIED TO %c", 'A' + g_app.seq.slot, 'A' + k);
+            pattern_copy_to(k);
+            notice(msg);
+        }
+        if (used && !on) sh_circle(c.x + c.w - 11, c.y + 8, 3, opaque(pal));  // something in it
+    }
+}
+
+// The whole pattern, small: the part's notes (or the drums), the playhead,
+// and a frame around what's on screen.
+static void overview(int id, R r) {
+    const Theme *t = ui_theme();
+    const SeqPattern *p = &g_app.pattern;
+    const int len = seq_len(p);
+    claim(id, r);
+    const Finger *f = held(id);
+    const R i = {r.x + 2, r.y + 2, r.w - 7, r.h - 7};
+    if (f) {
+        int s = (int)((f->x - i.x) / i.w * len);
+        s = s < 0 ? 0 : s >= len ? len - 1 : s;
+        g_app.bar_page = s / SEQ_STEPS;
+        s_half = (s % SEQ_STEPS) / (SEQ_STEPS / 2);
+    }
+    card(r, t->card, false);
+    const float sw = i.w / len;
+    for (int b = 0; b < seq_bars(p); b++)
+        if (b & 1) sh_rect(i.x + b * SEQ_STEPS * sw, i.y, SEQ_STEPS * sw, i.h, rgba(t->ink, 0x18));
+    const u32 c = opaque(rgb_lerp(track_rgb(g_phone.track), t->ink, 0.25f));
+    if (g_phone.track == DRUMS) {
+        const float h = i.h / DRUM_LANES;
+        for (int s = 0; s < len; s++)
+            for (int l = 0; l < DRUM_LANES; l++)
+                if ((p->drums[s] >> l) & 1u) sh_rect(i.x + s * sw, i.y + l * h, fmaxf(sw - 1, 1.5f), h, c);
+    } else {
+        int lo = 127, hi = 0;
+        for (int n = 0; n < p->count; n++)
+            if (p->notes[n].part == g_app.part) lo = p->notes[n].pitch < lo ? p->notes[n].pitch : lo, hi = p->notes[n].pitch > hi ? p->notes[n].pitch : hi;
+        const float span = hi - lo < 12 ? 12 : hi - lo;
+        for (int n = 0; n < p->count; n++) {
+            const SeqRollNote *q = &p->notes[n];
+            if (q->part != g_app.part) continue;
+            const float x = i.x + q->step * sw, w = fminf(q->len * sw - 0.7f, i.x + i.w - x);
+            sh_rect(x, i.y + 3 + (i.h - 9) * (1 - (q->pitch - lo) / span), w, 3, c);
+        }
+    }
+    if (g_app.seq.playing) sh_rect(i.x + g_app.seq.step * sw, i.y, 2, i.h, opaque(t->pal[0]));
+    const float x = i.x + view_first() * sw, w = view_steps() * sw;
+    const u32 ink = opaque(t->ink);
+    if (view_steps() < len) sh_rect(x, i.y, w, 2, ink), sh_rect(x, i.y + i.h - 2, w, 2, ink), sh_rect(x, i.y, 2, i.h, ink), sh_rect(x + w - 2, i.y, 2, i.h, ink);
+}
+
+static void length_button(R r) {
+    char label[16];
+    const int bars = seq_bars(&g_app.pattern);
+    snprintf(label, sizeof(label), "%d BAR%s", bars, bars > 1 ? "S" : "");
+    if (button(ID(0), r, ui_theme()->pal[2], false, label)) pattern_length_next();
+}
+static void song_button(R r) {
+    if (button(ID(0), r, ui_theme()->pal[1], g_app.seq.song, "SONG...")) sheet_open(arrange_sheet, 430, 400, "SONG");
+}
+
+static void edit_buttons(R r) {
+    const Theme *t = ui_theme();
+    if (icon_button(ID(0), col(r, 5, 0, 4), t->pal[3], false, IC_UNDO) && undo_any(false)) undo_step(false);
+    if (icon_button(ID(1), col(r, 5, 1, 4), t->pal[3], false, IC_REDO) && undo_any(true)) undo_step(true);
+    if (icon_button(ID(2), col(r, 5, 2, 4), t->pal[2], false, IC_DICE)) dice_track(g_phone.track);
+    if (icon_button(ID(3), col(r, 5, 3, 4), t->pal[0], false, IC_CLEAR)) {
+        clear_track(g_phone.track);
+        notice("CLEARED (UNDO BRINGS IT BACK)");
+    }
+    if (button(ID(4), col(r, 5, 4, 4), t->pal[4], s_zoom, "ZOOM")) s_zoom = !s_zoom;
+}
+
+static void swing(R r) {
+    char pct[8];
+    float v = g_app.seq.swing / SEQ_SWING_MAX;
+    snprintf(pct, sizeof(pct), "%d%%", (int)lrintf(v * 100));
+    if (slider(ID(0), r, ui_theme()->pal[3], &v, "SWING", pct)) seq_set_swing(v * SEQ_SWING_MAX);
+}
+
+static void roll_tools(R r) {
+    static const char *const kTool[3] = {"DRAW", "LOUD", "SLIDE"};
+    for (int k = 0; k < 3; k++)
+        if (button_now(ID(k), col(r, 3, k, 4), ui_theme()->pal[1], s_tool == (RollTool)k, kTool[k]) && s_tool != (RollTool)k) {
+            s_tool = (RollTool)k;
+            if (k) notice(k == 1 ? "TAP A NOTE: LOUD, SOFT, NORMAL" : "TAP A NOTE: IT SLIDES INTO THE NEXT");
+        }
+}
+static void scale_button(R r) {
+    if (!button(ID(0), r, ui_theme()->pal[4], g_app.roll_chromatic, g_app.roll_chromatic ? "ALL NOTES" : "IN KEY")) return;
+    const int mid = roll_pitch(g_app.roll_rows / 2);
+    g_app.roll_chromatic = !g_app.roll_chromatic;
+    roll_scroll_by(music_roll_row(mid, g_app.roll_chromatic) - g_app.roll_rows / 2 - g_app.roll_scroll);
+}
+
+// ------------------------------------------------------------ the drum grid
+
+static void drum_grid(R r) {
+    static bool editing;
+    const Theme *t = ui_theme();
+    const int n = view_steps(), first = view_first();
+    const R names = cut_left(&r, g_phone.wide ? 64 : 50, 0);
+    const float cw = r.w / n, ch = r.h / LANES;
+    // Each finger paints along the lane it went down on: what the first cell
+    // wasn't.
+    const int id = ID(0);
+    Finger *f;
+    while ((f = claim(id, r))) {
+        const int s = first + (int)((f->x - r.x) / cw), lane = (int)((f->y - r.y) / ch);
+        undo_touch();
+        editing = true;
+        f->i = lane < DRUM_LANES ? 1 + lane : SEQ_ROW_ACCENT;
+        f->v = s;
+        f->v2 = !cell_on(s, f->i);
+        paint_cell(s, f->i, f->v2 > 0);
+        if (f->v2 > 0 && !g_app.seq.playing && lane < DRUM_LANES) kit_hear(lane);
+    }
+    bool any = false;
+    for (int k = 0; k < FINGERS; k++) {
+        f = &g_fingers[k];
+        if (!f->on || f->owner != id) continue;
+        any |= !f->up;
+        int s = first + (int)floorf((f->x - r.x) / cw);
+        s = s < first ? first : s >= first + n ? first + n - 1 : s;
+        while ((int)f->v != s) {
+            f->v += s > f->v ? 1 : -1;
+            paint_cell((int)f->v, f->i, f->v2 > 0);
+        }
+    }
+    if (editing && !any) {
+        undo_touch_end();
+        editing = false;
+    }
+    const int nid = ID(1);
+    while ((f = claim(nid, names))) {
+        const int lane = (int)((f->y - names.y) / ch);
+        if (lane < DRUM_LANES) kit_hear(lane);
+    }
+
+    sh_card(names.x, names.y, names.w + r.w - 3, r.h - 3, opaque(t->card), opaque(t->ink), 3);
+    for (int l = 0; l < LANES; l++) {
+        const float y = r.y + l * ch;
+        const bool acc = l == DRUM_LANES;
+        const uint32_t pal = acc ? t->ink : t->pal[(l + l / 2) % THEME_PALETTE];
+        const bool lit = !acc && g_app.drum_flash[l] > 0;
+        if (lit) sh_rect(names.x + 2, y + 2, names.w - 2, ch - 3, opaque(pal));
+        text(names.x + 7, y + ch / 2 - 1, fminf(12, ch * 0.5f), opaque(ink_on(t, lit ? pal : t->card)), LEFT, names.w - 10,
+             acc ? "ACCENT" : drum_lane_name(l));
+        for (int k = 0; k < n; k++) {
+            const int s = first + k;
+            const bool on = cell_on(s, acc ? SEQ_ROW_ACCENT : 1 + l), here = g_app.seq.playing && g_app.seq.step == s;
+            const R c = {r.x + k * cw + 1, y + 2, cw - 2, ch - 4};
+            if (on) {
+                const uint32_t face = here ? rgb_lerp(pal, 0xFFFFFF, 0.55f) : pal;
+                const bool loud = !acc && cell_on(s, SEQ_ROW_ACCENT);
+                flat(c, face, t->ink);
+                if (loud) sh_rect(c.x + 4, c.y + 4, c.w - 8, 2, rgba(ink_on(t, face), 0xC0));
+            } else {
+                sh_rect(c.x, c.y, c.w, c.h, rgba(here ? t->pal[0] : t->ink, here ? 0x70 : (s / 4) & 1 ? 0x26 : 0x12));
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------- the piano roll
+
+static void roll(R r) {
+    const Theme *t = ui_theme();
+    const SeqPattern *p = &g_app.pattern;
+    const bool chrom = g_app.roll_chromatic;
+    const int n = view_steps(), first = view_first(), all = music_roll_rows(chrom);
+    const R whole = r;
+    const R keys = cut_left(&r, 46, 0);
+    r.w -= 5, r.h -= 5, r.y += 2;
+    int rows = (int)(r.h / (chrom ? 21 : 25));
+    rows = rows > all ? all : rows < 4 ? 4 : rows;
+    if (g_app.roll_rows != rows) g_app.roll_rows = rows, roll_scroll_by(0);
+    // Come up on the notes there are.
+    static int was = -1;
+    const int now = g_app.part * 16 + g_app.seq.slot;
+    if (was != now) {
+        was = now;
+        int sum = 0, count = 0;
+        for (int i = 0; i < p->count; i++)
+            if (p->notes[i].part == g_app.part) sum += music_roll_row(p->notes[i].pitch, chrom), count++;
+        if (count) roll_scroll_by(sum / count - rows / 2 - g_app.roll_scroll);
+    }
+    const float cw = r.w / n, ch = r.h / rows;
+
+    // The keys: tap to hear one, drag to scroll.
+    const int kid = ID(0);
+    Finger *f = held(kid) ? NULL : claim(kid, keys);
+    if (f) {
+        f->i = g_app.roll_scroll;
+        const int up = rows - 1 - (int)((f->y - r.y) / ch);
+        if (up >= 0 && up < rows) audition(roll_pitch(up));
+    }
+    f = held(kid);
+    if (f && f->moved) roll_scroll_by(f->i + (int)lrintf((f->y - f->y0) / ch) - g_app.roll_scroll);
+
+    // The notes: one finger at a time.
+    const int id = ID(1);
+    f = held(id) ? NULL : claim(id, r);
+    if (f) {
+        const float fx = (f->x - r.x) / cw;
+        roll_press(first + (int)fx, rows - 1 - (int)((f->y - r.y) / ch), fx - floorf(fx) > 0.5f, s_tool);
+    }
+    f = held(id);
+    if (f && !f->down) {
+        int k = (int)floorf((f->x - r.x) / cw), up = rows - 1 - (int)floorf((f->y - r.y) / ch);
+        k = k < 0 ? 0 : k >= n ? n - 1 : k;
+        up = up < 0 ? 0 : up >= rows ? rows - 1 : up;
+        if (f->moved) roll_move(first + k, up);
+        if (f->up) {
+            roll_lift(s_tool);
+            undo_touch_end();
+        }
+    }
+
+    sh_card(whole.x, whole.y, whole.w - 3, whole.h - 3, opaque(t->card), opaque(t->ink), 3);
+    const uint32_t mine = track_rgb(g_app.part);
+    for (int q = 0; q < rows; q++) {
+        const int pitch = roll_pitch(q);
+        const float y = r.y + (rows - 1 - q) * ch;
+        const bool live = (g_app.live_pitch[pitch >> 3] >> (pitch & 7)) & 1u, root = pitch % 12 == g_app.key_root, out = !music_in_scale(pitch);
+        const uint32_t face = live ? mine : root ? rgb_lerp(mine, 0xFFFFFF, 0.5f) : out ? t->ink : 0xFFFFFF;
+        sh_rect(keys.x + 2, y, keys.w - 3, ch - 1, opaque(face));
+        text(keys.x + 8, y + ch / 2, fminf(12, ch * 0.55f), opaque(ink_on(t, face)), LEFT, keys.w - 12, music_note_name(pitch));
+        if (live) sh_rect(r.x, y, r.w, ch, rgba(mine, 0x50));
+        else if (root) sh_rect(r.x, y, r.w, ch, rgba(mine, 0x30));
+        else if (out) sh_rect(r.x, y, r.w, ch, rgba(t->ink, 0x1C));
+        sh_rect(r.x, y + ch - 0.5f, r.w, 1, rgba(t->ink, 0x20));
+    }
+    for (int k = 0; k < n; k++) {
+        const int s = first + k;
+        const float x = r.x + k * cw;
+        if ((s / 4) & 1) sh_rect(x, r.y, cw, r.h, rgba(t->ink, 0x12));
+        sh_rect(x, r.y, 1, r.h, rgba(t->ink, s % 4 == 0 ? 0x60 : 0x20));
+        if (g_app.seq.playing && g_app.seq.step == s) sh_rect(x, r.y, cw, r.h, rgba(t->pal[0], 0x50));
+    }
+    clip(r);
+    for (int pass = 0; pass < 2; pass++)  // the other parts' faintly, then this one's
+        for (int i = 0; i < p->count; i++) {
+            const SeqRollNote *q = &p->notes[i];
+            if ((q->part == g_app.part) != (pass == 1)) continue;
+            const int up = music_roll_row(q->pitch, chrom) - g_app.roll_scroll;
+            if (up < 0 || up >= rows || q->step + q->len <= first || q->step >= first + n) continue;
+            const float half = q->flags & SEQ_NOTE_HALF ? cw / 2 : 0;
+            const R c = {r.x + (q->step - first) * cw + half + 1, r.y + (rows - 1 - up) * ch + 1, q->len * cw - half - 2, ch - 2};
+            if (!pass) {
+                sh_rect(c.x, c.y + ch * 0.25f, c.w, ch * 0.4f, rgba(track_rgb(q->part), 0x70));
+                continue;
+            }
+            const bool sounding = g_app.seq.playing && g_app.seq.step >= q->step && g_app.seq.step < q->step + q->len;
+            uint32_t face = q->vel < 120 ? rgb_lerp(mine, t->card, 0.6f) : mine;
+            if (sounding || g_app.roll_active == i) face = rgb_lerp(face, 0xFFFFFF, 0.5f);
+            const u32 ink = opaque(ink_on(t, face));
+            flat(c, face, t->ink);
+            if (q->vel > 200) sh_rect(c.x + 3, c.y + 3, c.w - 6, 2.5f, ink);
+            if (!chrom && !music_in_scale(q->pitch)) text(c.x + 5, c.y + c.h / 2, 11, ink, LEFT, 0, "#");
+            sh_rect(c.x + c.w - 4.5f, c.y + c.h * 0.3f, 1.5f, c.h * 0.4f, ink);  // the end: drag it
+            if (q->flags & SEQ_NOTE_SLIDE) sh_tri(c.x + c.w - 10, c.y + c.h / 2, 5, 0, ink);
+        }
+    unclip();
+}
+
+// ---------------------------------------------------------------- the page
+
+void page_pattern(R r) {
+    const bool drums = g_phone.track == DRUMS;
+    g_app.roll_view = !drums;
+    if (g_app.seq.playing && g_app.seq.recording) s_half = (g_app.seq.step % SEQ_STEPS) / (SEQ_STEPS / 2);
+    track_row(&r);
+    if (g_phone.wide) {
+        R side = cut_left(&r, 196, GAP);
+        const float h = fminf(40, (side.h - 5 * GAP) / 6);
+        slots(cut_top(&side, h * 2, GAP), 4);
+        const R a = cut_top(&side, h, GAP);
+        length_button(col(a, 2, 0, 4));
+        song_button(col(a, 2, 1, 4));
+        edit_buttons(cut_top(&side, h, GAP));
+        if (drums) {
+            swing(cut_top(&side, h, GAP));
+        } else {
+            roll_tools(cut_top(&side, h, GAP));
+            scale_button(cut_top(&side, h, GAP));
+        }
+        overview(ID(0), cut_top(&r, 30, 4));
+    } else {
+        slots(cut_top(&r, 42, GAP), SEQ_SLOTS);
+        R a = cut_top(&r, 42, GAP);
+        song_button(cut_right(&a, 72, GAP));
+        length_button(cut_right(&a, 72, GAP));
+        overview(ID(1), a);
+        a = cut_top(&r, 42, GAP);
+        edit_buttons(a);
+        a = cut_top(&r, 42, GAP);
+        if (drums) {
+            swing(a);
+        } else {
+            scale_button(cut_right(&a, 92, GAP));
+            roll_tools(a);
+        }
+    }
+    if (drums) drum_grid(r);
+    else roll(r);
+}

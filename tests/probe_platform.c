@@ -14,5 +14,7 @@ void run_midi(void) {}
 void stop_midi(void) {}
 #endif
 
+#ifndef PROBE_NO_DELAY_MS  // (core_probe: android/shim has one)
 // examples.c (unused here) calls this host sleep.
 void delay_ms(uint32_t ms) { (void)ms; }
+#endif

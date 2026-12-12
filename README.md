@@ -87,17 +87,15 @@ at a time, from the keys to the mixdown (also the app playing itself, with
      `.3dsx`), or File → Install CIA.
    - **Android (8.0 or newer):** download `vibe-machine.apk` from the
      release onto the phone and open it (allow installs from your browser or
-     file manager when Android asks). Held upright, both screens sit one
-     above the other at the phone's full width; turned sideways, they sit
-     side by side with the bottom screen as tall as the phone. The bottom
-     screen's own keys play the notes, and the buttons (one strip under the
-     screens upright, a column at each edge sideways) have the rest: **L**, **R**,
-     **OCT- OCT+** and **<SND SND>** (the circle pad's octave and sound
-     steps; SELECT + <SND / SND> bends), **SELECT** and **START**. A gamepad
-     or keyboard works too. Unlike on the 3DS, you can hold a button and
-     touch the screen at the same time. Not yet on Android: the microphone (MIC keeps its
-     placeholder; WAV import works) and typing song names (a new song takes
-     the suggested name). See [docs/ANDROID_PORT.md](docs/ANDROID_PORT.md).
+     file manager when Android asks). It has an interface made for phones:
+     pads you play with all your fingers, and a tab each for patterns,
+     sounds, FX, the mixer, the tape and your songs, upright or sideways.
+     The tutorial's [On Android](docs/TUTORIAL.md#on-android) says where
+     everything is. Prefer the 3DS's two screens and its buttons? SONGS →
+     **3DS LAYOUT**. How it's built: [docs/ANDROID_PORT.md](docs/ANDROID_PORT.md).
+
+     ![Vibe Machine on a phone: the pads, the piano roll, the sounds and the FX pad](docs/images/phone.png)
+
 3. **Play:** D-pad and Y B A X are the keys. Press **START** and the
    starter beat plays. Then follow the [tutorial](docs/TUTORIAL.md).
 
@@ -167,7 +165,9 @@ make STORY=1 TOUR=1  # the feature tour instead
 
 The Android app is the same C code built against a small shim
 (`android/shim`) that stands in for libctru and citro2d: OpenGL ES for
-drawing, AAudio for sound, Android touch and input for hid. It needs JDK 17
+drawing, AAudio for sound, Android touch and input for hid. The phone's
+interface is in `android/phone`, on top of the same `source/core.c` as the
+3DS's. It needs JDK 17
 or newer, the Android SDK with NDK 28.2 and CMake 3.22.1, and the drum kits
 built first:
 

@@ -1,0 +1,193 @@
+// core.h -- Vibe Machine's state and everything you can do to it: the part
+// of the app both front ends share. main.c (the 3DS: buttons, stylus, both
+// screens) and android/phone/ (the phone's own screen) turn input into
+// these calls and draw g_app. No drawing and no input here.
+//
+// All of it runs on the UI thread. Sound goes through engine.c and seq.c,
+// which do their own locking.
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "app.h"
+#include "audio_out.h"
+#include "storage.h"
+
+#ifdef VM_DEMO
+#define SONGS_ROOT STORAGE_DIR "/demo-songs"  // the attract build never touches your songs
+#else
+#define SONGS_ROOT STORAGE_DIR "/songs"
+#endif
+#define SAMPLES_ROOT STORAGE_DIR "/samples"
+#define PRESETS_ROOT STORAGE_DIR "/presets"
+#define PRESET_EXT ".vmp"
+
+extern AppState g_app;
+
+// ------------------------------------------------------------ the app's life
+void core_init(void);         // after ui_init(): engine, sequencer, files, audio, mic
+void core_frame_begin(void);  // each frame, before input: reads back what the audio thread did
+void core_frame_end(void);    // each frame, after input: recording, autosave, meters...
+void core_run_job(void);      // each frame, after it's shown: a pending save / load
+void core_exit(void);         // saves, and stops the sound
+
+void notice(const char *msg);  // a short message over the screen
+int theme_next(void);          // switch to the next theme
+
+// ------------------------------------------------------------- playing notes
+// A source holds what one finger (or button) started, so changing mode or
+// octave mid-note never leaves a note stuck. Sources 0..MUSIC_KEYS-1 are
+// the 3DS's note buttons, then its touch keyboard, then a phone's fingers.
+#define SOURCE_TOUCH MUSIC_KEYS
+#define FINGERS 10
+#define SOURCE_FINGER(i) (MUSIC_KEYS + 1 + (i))
+#define NUM_SOURCES (MUSIC_KEYS + 1 + FINGERS)
+
+void source_press(int src, int key);  // one of the eight keys, in g_app.mode and g_app.octave
+void source_play(int src, int key, PlayMode mode, const int *notes, int count);  // these notes (key: for the visuals)
+void source_release(int src);
+int source_key(int src);  // the key it holds, or -1
+void release_all(void);
+void audition(int pitch);  // a short note on the current part, to hear a pitch
+
+// ----------------------------------------------------- sounds, parts, the key
+void select_sound(int index);
+void change_patch(int patch);  // within the current BANK sound
+void switch_part(int part);
+void set_macro(int m, float v);
+void set_param(int i, float v);  // an EngineParam: the SOUND page's sliders
+void roll_sound(void);           // the dice: random macros, or a random patch
+void change_key(int root, int scale);
+void set_arp(const SeqArp *a);
+void sound_row(int hit);     // a SoundRowHit (ui.h)
+void upload_wave(int part);  // after drawing in g_app.parts[part].wave
+
+// The EDIT layer.
+PartEdit *part_edit(void);  // the current part's
+void apply_edit(void);      // after changing part_edit()->cur
+void edit_env_from(const float *p);  // the four envelope values from p[ED_PARAMS]
+void edit_morph_to(float t);
+void edit_reset_now(void);
+void edit_mono_toggle(void);
+void edit_unison(int u);
+void edit_lfo_target(int target);
+void edit_mutate_now(void);
+void edit_store(int snapshot);  // 0 A, 1 B
+
+// The drum kit.
+void apply_kit(void);  // after changing g_app.kit
+void kit_hear(int lane);
+void kit_step(int dir);    // the picked lane's next / previous sample
+void kit_change(int dir);  // the next / previous stock kit
+void kit_lane_from_mic(void);
+
+// ---------------------------------------------------- the MIC sound's sampler
+void mic_begin(void);
+void mic_end(void);
+void chop_cycle(void);   // off -> 4 -> 8 -> off, cut at the hits
+void reload_take(void);  // after changing g_app.sample_edit
+void slices_to_kit(void);
+void take_hear(float pos);  // the slice under pos (0..1), or the whole region
+void take_drag(int grab, float pos);  // g_app.smp_grab's START / END / cut to pos
+void take_drop(int grab);             // ...let go: onto a zero crossing
+void part_sample_from_mic(void);
+void grab_from_tape(void);
+
+// ----------------------------------------------------------------- transport
+void start_pressed(void);   // play / stop (with SEQ LINK, the tape too)
+void tape_button(int hit);  // TAPE_HIT_REW / PLAY / REC / LINK (ui.h)
+void tape_speed(float speed);
+float tape_speed_now(void);
+void tape_source_next(int track);
+
+// --------------------------------------------------------------- the pattern
+// The grid and the roll show one bar: column c is step page_step(c).
+static inline int page_step(int column) { return g_app.bar_page * SEQ_STEPS + column; }
+bool cell_on(int step, int row);              // row: 0 the part, 1.. the drum lanes, SEQ_ROW_ACCENT
+void paint_cell(int step, int row, bool on);  // (the part's row gets the last note you played)
+void clear_pattern(void);                     // the roll: this part's notes; the grid: everything
+void dice_pattern(void);
+void clear_track(int track);  // a part's notes, or (PARTS) the drums and accents
+void dice_track(int track);   // ...new ones
+void record_toggle(void);
+void pattern_length_next(void);  // 1 -> 2 -> 4 bars
+void pattern_copy_to(int slot);
+void pattern_slot(int slot);  // play / edit this one (and give it to the picked arrangement row)
+void song_toggle(void);       // SONG mode
+void arr_hit(int hit);        // an ArrHit (ui.h) on the SONG sheet
+void arr_set_slot(int slot);  // the picked arrangement row: its pattern...
+void arr_set_reps(int reps);  // ...how many times...
+void arr_move(int dir);       // ...and its place in the song
+int roll_pitch(int row);      // the pitch of a row on screen
+void roll_scroll_by(int rows);
+
+// One touch on the current part's roll, as the cells it goes through (step
+// in the pattern, row on screen). An empty cell: a new note, stretched by
+// dragging; a note's last cell: stretches it; elsewhere on it: moves it. A
+// tap that moved nothing removes the note -- or, with the VEL tool, makes
+// it louder / softer, or with SLIDE switches its glide.
+typedef enum { ROLL_TOOL_DRAW, ROLL_TOOL_VEL, ROLL_TOOL_SLIDE } RollTool;
+void roll_press(int step, int row, bool right_half, RollTool tool);
+void roll_move(int step, int row);
+void roll_lift(RollTool tool);
+
+// Undo. An edit saves the slot first; a touch that may edit several times
+// is one level, dropped if it changed nothing.
+void undo_before_edit(void);  // one edit to the current slot
+void undo_touch(void);        // the touch in progress is about to edit
+void undo_touch_end(void);
+void undo_step(bool redo);
+bool undo_any(bool redo);
+
+// --------------------------------------------------------------------- MIX
+bool mix_audible(int strip);
+void mix_apply(int strip);  // after changing g_app.mix[strip]
+void mix_mute(int strip);   // toggles
+void mix_solo(int strip);
+float mix_default_value(int strip, int grab);  // grab: a MixGrab
+float *mix_value(int strip, int grab);
+void mixdown_button(void);
+
+// ------------------------------------------------------------- FX and PUNCH
+void fx_pad_move(float x, float y);  // a finger on the pad (g_app.fx_sel)
+void fx_pad_release(void);
+void fx_sticker(int hit);  // an FxKind, or FX_HIT_HOLD (ui.h)
+void punch_pad_down(int k);
+void punch_pad_move(int k);  // -1: off the grid
+void punch_pad_up(void);
+void punch_press(int k);          // the same for fingers: several pads at once
+void punch_lift(uint16_t mask);   // ...these let go (PUNCH_BIT)
+void punch_hold_toggle(void);
+void punch_step_toggle(int cell);
+void punch_mode(bool punch);
+
+// ------------------------------------------------- songs, samples and presets
+void open_library(bool samples);
+void open_presets(void);
+void refresh_songs(void);  // the list in g_app.songs
+void song_save(void);      // under its own name (which it must have)
+void save_as(const char *name);  // asks first if it would replace another song
+bool song_load_selected(void);   // false: nothing picked
+void song_hold_done(int button);  // a SongHit held long enough: DELETE, NEW, LOAD, CONFIRM
+bool sample_named(const char *name);
+void save_sample(const char *name);
+void load_sample(int i);
+void save_preset(const char *name);
+void load_preset_file(int i);
+
+#ifdef VM_DEMO
+bool save_song(const char *name);
+void update_song_dirty(void);
+#endif
+#ifdef VM_STORY
+void new_song(void);
+#endif
+#ifdef VM_RECORD
+// The story recording itself (make STORY=1 RECORD=1): the soundtrack that
+// core.c drains along with the mixdown.
+#include "wav.h"
+extern WavStream g_rec_audio;
+extern bool g_rec_on;
+void mixdown_drain(void);
+#endif
