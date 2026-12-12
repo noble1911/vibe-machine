@@ -370,6 +370,30 @@ int hold_button(int id, R r, uint32_t face, int on, const char *label) {
     return p == 3 && f->i == 0 ? 1 : 0;
 }
 
+// The look of the 3DS's sliders: a solid fill with a pattern in it, an ink
+// edge where it ends, and a triangle pointing there. The pattern stays still
+// as the fill moves, so all of it is drawn and the rest covered up.
+static void pattern_fill(R i, float x0, float y0, float x1, float y1, uint32_t face, int pat, float strength) {
+    const Theme *t = ui_theme();
+    const u32 back = opaque(t->card);
+    sh_rect_pattern(i.x, i.y, i.w, i.h, opaque(rgb_lerp(t->card, face, strength)), (FillPattern)(pat & 3), rgba(t->ink, (uint8_t)(0x50 * strength)));
+    sh_rect(i.x, i.y, x0 - i.x, i.h, back);
+    sh_rect(x1, i.y, i.x + i.w - x1, i.h, back);
+    sh_rect(x0, i.y, x1 - x0, y0 - i.y, back);
+    sh_rect(x0, y1, x1 - x0, i.y + i.h - y1, back);
+}
+
+// A name or a value on a little card, so it reads over any pattern. x: its
+// left edge, or its right one.
+static void tag(float x, float cy, float size, bool right, float max_w, const char *s) {
+    const Theme *t = ui_theme();
+    const float tw = fminf(gfx_android_text_width(s, size / 27.6f), max_w - 10), w = tw + 10, h = size + 5;
+    const float x0 = right ? x - w : x;
+    sh_rect(x0 - 1.5f, cy - h / 2 - 1.5f, w + 3, h + 3, opaque(t->ink));
+    sh_rect(x0, cy - h / 2, w, h, opaque(t->card));
+    text(x0 + w / 2, cy, size, opaque(ink_on(t, t->card)), CENTER, w - 6, s);
+}
+
 static bool slide(int id, R r, uint32_t face, float *v, const char *label, const char *value, bool mid) {
     const Theme *t = ui_theme();
     claim(id, r);
@@ -383,23 +407,20 @@ static bool slide(int id, R r, uint32_t face, float *v, const char *label, const
         set = true;
     }
     card(r, t->card, false);
-    const float y = r.y + 2, h = r.h - SHADOW - 4, at = x + w * *v;
-    const u32 fill = opaque(f ? lit(face) : face);
-    if (mid) {
-        const float c = x + w / 2;
-        sh_rect(at < c ? at : c, y, fabsf(at - c), h, fill);
-        sh_rect(c - 0.5f, y, 1, h, rgba(t->ink, 0x60));
-    } else {
-        sh_rect(x, y, at - x, h, fill);
-    }
-    sh_rect(at - 1.5f > x ? at - 1.5f : x, y, 3, h, opaque(t->ink));
-    // The label sits half on the fill, half on the card: ink that reads on the one under its middle.
-    const float cy = y + h / 2, size = fminf(14.0f, h * 0.5f);
-    const bool on_fill = mid ? *v < 0.15f : *v > 0.22f;
-    if (label) text(r.x + 10, cy, size, opaque(ink_on(t, on_fill ? face : t->card)), LEFT, w * 0.6f, label);
-    const float right = r.x + r.w - SHADOW - 10;
-    const bool val_fill = mid ? *v > 0.9f : at > right - 46;  // (the handle's in its way: it goes left of it)
-    if (value) text(!mid && val_fill && at < right + 4 ? at - 7 : right, cy, size, opaque(ink_on(t, val_fill ? face : t->card)), RIGHT, w * 0.4f, value);
+    const R i = {x, r.y + 2, w, r.h - SHADOW - 4};
+    const float at = i.x + i.w * *v, from = mid ? i.x + i.w / 2 : i.x;
+    const u32 ink = opaque(t->ink);
+    pattern_fill(i, fminf(at, from), i.y, fmaxf(at, from), i.y + i.h, f ? lit(face) : face, id + (id >> 10), 1);
+    if (mid) sh_rect(from - 0.5f, i.y, 1, i.h, rgba(t->ink, 0x60));
+    const float line = fminf(fmaxf(at - 1.25f, i.x), i.x + i.w - 2.5f);
+    sh_rect(line, i.y, 2.5f, i.h, ink);
+    const float cy = i.y + i.h / 2, size = fminf(13.0f, i.h * 0.42f);
+    if (label) tag(i.x + 6, cy, size, false, w * 0.55f, label);
+    if (value && value[0]) tag(i.x + i.w - 6, cy, size, true, w * 0.4f, value);
+    // The pointer, on the edge: over the tags, and bigger while it's dragged.
+    const float big = f ? 9 : 7, px = fminf(fmaxf(at, i.x + 5), i.x + i.w - 5);
+    sh_tri(px, i.y + big * 0.3f, big + 2.5f, 1.5708f, ink);
+    sh_tri(px, i.y + big * 0.3f - 0.5f, big - 0.5f, 1.5708f, opaque(face));
     return set;
 }
 bool slider(int id, R r, uint32_t face, float *v, const char *label, const char *value) { return slide(id, r, face, v, label, value, false); }
@@ -429,12 +450,18 @@ bool fader(int id, R r, uint32_t face, float *v, float def, float meter, bool di
     }
     card(r, t->card, false);
     const float x = r.x + 2, y = r.y + 2, w = r.w - SHADOW - 4;
-    const float mh = h * (meter > 1 ? 1 : meter);
-    sh_rect(x, y + h - mh, w, mh, rgba(face, dim ? 0x40 : 0xB0));
-    sh_rect(x + w / 2 - 1.5f, y + 8, 3, h - 16, rgba(t->ink, 0x80));
+    const float cy = y + 11 + travel * (1.0f - *v);
+    pattern_fill(rect(x, y, w, h), x, cy, x + w, y + h, face, id, dim ? 0.3f : 1);
+    // The meter: a column of lights, the top two running hot.
+    const R m = {x + w / 2 - 6, y + 6, 12, h - 12};
+    const int segs = (int)(m.h / 9), on = (int)((meter > 1 ? 1 : meter) * segs + 0.5f);
+    sh_rect(m.x - 1.5f, m.y - 1.5f, m.w + 3, m.h + 3, opaque(t->ink));
+    for (int s = 0; s < segs; s++) {
+        const uint32_t c = s >= segs - 2 ? hue(0) : lit(face);
+        sh_rect(m.x, m.y + m.h - (s + 1) * m.h / segs + 1, m.w, m.h / segs - 1.5f, opaque(rgb_lerp(t->ink, c, s >= on ? 0.22f : dim ? 0.5f : 1)));
+    }
     const float dy = y + 11 + travel * (1.0f - def);
     sh_rect(x + 5, dy - 0.75f, w - 10, 1.5f, rgba(t->ink, 0x60));  // where def is
-    const float cy = y + 11 + travel * (1.0f - *v);
     const R cap = {x + 4, cy - 11, w - 8, 22};
     const uint32_t cf = f ? lit(face) : dim ? t->card : face;
     flat(cap, cf, t->ink);
