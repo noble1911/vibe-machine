@@ -10,6 +10,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -103,7 +104,7 @@ void key_name(char *out, size_t len) {
 }
 
 void track_row(R *r) {
-    const R bar = s_bar_extra.w > 0 ? s_bar_extra : cut_top(r, 44, GAP);
+    const R bar = s_bar_extra.w > 0 ? s_bar_extra : section(r, 40, "TRACK");
     for (int k = 0; k < TRACKS; k++) {
         const R c = col(bar, TRACKS, k, GAP);
         const bool on = g_phone.track == k, muted = (g_app.seq.muted >> k) & 1u;
@@ -156,6 +157,68 @@ static void song_label(char *out, size_t len) {
     snprintf(out, len, "%s%s", g_app.song_name[0] ? g_app.song_name : "NEW SONG", g_app.song_dirty ? " *" : "");
 }
 
+// What else is going on: the song's row, the tape, the mixdown.
+static bool status(char *out, size_t len) {
+    const SeqStatus *st = &g_app.seq;
+    const int secs = (int)g_app.mixdown_secs;
+    if (g_app.mixdown) snprintf(out, len, "%s %d:%02d", g_app.mixdown == 2 ? "TAIL" : "MIXDOWN", secs / 60, secs % 60);
+    else if (g_app.tape_armed) snprintf(out, len, "TAPE %d %s", g_app.tape.track + 1, g_app.tape.recording ? "REC" : "ARMED");
+    else if (st->song && st->arr_row >= 0 && g_app.arr.count > 0) snprintf(out, len, "SONG %d/%d", st->arr_row + 1, g_app.arr.count);
+    else if (g_app.tape.playing && (g_app.tape.used[0] || g_app.tape.used[1] || g_app.tape.used[2] || g_app.tape.used[3])) snprintf(out, len, "TAPE %d:%02d", (int)g_app.tape.seconds / 60, (int)g_app.tape.seconds % 60);
+    else return false;
+    return true;
+}
+
+// hue(), but skipping what's too near the ink: the strip's band is dark.
+static uint32_t bright(int i) {
+    const uint32_t ink = ui_theme()->ink;
+    for (int k = 0; k < THEME_PALETTE; k++) {
+        const uint32_t c = hue(i + k);
+        int d = 0;
+        for (int s = 0; s < 24; s += 8) d += abs((int)((c >> s) & 0xFF) - (int)((ink >> s) & 0xFF));
+        if (d > 200) return c;
+    }
+    return ui_theme()->card;
+}
+
+// Where the music is, on every page: the bar, and its four beats of four
+// steps. The steps with something on them are filled; the playing one jumps.
+static void beats(R r) {
+    const Theme *t = ui_theme();
+    const SeqStatus *st = &g_app.seq;
+    const int bars = seq_bars(&g_app.pattern), bar = st->playing ? st->step / SEQ_STEPS : g_app.bar_page;
+    const bool rec = st->recording;
+    const R c = cut_left(&r, 92, 5);
+    const uint32_t mark = bright(0), face = rec ? mark : t->card;
+    card(c, face, false);
+    const u32 ink = opaque(ink_on(t, face));
+    const float h = c.h - 3, cx = c.x + c.w / 2 - 1.5f;
+    textf(cx, c.y + h * (bars > 1 ? 0.27f : 0.35f), 15, ink, CENTER, c.w - 8, "BAR %d/%d", bar + 1, bars);
+    textf(cx, c.y + h * (bars > 1 ? 0.57f : 0.72f), 9, ink, CENTER, c.w - 8, rec ? st->playing ? "RECORDING %c" : "REC: PRESS PLAY" : "PATTERN %c",
+          'A' + st->slot);
+    const R blocks = {c.x + 7, c.y + h * 0.74f, c.w - 17, h * 0.16f};
+    for (int k = 0; bars > 1 && k < bars; k++) {  // one for each bar of the pattern
+        const R q = col(blocks, bars, k, 3);
+        sh_rect(q.x, q.y, q.w, q.h, rgba(ink_on(t, face), k == bar ? 0xFF : 0x38));
+    }
+    for (int beat = 0; beat < 4; beat++) {
+        const R g = col(r, 4, beat, 6);
+        const bool now = st->playing && (st->step % SEQ_STEPS) / 4 == beat;
+        for (int k = 0; k < 4; k++) {
+            const int s = bar * SEQ_STEPS + beat * 4 + k;
+            const bool head = st->playing && s == st->step;
+            int dummy[1];
+            const bool full = g_app.pattern.drums[s] || seq_notes_at(&g_app.pattern, -1, s, dummy, 1) > 0;
+            const R q = col(g, 4, k, 1);
+            uint32_t f = head ? mark : full ? bright(1 + beat) : rgb_lerp(t->card, t->ink, 0.15f);
+            if (st->playing && !now) f = rgb_lerp(f, t->ink, 0.5f);  // the beat you're on stands out
+            const float up = head ? 3 : 0;
+            flat(rect(q.x, q.y + 3 - up, q.w, q.h - 5), f, t->ink);
+            if (!k) textf(q.x + q.w / 2, q.y + q.h / 2 - up, now ? 14 : 11, opaque(ink_on(t, f)), CENTER, 0, "%d", beat + 1);
+        }
+    }
+}
+
 static void stage_open(void);
 
 // The visualiser, with the song's name on it. Tapped: it fills the screen.
@@ -172,6 +235,11 @@ static void scope_card(R r) {
     sh_rect(tag.x, tag.y - 1.5f, tag.w + 1.5f, tag.h + 1.5f, opaque(t->ink));
     sh_rect(tag.x, tag.y, tag.w, tag.h, opaque(t->card));
     text(tag.x + tag.w / 2, tag.y + tag.h / 2, 10, opaque(ink_on(t, t->card)), CENTER, tag.w - 6, name);
+    if (!status(name, sizeof(name))) return;
+    const float sw = fminf(in.w, gfx_android_text_width(name, 10 / 27.6f) + 10);
+    sh_rect(in.x + in.w - sw - 1.5f, in.y, sw + 1.5f, 15.5f, opaque(t->ink));
+    sh_rect(in.x + in.w - sw, in.y, sw, 14, opaque(hue(0)));
+    text(in.x + in.w - sw / 2, in.y + 7, 10, opaque(ink_on(t, hue(0))), CENTER, sw - 6, name);
 }
 
 // ------------------------------------------------------------- the stage
@@ -199,6 +267,7 @@ static void stage(R safe) {
     const Theme *t = ui_theme();
     scene((R){0, 0, s_w, s_h});
     const int age = (int)(g_tick - s_stage_touched);
+    if (age < STAGE_BUTTONS || g_app.seq.recording) beats(rect(safe.x, safe.y + safe.h - 40, safe.w, 40));
     if (age < STAGE_BUTTONS) {  // (they slide off at the end)
         const float out = age > STAGE_BUTTONS - 12 ? (age - STAGE_BUTTONS + 12) / 12.0f * 80 : 0;
         R top = {safe.x, safe.y - out, safe.w, 52};
@@ -568,9 +637,26 @@ void phone_frame(void) {
         return;
     }
     background();
-    if (g_phone.wide) tab_bar(cut_left(&r, 62, GAP), true);
-    else tab_bar(cut_bottom(&r, 56, GAP), false);
-    top_bar(cut_top(&r, BAR_H, GAP), g_phone.wide);
+    // The transport and the tabs each sit on a band of their own, to the
+    // screen's edge; the page is what's between.
+    const u32 band = opaque(rgb_lerp(rgb_lerp(ui_theme()->bg_a, ui_theme()->bg_b, 0.5f), ui_theme()->ink, 0.6f)), ink = opaque(ui_theme()->ink);
+    if (g_phone.wide) {
+        const R tabs = cut_left(&r, 62, 14);
+        sh_rect(0, 0, tabs.x + tabs.w + 4, s_h, band);
+        sh_rect(tabs.x + tabs.w + 4, 0, 2, s_h, ink);
+        tab_bar(tabs, true);
+    } else {
+        const R tabs = cut_bottom(&r, 56, 14);
+        sh_rect(0, tabs.y - 6, s_w, s_h - tabs.y + 6, band);
+        sh_rect(0, tabs.y - 6, s_w, 2, ink);
+        tab_bar(tabs, false);
+    }
+    const R top = cut_top(&r, BAR_H, 4), strip = cut_top(&r, g_phone.wide ? 32 : 38, 12);
+    const float left = g_phone.wide ? top.x - 8 : 0;
+    sh_rect(left, 0, s_w - left, strip.y + strip.h + 4, band);
+    sh_rect(left, strip.y + strip.h + 4, s_w - left, 2, ink);
+    top_bar(top, g_phone.wide);
+    beats(strip);
     switch (g_phone.tab) {
         case TAB_PLAY: page_play(r); break;
         case TAB_PATTERN: page_pattern(r); break;

@@ -94,13 +94,13 @@ void page_songs(R r) {
     if (g_app.lib_samples && !sheet_shown()) open_library(false);  // (the library sheet borrows the list)
     if (g_phone.wide) {
         track_row(&r);
-        R side = cut_right(&r, r.w * 0.45f, GAP);
-        const float h = fminf(102, (side.h - GAP) / 2);
-        song_buttons(cut_top(&side, h, GAP));
-        extras(cut_top(&side, h, GAP));
+        R side = cut_right(&r, r.w * 0.45f, 12);
+        const float h = fminf(96, (side.h - 8 - 2 * 19) / 2);
+        song_buttons(section(&side, h, "SONGS"));
+        extras(section(&side, h, "LIBRARY AND LOOK"));
     } else {
-        extras(cut_bottom(&r, 94, GAP));
-        song_buttons(cut_bottom(&r, 102, GAP + 4));
+        extras(section_bottom(&r, 90, "LIBRARY AND LOOK"));
+        song_buttons(section_bottom(&r, 94, "SONGS"));
     }
     card(r, t->card, false);
     const R in = {r.x + 2, r.y + 2, r.w - 7, r.h - 7};

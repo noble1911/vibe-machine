@@ -184,6 +184,20 @@ void card(R r, uint32_t face, bool sunk) {
     const float d = sunk ? SHADOW * 0.7f : 0.0f;
     sh_card(r.x + d, r.y + d, r.w - SHADOW, r.h - SHADOW, opaque(face), opaque(t->ink), sunk ? 0.0f : SHADOW);
 }
+#define PANEL_TOP(label) ((label) ? 16.0f : 5.0f)
+#define PANEL_FOOT 3.0f  // (and the controls' own shadows)
+#define PANEL_GAP 8.0f
+R panel(R all, const char *label) {
+    const Theme *t = ui_theme();
+    const float top = PANEL_TOP(label);
+    sh_rect(all.x - 5, all.y, all.w + 7, all.h, opaque(t->ink));
+    sh_rect(all.x - 4, all.y + 1, all.w + 5, all.h - 2, opaque(rgb_lerp(rgb_lerp(t->bg_a, t->bg_b, 0.5f), t->on_bg, 0.16f)));
+    if (label) text(all.x + 1, all.y + 8.5f, 9.5f, opaque(t->on_bg), LEFT, all.w - 4, label);
+    return rect(all.x, all.y + top, all.w, all.h - top - PANEL_FOOT);
+}
+R section(R *page, float h, const char *label) { return panel(cut_top(page, h + PANEL_TOP(label) + PANEL_FOOT, PANEL_GAP), label); }
+R section_bottom(R *page, float h, const char *label) { return panel(cut_bottom(page, h + PANEL_TOP(label) + PANEL_FOOT, PANEL_GAP), label); }
+
 void corner(R r, uint32_t rgb) {
     const float s = fminf(14, r.h * 0.36f), x = r.x + r.w - SHADOW - 2, y = r.y + r.h - SHADOW - 2;
     const u32 c = opaque(rgb);

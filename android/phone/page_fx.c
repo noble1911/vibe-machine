@@ -140,7 +140,7 @@ static void punch(R r) {
     static int on_pad[FINGERS];
     const Theme *t = ui_theme();
     const int cols = g_phone.wide ? 8 : 4, rows = PUNCH_COUNT / cols, id = ID(0), off = page_step(0);
-    R steps = cut_bottom(&r, g_phone.wide ? 40 : 46, GAP);
+    R steps = section_bottom(&r, g_phone.wide ? 34 : 42, g_phone.wide ? NULL : "STEPS THAT PUNCH IT IN");
     const float w = r.w / cols, h = r.h / rows;
     Finger *f;
     while ((f = claim(id, r))) on_pad[f - g_fingers] = -1;
@@ -200,17 +200,19 @@ static void punch(R r) {
 void page_fx(R r) {
     const Theme *t = ui_theme();
     track_row(&r);
-    const R top = cut_top(&r, 42, GAP);
+    R box = section(&r, g_phone.wide || g_app.fx_punch ? 40 : 40 + 5 + 40, g_phone.wide ? NULL : "EFFECTS");
+    R top = cut_top(&box, 40, 5);
+    const R hold_at = cut_right(&top, top.w * 0.32f, 14);
     const bool hold = g_app.fx_punch ? g_app.punch_hold : g_app.fx_hold;
-    if (button_now(ID(2), col(top, 3, 2, GAP), hue(0), hold, hold ? "HOLD: ON" : "HOLD")) {
+    if (button_now(ID(2), hold_at, hue(0), hold, hold ? "HOLD: ON" : "HOLD")) {
         if (g_app.fx_punch) punch_hold_toggle();
         else fx_sticker(FX_HIT_HOLD);
     }
-    if (button_now(ID(0), col(top, 3, 0, GAP), hue(4), !g_app.fx_punch, "PAD") && g_app.fx_punch) {
+    if (button_now(ID(0), col(top, 2, 0, 4), hue(4), !g_app.fx_punch, "PAD") && g_app.fx_punch) {
         punch_lift(PUNCH_ALL);
         punch_mode(false);
     }
-    if (button_now(ID(1), col(top, 3, 1, GAP), hue(4), g_app.fx_punch, "PUNCH") && !g_app.fx_punch) {
+    if (button_now(ID(1), col(top, 2, 1, 4), hue(4), g_app.fx_punch, "PUNCH") && !g_app.fx_punch) {
         fx_pad_release();
         punch_mode(true);
     }
@@ -219,7 +221,7 @@ void page_fx(R r) {
         punch(r);
         return;
     }
-    const R kinds = g_phone.wide ? cut_left(&r, 130, GAP) : cut_top(&r, 46, GAP);
+    const R kinds = g_phone.wide ? panel(cut_left(&r, 130, 12), NULL) : box;
     for (int k = 0; k < FX_COUNT; k++) {
         const R q = g_phone.wide ? row(kinds, FX_COUNT, k, GAP) : col(kinds, FX_COUNT, k, GAP);
         if (button_now(ID(k), q, fx_rgb(k), g_app.fx_sel == k, fx_name((FxKind)k))) {
@@ -228,6 +230,6 @@ void page_fx(R r) {
         }
         if (g_app.fx.on[k]) sh_circle(q.x + q.w - 12, q.y + 10, 4 + ((g_tick >> 3) & 1), opaque(hue(0)));
     }
-    moves(cut_bottom(&r, 34, GAP));
+    moves(section_bottom(&r, 32, g_phone.wide ? NULL : "MOVES IN THE PATTERN (TOUCH ONE TO CLEAR IT)"));
     pad(r);
 }

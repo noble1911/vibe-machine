@@ -928,7 +928,16 @@ fly out at you.
 There are no 3DS buttons here: what they did has a button of its own on the
 page that uses it. Along the top, always there: play / stop, record, the
 tempo (- and +), and the visualiser with the song's name: the 3DS's top screen,
-which dances to what you play, FX and PUNCH included.
+which dances to what you play, FX and PUNCH included. A label on it says when
+a song's rows, the tape or a mixdown are running.
+
+Under those is the **beat strip**, on every page, so you always know where you
+are: **BAR 2/4** is the bar that's playing out of the pattern's bars (with a
+block for each), then come the bar's four numbered beats of four steps. Steps
+with something on them are coloured, the beat you're on is bright, and the
+playing step jumps up. The label turns to the record colour when ● is on, and
+says whether it's waiting for play or recording.
+
 Along the bottom, the seven tabs. Most pages also have the four tracks, the
 three parts and the DRUMS; the one you pick stays picked from tab to tab.
 Turn the phone sideways and everything rearranges to fit.
@@ -945,7 +954,10 @@ play / stop and close for a moment. Back closes it too.
   the key, the scale and the ARP, and the arrows step through sounds. On the
   DRUMS track the pads are the kit. Touch ● and play to record.
 - **PATTERN**: the drum grid, or a part's piano roll. Tap to add a note or
-  take it away; drag right as you add one to make it longer. **LOUD** and
+  take it away; drag right as you add one to make it longer. The pads along the
+  bottom play the track, so you can record here too: ●, then play, and the grid
+  follows the bars as you go (sideways, the pads come up when ● is on, in place
+  of the tools for single notes). **LOUD** and
   **SLIDE** change what a tap on a note does. **IN KEY** shows only the key's
   notes; tap it for all of them. **ZOOM** shows half a bar, with bigger
   steps, and the small picture of the pattern above takes you anywhere in

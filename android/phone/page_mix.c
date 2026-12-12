@@ -92,14 +92,19 @@ static void knobs(R r) {
 }
 
 void page_mix(R r) {
+    char label[40];
+    if (s_master) snprintf(label, sizeof(label), "MASTER");
+    else if (g_phone.track == DRUMS) snprintf(label, sizeof(label), "DRUMS");
+    else snprintf(label, sizeof(label), "TRACK %d: %s", g_phone.track + 1, sound_get(g_app.sound)->name);
     if (g_phone.wide) {
         track_row(&r);
-        R side = cut_right(&r, r.w * 0.4f, GAP);
-        mixdown(cut_bottom(&side, 42, GAP));
-        knobs(side);
+        R side = cut_right(&r, r.w * 0.4f, 12);
+        mixdown(section_bottom(&side, 38, NULL));
+        knobs(panel(side, label));
     } else {
-        mixdown(cut_top(&r, 42, GAP));
-        knobs(cut_bottom(&r, 3 * 48, GAP));
+        mixdown(section(&r, 40, "THE WHOLE SONG"));
+        knobs(section_bottom(&r, 3 * 44, label));
+        r = panel(r, "LEVELS");
     }
     for (int k = 0; k <= MASTER; k++) strip(col(r, MASTER + 1, k, GAP), k);
 }

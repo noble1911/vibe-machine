@@ -80,6 +80,12 @@ void textf(float x, float cy, float size, u32 c, Align a, float max_w, const cha
 void card(R r, uint32_t face, bool sunk);  // a sticker with its hard shadow; returns nothing to press
 void corner(R r, uint32_t rgb);  // a card's bottom right corner, in this colour
 void flat(R r, uint32_t face, uint32_t edge);  // no shadow
+// A group of controls: a panel behind them, with what they're for on its top
+// edge (or no label: NULL). Takes h (plus the panel's edges) off the page and
+// gives back where the controls go, as wide as the page.
+R section(R *page, float h, const char *label);
+R section_bottom(R *page, float h, const char *label);
+R panel(R all, const char *label);  // ...in a rectangle of your own
 void burst(float x, float y, int n, float size);  // motifs fly out (the pads, the drums)
 void bursts_draw(void);
 void clip(R r);

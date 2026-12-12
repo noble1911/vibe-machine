@@ -148,14 +148,14 @@ static void tools(R r) {
 void page_tape(R r) {
     if (g_phone.wide) {
         track_row(&r);
-        R low = cut_bottom(&r, 44, GAP), low2 = cut_bottom(&r, 44, GAP);
-        transport(cut_left(&low2, low2.w * 0.5f, GAP));
+        R low = section_bottom(&r, 38, NULL), low2 = section_bottom(&r, 40, NULL);
+        transport(cut_left(&low2, low2.w * 0.5f, 14));
         speed(low2);
         tools(low);
     } else {
-        transport(cut_top(&r, 50, GAP));
-        speed(cut_bottom(&r, 44, GAP));
-        tools(cut_bottom(&r, 44, GAP));
+        transport(section(&r, 48, "TAPE"));
+        speed(section_bottom(&r, 40, "SPEED"));
+        tools(section_bottom(&r, 40, "TOOLS"));
     }
     const R heads = cut_left(&r, g_phone.wide ? 190 : 92, GAP);
     for (int k = 0; k < TAPE_TRACKS; k++) track_head(row(heads, TAPE_TRACKS, k, GAP), k);

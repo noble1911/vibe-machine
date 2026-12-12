@@ -135,6 +135,11 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 
 ## Log
 
+- 2026-12-12: from the user's test of v0.3.0-beta: where the music is was
+  missing, so `beats()` puts the bar, the four beats and the steps under the
+  transport on every page (and on the stage while recording), and PATTERN has
+  pads to record with. Rows ran together, so controls are grouped in labelled
+  panels (`section()`), and the transport and the tabs sit on bands.
 - 2026-12-12: ready-made patterns (`source/grooves.c`, `groove_pick`) on both:
   RIFFS on the PATTERN page, hold the SEQ dice on the 3DS. Built in and
   original; reading the user's own .mid files isn't built.

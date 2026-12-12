@@ -29,11 +29,11 @@ static void arrange_sheet(R r) {
     const u32 on_bg = opaque(t->on_bg);
     const SeqArrangement *a = &g_app.arr;
     const bool sel = g_app.arr_sel >= 0 && g_app.arr_sel < a->count;
-    R top = cut_top(&r, 40, 8);
+    R top = cut_top(&r, 40, 14);
     if (button(ID(0), col(top, 2, 0, GAP), hue(1), g_app.seq.song, g_app.seq.song ? "SONG: ON" : "SONG: OFF")) seq_set_song(!g_app.seq.song);
     if (button(ID(1), col(top, 2, 1, GAP), hue(3), a->loop, a->loop ? "THEN: FROM THE TOP" : "THEN: STOP")) arr_hit(ARR_HIT_END);
     // The picked row's settings along the bottom, the rows in between.
-    R edit = cut_bottom(&r, 3 * 40 + 2 * GAP, 8);
+    R edit = cut_bottom(&r, 3 * 40 + 2 * GAP, 14);
     const int rows = SEQ_ARR_ROWS / 8;
     const R grid = {r.x, r.y, r.w, fminf(r.h, rows * 48)};
     for (int i = 0; i <= a->count && i < SEQ_ARR_ROWS; i++) {
@@ -138,7 +138,7 @@ static void overview(int id, R r) {
         const float span = hi - lo < 12 ? 12 : hi - lo;
         for (int n = 0; n < p->count; n++) {
             const SeqRollNote *q = &p->notes[n];
-            if (q->part != g_app.part) continue;
+            if (q->part != g_app.part || q->step >= len) continue;  // (a longer pattern's are still there)
             const float x = i.x + q->step * sw, w = fminf(q->len * sw - 0.7f, i.x + i.w - x);
             sh_rect(x, i.y + 3 + (i.h - 9) * (1 - (q->pitch - lo) / span), w, 3, c);
         }
@@ -164,17 +164,17 @@ static void song_button(R r) {
 // Tap one and it's in the pattern, so you can go through them as it plays.
 static void groove_sheet(R r) {
     const bool wide = r.w > 500;
-    const R tabs = cut_top(&r, 40, GAP);
+    const R tabs = cut_top(&r, 40, 12);
     for (int k = 0; k < GROOVE_KINDS; k++)
         if (button_now(ID(k), col(tabs, GROOVE_KINDS, k, 4), hue(k), g_app.groove_kind == k, groove_kind_name(k))) g_app.groove_kind = k;
-    R foot = cut_bottom(&r, 44, GAP);
+    R foot = cut_bottom(&r, 44, 12);
     const int kind = g_app.groove_kind;
     const bool playing = g_app.seq.playing;
     if (icon_button_now(ID(0), cut_left(&foot, 60, GAP), hue(1), playing ? ON : ACT, playing ? IC_STOP : IC_PLAY)) start_pressed();
     if (icon_button(ID(1), cut_left(&foot, 60, GAP), hue(3), undo_any(false) ? ACT : OFF, IC_UNDO) && undo_any(false)) undo_step(false);
     if (kind != GROOVE_DRUMS) {
         if (button(ID(2), foot, hue(4), g_app.groove_sounds, g_app.groove_sounds ? "AND ITS SOUND" : "KEEP MY SOUND")) g_app.groove_sounds = !g_app.groove_sounds;
-        R parts = cut_top(&r, 34, GAP);  // whose notes
+        R parts = cut_top(&r, 34, 12);  // whose notes
         for (int k = 0; k < PARTS; k++) {
             char name[24];
             snprintf(name, sizeof(name), "%d %s", k + 1, sound_get(k == g_app.part ? g_app.sound : g_app.parts[k].sound)->name);
@@ -195,17 +195,23 @@ static void groove_open(void) {
     sheet_open(groove_sheet, 620, 400, "READY-MADE PATTERNS");
 }
 
+// Three little groups: back and forth, what fills it (or empties it), the view.
+static R edit_cell(R r, int i) {
+    const float between = g_phone.wide ? 8 : 14, w = (r.w - 2 * between - 3 * 4) / 6;
+    const int group = i < 2 ? 0 : i < 5 ? 1 : 2;
+    return rect(r.x + i * w + (i - group) * 4 + group * between, r.y, w, r.h);
+}
 static void edit_buttons(R r) {
     const Theme *t = ui_theme();
-    if (icon_button(ID(0), col(r, 6, 0, 4), hue(3), ACT, IC_UNDO) && undo_any(false)) undo_step(false);
-    if (icon_button(ID(1), col(r, 6, 1, 4), hue(3), ACT, IC_REDO) && undo_any(true)) undo_step(true);
-    if (button(ID(5), col(r, 6, 2, 4), hue(1), ACT, "RIFFS")) groove_open();
-    if (icon_button(ID(2), col(r, 6, 3, 4), hue(2), ACT, IC_DICE)) dice_track(g_phone.track);
-    if (icon_button(ID(3), col(r, 6, 4, 4), hue(0), ACT, IC_CLEAR)) {
+    if (icon_button(ID(0), edit_cell(r, 0), hue(3), ACT, IC_UNDO) && undo_any(false)) undo_step(false);
+    if (icon_button(ID(1), edit_cell(r, 1), hue(3), ACT, IC_REDO) && undo_any(true)) undo_step(true);
+    if (button(ID(5), edit_cell(r, 2), hue(1), ACT, "RIFFS")) groove_open();
+    if (icon_button(ID(2), edit_cell(r, 3), hue(2), ACT, IC_DICE)) dice_track(g_phone.track);
+    if (icon_button(ID(3), edit_cell(r, 4), hue(0), ACT, IC_CLEAR)) {
         clear_track(g_phone.track);
         notice("CLEARED (UNDO BRINGS IT BACK)");
     }
-    if (button(ID(4), col(r, 6, 5, 4), hue(4), s_zoom, "ZOOM")) s_zoom = !s_zoom;
+    if (button(ID(4), edit_cell(r, 5), hue(4), s_zoom, "ZOOM")) s_zoom = !s_zoom;
 }
 
 static void swing(R r) {
@@ -409,33 +415,41 @@ void page_pattern(R r) {
     if (g_app.seq.playing && g_app.seq.recording) s_half = (g_app.seq.step % SEQ_STEPS) / (SEQ_STEPS / 2);
     track_row(&r);
     if (g_phone.wide) {
-        R side = cut_left(&r, 196, GAP);
-        const float h = fminf(40, (side.h - 5 * GAP) / 6);
-        slots(cut_top(&side, h * 2, GAP), 4);
-        const R a = cut_top(&side, h, GAP);
+        // Recording: pads to play, under the grid that follows the bars.
+        // (Else there's no room to spare for them; and then the tools for
+        // single notes make way.)
+        const bool rec = g_app.seq.recording;
+        if (rec) pads_strip(&r);
+        R side = cut_left(&r, 204, 14);
+        const int edits = rec ? 1 : drums ? 2 : 3;
+        const float h = fminf(40, (side.h - 2 * 19 - 8 - 4 * 4) / (3 + (rec ? 1 : 3)));
+        R a = section(&side, h * 3 + 4, "PATTERN");
+        slots(cut_top(&a, h * 2, 4), 4);
         length_button(col(a, 2, 0, 4));
         song_button(col(a, 2, 1, 4));
-        edit_buttons(cut_top(&side, h, GAP));
-        if (drums) {
-            swing(cut_top(&side, h, GAP));
+        a = section(&side, h * edits + 4 * (edits - 1), "EDIT");
+        edit_buttons(cut_top(&a, h, 4));
+        if (rec) {  // (that's all)
+        } else if (drums) {
+            swing(a);
         } else {
-            roll_tools(cut_top(&side, h, GAP));
-            scale_button(cut_top(&side, h, GAP));
+            roll_tools(cut_top(&a, h, 4));
+            scale_button(a);
         }
         overview(ID(0), cut_top(&r, 30, 4));
     } else {
-        slots(cut_top(&r, 42, GAP), SEQ_SLOTS);
-        R a = cut_top(&r, 42, GAP);
+        pads_strip(&r);  // play along, or record, with the grid in view
+        R a = section(&r, 38 * 2 + 5, "PATTERN");
+        slots(cut_top(&a, 38, 5), SEQ_SLOTS);
         song_button(cut_right(&a, 72, GAP));
         length_button(cut_right(&a, 72, GAP));
         overview(ID(1), a);
-        a = cut_top(&r, 42, GAP);
-        edit_buttons(a);
-        a = cut_top(&r, 42, GAP);
+        a = section(&r, 38 * 2 + 5, "EDIT");
+        edit_buttons(cut_top(&a, 38, 5));
         if (drums) {
             swing(a);
         } else {
-            scale_button(cut_right(&a, 92, GAP));
+            scale_button(cut_right(&a, 92, 14));
             roll_tools(a);
         }
     }
