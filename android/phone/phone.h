@@ -52,5 +52,10 @@ void key_name(char *out, size_t len);
 typedef void (*SheetFn)(R r);
 void sheet_open(SheetFn draw, float w, float h, const char *title);
 void sheet_close(void);
+bool sheet_shown(void);
+// The library, as a sheet: WAVs (LOAD goes to the MIC sound, or `part`'s
+// SAMPLE) or saved sounds (to the current part).
+typedef enum { LIB_SAMPLES, LIB_SOUNDS } LibKind;
+void library_open(LibKind kind, int part);
 void ask(const char *question, const char *yes, void (*fn)(void));
 void ask_text(const char *title, const char *initial, void (*done)(const char *text));

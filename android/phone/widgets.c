@@ -366,8 +366,9 @@ static bool slide(int id, R r, uint32_t face, float *v, const char *label, const
     const float cy = y + h / 2, size = fminf(14.0f, h * 0.5f);
     const bool on_fill = mid ? *v < 0.15f : *v > 0.22f;
     if (label) text(r.x + 10, cy, size, opaque(ink_on(t, on_fill ? face : t->card)), LEFT, w * 0.6f, label);
-    const bool val_fill = mid ? *v > 0.9f : *v > 0.92f;
-    if (value) text(r.x + r.w - SHADOW - 10, cy, size, opaque(ink_on(t, val_fill ? face : t->card)), RIGHT, w * 0.4f, value);
+    const float right = r.x + r.w - SHADOW - 10;
+    const bool val_fill = mid ? *v > 0.9f : at > right - 46;  // (the handle's in its way: it goes left of it)
+    if (value) text(!mid && val_fill && at < right + 4 ? at - 7 : right, cy, size, opaque(ink_on(t, val_fill ? face : t->card)), RIGHT, w * 0.4f, value);
     return set;
 }
 bool slider(int id, R r, uint32_t face, float *v, const char *label, const char *value) { return slide(id, r, face, v, label, value, false); }

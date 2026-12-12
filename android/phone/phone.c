@@ -215,6 +215,8 @@ void sheet_close(void) {
     g_app.confirm_name[0] = '\0';
 }
 
+bool sheet_shown(void) { return s_sheet != NULL; }
+
 static void sheet_draw(void) {
     const Theme *t = ui_theme();
     w_layer(1);
@@ -306,6 +308,83 @@ void ask_text(const char *title, const char *initial, void (*done)(const char *)
     s_untouched = s_typed[0] != 0;
     s_typed_fn = done;
     sheet_open(type_sheet, 560, 290, title);
+}
+
+// ------------------------------------------------------------ the library
+
+static Scroll s_lib_scroll;
+static int s_lib_part;
+static LibKind s_lib_kind;
+static char s_lib_name[SONG_NAME_MAX + 1];
+
+static void lib_row(int i, R r, bool pressed) {
+    const Theme *t = ui_theme();
+    const bool on = i == g_app.song_sel;
+    const uint32_t face = on ? t->pal[1] : t->card;
+    if (on || pressed || (i & 1)) sh_rect(r.x, r.y, r.w, r.h, on ? opaque(face) : rgba(t->pal[1], pressed ? 0x80 : 0x18));
+    text(r.x + 14, r.y + r.h / 2, 15, opaque(ink_on(t, face)), LEFT, r.w - 24, g_app.songs[i].name);
+}
+static void lib_save(void) {
+    s_lib_kind == LIB_SOUNDS ? save_preset(s_lib_name) : save_sample(s_lib_name);
+    library_open(s_lib_kind, s_lib_part);
+}
+static void lib_named(const char *name) {
+    snprintf(s_lib_name, sizeof(s_lib_name), "%s", name);
+    if (!sample_named(name)) {
+        lib_save();
+        return;
+    }
+    char q[48];
+    snprintf(q, sizeof(q), "REPLACE %s?", name);
+    ask(q, "REPLACE", lib_save);
+}
+static void lib_delete(void) {
+    song_hold_done(SONG_HIT_DELETE);
+    library_open(s_lib_kind, s_lib_part);
+}
+static void lib_sheet(R r) {
+    const Theme *t = ui_theme();
+    const bool sounds = s_lib_kind == LIB_SOUNDS;
+    R foot = cut_bottom(&r, 44, 8);
+    if (button(ID(0), cut_left(&foot, foot.w * 0.5f, GAP), t->pal[3], true, sounds ? "SAVE THIS SOUND" : "SAVE THE MIC'S")) {
+        char name[SONG_NAME_MAX + 1];
+        song_random_name((uint32_t)svcGetSystemTick(), name);
+        ask_text(sounds ? "NAME THE SOUND" : "NAME THE SAMPLE", name, lib_named);
+        return;
+    }
+    const bool sel = g_app.song_sel >= 0 && g_app.song_sel < g_app.song_count;
+    if (button(ID(1), col(foot, 2, 0, GAP), t->pal[0], false, "DELETE") && sel) {
+        char q[48];
+        snprintf(q, sizeof(q), "DELETE %s?", g_app.songs[g_app.song_sel].name);
+        ask(q, "DELETE", lib_delete);
+        return;
+    }
+    if (button(ID(2), col(foot, 2, 1, GAP), t->pal[1], sel, "LOAD") && sel) {
+        g_app.lib_part = s_lib_part;
+        sounds ? load_preset_file(g_app.song_sel) : load_sample(g_app.song_sel);
+        g_app.page = PAGE_SYNTH;
+        sheet_close();
+        return;
+    }
+    card(r, t->card, false);
+    const R in = {r.x + 2, r.y + 2, r.w - 7, r.h - 7};
+    if (!g_app.song_count)
+        text(in.x + in.w / 2, in.y + in.h / 2, 14, opaque(ink_on(t, t->card)), CENTER, in.w - 20,
+             sounds ? "NONE YET: SAVE ONE AND IT'S HERE FOR EVERY SONG" : "NONE YET: RECORD ONE, OR GRAB IT FROM THE TAPE");
+    const int hit = list(ID(3), in, &s_lib_scroll, g_app.song_count, 42, lib_row);
+    if (hit >= 0) g_app.song_sel = hit;
+}
+void library_open(LibKind kind, int part) {
+    const Page page = g_app.page;
+    s_lib_kind = kind;
+    s_lib_part = part;
+    const int sel = g_app.song_sel;
+    kind == LIB_SOUNDS ? open_presets() : open_library(true);
+    if (sheet_shown()) g_app.song_sel = sel < g_app.song_count ? sel : -1;
+    else s_lib_scroll = (Scroll){0};
+    g_app.lib_part = part;
+    g_app.page = page;
+    sheet_open(lib_sheet, 420, 440, kind == LIB_SOUNDS ? "SAVED SOUNDS" : "SAMPLES");
 }
 
 bool phone_back(void) {
