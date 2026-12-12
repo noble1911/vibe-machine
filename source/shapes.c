@@ -9,6 +9,9 @@
 #define Z 0.5f
 #define TAU 6.2831853f
 
+static float s_detail = 1.0f;
+void sh_detail(float pixels_per_unit) { s_detail = pixels_per_unit; }
+
 void sh_rect(float x, float y, float w, float h, u32 c) { C2D_DrawRectSolid(x, y, Z, w, h, c); }
 
 void sh_quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, u32 c) {
@@ -26,7 +29,8 @@ static inline void place(float cx, float cy, float ca, float sa, float px, float
 // render in Azahar (seen at both large and small radii), so it is never used.
 void sh_circle(float x, float y, float r, u32 c) {
     if (r <= 0.0f) return;
-    int segs = r < 2.5f ? 6 : r < 6.0f ? 8 : r < 12.0f ? 12 : r < 30.0f ? 20 : r < 60.0f ? 32 : 48;
+    const float pr = r * s_detail;
+    int segs = pr < 2.5f ? 6 : pr < 6.0f ? 8 : pr < 12.0f ? 12 : pr < 30.0f ? 20 : pr < 60.0f ? 32 : 48;
     float px = x + r, py = y;
     for (int i = 1; i <= segs; i++) {
         float a = i * TAU / segs;
@@ -38,7 +42,8 @@ void sh_circle(float x, float y, float r, u32 c) {
 }
 
 void sh_ring(float x, float y, float r, float thick, u32 c) {
-    const int segs = r < 12.0f ? 14 : 24;
+    const float pr = r * s_detail;
+    const int segs = pr < 12.0f ? 14 : pr < 60.0f ? 24 : 40;
     float ri = r - thick;
     if (ri < 0.0f) ri = 0.0f;
     for (int i = 0; i < segs; i++) {

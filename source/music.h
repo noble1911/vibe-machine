@@ -39,6 +39,9 @@ int music_key_notes(int key, PlayMode mode, int octave, int notes[MUSIC_MAX_NOTE
 // Short label for a key in a mode, e.g. "C", "Dm", "KICK" (valid until the
 // key's label is asked for again).
 const char *music_key_label(int key, PlayMode mode);
+// The chord on a scale degree (0 = the root's): its three notes, and "Am".
+void music_chord_notes(int degree, int notes[MUSIC_MAX_NOTES]);
+const char *music_chord_label(int degree);
 
 // --- piano roll ------------------------------------------------------------
 // The roll spans MIDI notes ROLL_LOW..ROLL_HIGH. In scale mode its rows are

@@ -325,6 +325,28 @@ void C2D_SceneBegin(C3D_RenderTarget *target) {
     s_k = r.s;
 }
 
+void gfx_android_begin_phone(float k) {
+    if (!s_drawing) return;
+    flush();
+    glDisable(GL_SCISSOR_TEST);
+    s_ox = s_oy = 0.0f;
+    s_k = k;
+}
+
+void gfx_android_clip(float x, float y, float w, float h) {
+    if (!s_drawing) return;
+    flush();
+    const int x0 = (int)(x * s_k), y0 = (int)(y * s_k), x1 = (int)ceilf((x + w) * s_k), y1 = (int)ceilf((y + h) * s_k);
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(x0, s_h - y1, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0);  // (GL counts from the bottom)
+}
+
+void gfx_android_unclip(void) {
+    if (!s_drawing) return;
+    flush();
+    glDisable(GL_SCISSOR_TEST);
+}
+
 void gfx_android_begin_overlay(void) {
     flush();
     glDisable(GL_SCISSOR_TEST);

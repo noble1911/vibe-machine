@@ -29,6 +29,9 @@
 // room for a few of them on its stack.
 u32 __stacksize__ = 256 * 1024;
 #include "ui.h"
+#ifdef __ANDROID__
+#include "phone.h"
+#endif
 
 #define QUIT_HOLD_FRAMES 60   // hold START this long to quit
 #define PLAY_TAP_FRAMES 40    // a shorter press toggles play
@@ -1898,6 +1901,12 @@ int main(void) {
     int16_t scope[SCOPE_POINTS];
 
     while (aptMainLoop()) {
+#ifdef __ANDROID__
+        if (phone_on()) {  // the phone's own UI (android/phone) instead of the 3DS's
+            phone_frame();
+            continue;
+        }
+#endif
         hidScanInput();
         u32 down = hidKeysDown(), held = hidKeysHeld(), up = hidKeysUp(), repeat = hidKeysDownRepeat();
         hidTouchRead(&s_tp);

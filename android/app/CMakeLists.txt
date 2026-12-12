@@ -39,7 +39,7 @@ add_library(vibemachine SHARED
     ${GLUE}/android_native_app_glue.c)
 
 target_include_directories(vibemachine PRIVATE
-    ${SHIM}/include ${SHIM} ${ROOT}/source ${AMY_DIR} ${ROOT}/third_party/stb ${GLUE})
+    ${SHIM}/include ${SHIM} ${ROOT}/android/phone ${ROOT}/source ${AMY_DIR} ${ROOT}/third_party/stb ${GLUE})
 
 # As the 3DS build (Makefile), at the phones' own rate: 48 kHz.
 target_compile_definitions(vibemachine PRIVATE

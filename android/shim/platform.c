@@ -14,6 +14,10 @@
 // D-pad and A/B/X/Y (gamepads and keyboards still have them). Phones have
 // multi-touch, so a button can be held while the stylus (the finger on the
 // bottom screen) plays.
+//
+// That's the 3DS's interface. The phone's own (android/phone) is the one
+// the app starts with: while it's on, touches go to it and none of the above
+// is drawn.
 
 #include <3ds.h>
 #include <citro2d.h>
@@ -29,6 +33,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "phone.h"
 #include "shapes.h"
 #include "ui.h"
 #include "ui_style.h"
@@ -305,6 +310,11 @@ static int role_for(float x, float y) {
     return ROLE_NONE;  // (the top screen, the margins)
 }
 
+// A way back to the phone UI, in the top screen's corner.
+static bool on_phone_chip(float x, float y) {
+    return x >= s_top.x && x < s_top.x + 110 * s_u && y >= s_top.y + 78 * s_top.s && y < s_top.y + 78 * s_top.s + 44 * s_u;
+}
+
 static void pointer_remove(int i) { s_ptr[i] = s_ptr[--s_nptr]; }
 
 static void pointer_down(int32_t id, float x, float y) {
@@ -342,6 +352,22 @@ static void pointer_move(int32_t id, float x, float y) {
         }
 }
 
+// Where a touch goes: the phone UI, or the 3DS's screens and buttons.
+static void finger_down(int32_t id, float x, float y) {
+    if (phone_on()) touch_down(id, x, y);
+    else if (on_phone_chip(x, y)) phone_set(true);
+    else pointer_down(id, x, y);
+}
+static void finger_move(int32_t id, float x, float y) { phone_on() ? touch_move(id, x, y) : pointer_move(id, x, y); }
+static void finger_up(int32_t id) {
+    touch_up(id);  // (both: it may have gone down on the other one)
+    pointer_up(id);
+}
+static void fingers_all_up(void) {
+    touch_all_up();
+    all_up();
+}
+
 static u32 map_keycode(int32_t code) {
     switch (code) {
     case AKEYCODE_BUTTON_A: case AKEYCODE_X: return KEY_A;
@@ -370,9 +396,14 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
     (void)app;
     const int32_t type = AInputEvent_getType(ev);
     if (type == AINPUT_EVENT_TYPE_KEY) {
+        const int32_t act = AKeyEvent_getAction(ev);
+        if (AKeyEvent_getKeyCode(ev) == AKEYCODE_BACK && phone_on()) {
+            static bool ours;
+            if (act == AKEY_EVENT_ACTION_DOWN) ours = phone_back();
+            return ours;  // (not ours: Android leaves the app)
+        }
         const u32 k = map_keycode(AKeyEvent_getKeyCode(ev));
         if (!k) return 0;  // (volume and the rest: the system's)
-        const int32_t act = AKeyEvent_getAction(ev);
         if (act == AKEY_EVENT_ACTION_DOWN) s_key_bits |= k;
         else if (act == AKEY_EVENT_ACTION_UP) s_key_bits &= ~k;
         return 1;
@@ -400,21 +431,21 @@ static int32_t on_input(struct android_app *app, AInputEvent *ev) {
     const size_t idx = (size_t)((action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT);
     switch (masked) {
     case AMOTION_EVENT_ACTION_DOWN:
-        all_up();  // (a fresh gesture: nothing else is down)
+        fingers_all_up();  // (a fresh gesture: nothing else is down)
         // fall through
     case AMOTION_EVENT_ACTION_POINTER_DOWN:
-        pointer_down(AMotionEvent_getPointerId(ev, idx), AMotionEvent_getX(ev, idx), AMotionEvent_getY(ev, idx));
+        finger_down(AMotionEvent_getPointerId(ev, idx), AMotionEvent_getX(ev, idx), AMotionEvent_getY(ev, idx));
         break;
     case AMOTION_EVENT_ACTION_MOVE:
         for (size_t i = 0; i < AMotionEvent_getPointerCount(ev); i++)
-            pointer_move(AMotionEvent_getPointerId(ev, i), AMotionEvent_getX(ev, i), AMotionEvent_getY(ev, i));
+            finger_move(AMotionEvent_getPointerId(ev, i), AMotionEvent_getX(ev, i), AMotionEvent_getY(ev, i));
         break;
     case AMOTION_EVENT_ACTION_POINTER_UP:
-        pointer_up(AMotionEvent_getPointerId(ev, idx));
+        finger_up(AMotionEvent_getPointerId(ev, idx));
         break;
     case AMOTION_EVENT_ACTION_UP:
     case AMOTION_EVENT_ACTION_CANCEL:
-        all_up();
+        fingers_all_up();
         break;
     }
     return 1;
@@ -512,7 +543,12 @@ void platform_draw_overlay(void) {
     const Theme *t = ui_theme();
     const float u = s_u, ts = 12.0f * u / 30.0f;  // labels 12 units tall
     const u32 ink = rgba(t->ink, 0xFF);
-    for (int i = 0; i < STRIP_N; i++) {
+    if (!phone_on()) {
+        const float x = s_top.x + 6 * u, y = s_top.y + 78 * s_top.s + 8 * u;
+        sh_card(x, y, 96 * u, 28 * u, rgba(t->pal[0], 0xFF), ink, 3.0f * u);
+        ui_text(x + 48 * u, y + 14 * u - 13.0f * ts, ts, rgba(ink_on(t, t->pal[0]), 0xFF), C2D_AlignCenter, "PHONE UI");
+    }
+    for (int i = 0; i < STRIP_N && !phone_on(); i++) {
         float x, y, w, h;
         strip_button_box(i, &x, &y, &w, &h);
         const bool on = (s_held & s_strip[i].key) != 0;
@@ -543,6 +579,65 @@ void platform_draw_overlay(void) {
     }
 }
 
+// ------------------------------------------------- sizes, for the phone UI
+
+// A dp is 1/160 inch by the system's density; a phone whose short side would
+// come out under 360 of them gets smaller ones, so the layout always has
+// its minimum.
+float platform_dp(void) {
+    const int d = AConfiguration_getDensity(s_app->config);
+    float dp = d > 0 && d < 2000 ? d / 160.0f : 2.0f;
+    const float side = (float)(s_w < s_h ? s_w : s_h);
+    if (side > 0 && side / dp < 360.0f) dp = side / 360.0f;
+    return dp > 0.1f ? dp : 1.0f;
+}
+
+// What the window's edges lose to the camera's cutout and the gesture bar.
+// The system says (API 28+), through Java; asked once a layout.
+static int s_inset[4];  // left, top, right, bottom
+static void insets_ask(void) {
+    JNIEnv *env;
+    JavaVM *vm = s_app->activity->vm;
+    memset(s_inset, 0, sizeof(s_inset));
+    if (s_app->activity->sdkVersion < 28 || (*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) return;
+    (*env)->PushLocalFrame(env, 16);
+    const jclass act = (*env)->GetObjectClass(env, s_app->activity->clazz);
+    const jobject win = (*env)->CallObjectMethod(env, s_app->activity->clazz,
+                                                 (*env)->GetMethodID(env, act, "getWindow", "()Landroid/view/Window;"));
+    const jobject view = win ? (*env)->CallObjectMethod(env, win, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, win),
+                                                                                     "getDecorView", "()Landroid/view/View;"))
+                             : NULL;
+    const jobject in = view ? (*env)->CallObjectMethod(env, view, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, view),
+                                                                                     "getRootWindowInsets",
+                                                                                     "()Landroid/view/WindowInsets;"))
+                            : NULL;
+    if (in) {
+        const jclass ic = (*env)->GetObjectClass(env, in);
+        const jobject cut = (*env)->CallObjectMethod(env, in, (*env)->GetMethodID(env, ic, "getDisplayCutout",
+                                                                                 "()Landroid/view/DisplayCutout;"));
+        static const char *const kCut[4] = {"getSafeInsetLeft", "getSafeInsetTop", "getSafeInsetRight", "getSafeInsetBottom"};
+        static const char *const kSys[4] = {"getSystemWindowInsetLeft", "getSystemWindowInsetTop", "getSystemWindowInsetRight",
+                                            "getSystemWindowInsetBottom"};
+        for (int i = 0; i < 4; i++) {
+            const int a = cut ? (*env)->CallIntMethod(env, cut, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, cut), kCut[i], "()I")) : 0;
+            const int b = (*env)->CallIntMethod(env, in, (*env)->GetMethodID(env, ic, kSys[i], "()I"));
+            s_inset[i] = a > b ? a : b;
+        }
+    }
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    (*env)->PopLocalFrame(env, NULL);
+}
+
+void platform_insets(int *left, int *top, int *right, int *bottom) {
+    static int w, h, age;
+    if (w != s_w || h != s_h) age = 0, w = s_w, h = s_h;
+    if (age < 40 && age++ % 10 == 0) insets_ask();  // (a few times: the system settles after a turn)
+    *left = s_inset[0];
+    *top = s_inset[1];
+    *right = s_inset[2];
+    *bottom = s_inset[3];
+}
+
 // -------------------------------------------------------- the app's life
 
 static void on_cmd(struct android_app *app, int32_t cmd) {
@@ -562,6 +657,7 @@ static void on_cmd(struct android_app *app, int32_t cmd) {
         s_paused = true;
         s_save_req = true;
         s_nptr = 0;  // (fingers lifted while away never come back up)
+        touch_all_up();
         s_key_bits = 0;
         ndsp_android_pause(true);
         break;

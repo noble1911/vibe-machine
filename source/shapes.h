@@ -12,6 +12,9 @@
 void sh_rect(float x, float y, float w, float h, u32 c);
 void sh_quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, u32 c);
 
+// How many pixels a unit is (1 on the 3DS): curves get sides to match.
+void sh_detail(float pixels_per_unit);
+
 void sh_circle(float x, float y, float r, u32 c);
 void sh_ring(float x, float y, float r, float thick, u32 c);
 // Rounded bar ("pill") centred on (x, y).
