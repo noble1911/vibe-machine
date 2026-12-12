@@ -1,6 +1,7 @@
 // grooves.h -- a library of ready-made patterns: drums, basslines, keys and
 // synth lines. The notes are written as steps of the scale, not as pitches,
-// so every one comes out in the song's key. Pure logic (tests/ checks it).
+// so every one comes out in the song's key, and starts on its root (or a
+// chord with the root in it). Pure logic (tests/ checks it).
 #pragma once
 
 #include "seq.h"

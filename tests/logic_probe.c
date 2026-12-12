@@ -190,7 +190,7 @@ int main(void) {
 
     // --- grooves: in key and playable in every key and scale -------------------
     {
-        bool ok = true;
+        bool ok = true, home = true;
         for (int scale = 0; scale < MUSIC_SCALES; scale++)
             for (int root = 0; root < 12; root++) {
                 music_set_key(root, scale);
@@ -211,10 +211,19 @@ int main(void) {
                         }
                         if (!good && ok) printf("bad groove: %s / %s (scale %d root %d, %d steps)\n", groove_kind_name(kind), groove_name(kind, i), scale, root, p.len);
                         ok = ok && good;
+                        if (kind == GROOVE_DRUMS) continue;
+                        int first = SEQ_STEPS_MAX;
+                        for (int n = 0; n < p.count; n++)
+                            if (p.notes[n].step < first) first = p.notes[n].step;
+                        bool on_root = false;
+                        for (int n = 0; n < p.count; n++) on_root = on_root || (p.notes[n].step == first && p.notes[n].pitch % 12 == root);
+                        if (!on_root && home) printf("starts off the root: %s (scale %d root %d)\n", groove_name(kind, i), scale, root);
+                        home = home && on_root;
                     }
             }
         music_set_key(0, 0);
         check(ok, "every groove in every key");
+        check(home, "every groove starts on the key's root");
     }
 
     // --- dice -----------------------------------------------------------------

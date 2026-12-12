@@ -338,7 +338,7 @@ through them: each one goes straight into the pattern.
   on**; the drums and the other parts stay. So: a bass on part 1, keys on
   part 2, a lead on part 3.
 - **The key**: they're written into the key and scale you've set on the SOUND
-  page. If you change the key afterwards, pick the pattern again (notes that
+  page, and start on its root note or chord. If you change the key afterwards, pick the pattern again (notes that
   are already written don't move).
 - **+ SOUND**: when it's on, picking a pattern also picks the sound named
   beside it. Off, it plays with the sound you have.
