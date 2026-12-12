@@ -2,6 +2,8 @@
 <!-- Vibe Machine: one NativeActivity, all C (android/shim, source/). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />  <!-- the MIC sound; asked for when you first record -->
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen.multitouch" android:required="false" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <android/native_window.h>
+#include <android/native_activity.h>
 #include <stdbool.h>
 
 // A 3DS screen's place on the phone's: its top left corner and its scale,
@@ -28,6 +29,7 @@ float gfx_android_text_width(const char *s, float scale);
 void platform_draw_overlay(void);
 unsigned platform_background(void);  // citro2d colour
 
+ANativeActivity *platform_activity(void);
 float platform_dp(void);  // pixels per dp
 void platform_insets(int *left, int *top, int *right, int *bottom);  // pixels the system's bars and the camera take
 

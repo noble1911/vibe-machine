@@ -171,12 +171,19 @@ static void take_editor(R r) {
     const SampleEdit *e = &g_app.sample_edit;
     const R top = cut_top(&r, 40, GAP);
     char rec[24];
+    static float peak;
+    if (g_app.mic_rec) peak = fmaxf(peak, g_app.mic_level);
     if (g_app.mic_rec) snprintf(rec, sizeof(rec), "STOP %.1fs", g_app.mic_secs);
     else snprintf(rec, sizeof(rec), "RECORD");
     if (button(ID(0), col(top, 3, 0, GAP), t->pal[0], g_app.mic_rec, rec)) {
-        if (g_app.mic_rec) mic_end();
-        else if (g_app.mic_ok) mic_begin();
-        else notice("NO MICROPHONE HERE: LOAD A SAMPLE");
+        if (g_app.mic_rec) {
+            mic_end();
+            if (peak < 0.005f) notice("HEARD NOTHING: KEPT THE OLD ONE");
+        } else {
+            peak = 0;
+            mic_begin();
+            if (!g_app.mic_rec) notice("ALLOW THE MICROPHONE, THEN TRY AGAIN");
+        }
     }
     if (button(ID(1), col(top, 3, 1, GAP), t->pal[3], false, "SAMPLES")) library_open(LIB_SAMPLES, -1);
     char chop[16];

@@ -592,6 +592,8 @@ float platform_dp(void) {
     return dp > 0.1f ? dp : 1.0f;
 }
 
+ANativeActivity *platform_activity(void) { return s_app ? s_app->activity : NULL; }
+
 // What the window's edges lose to the camera's cutout and the gesture bar.
 // The system says (API 28+), through Java; asked once a layout.
 static int s_inset[4];  // left, top, right, bottom
