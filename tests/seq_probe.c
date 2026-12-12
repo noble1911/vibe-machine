@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "click.h"
 #include "engine.h"
 #include "seq.h"
 
@@ -768,6 +769,53 @@ int main(void) {
         run(2.5);
         seq_toggle_play();
         check(!seq_status().muted, "...and stopping forgets it");
+    }
+
+    {   // A bar counted in before a recording; what's played as it ends is the first beat's.
+        seq_reset();
+        seq_set_bpm(120);
+        seq_clear();
+        seq_set_latency(0);
+        seq_set_input_delay(0);
+        seq_set_count_in(true);
+        seq_set_recording(true);
+        s_clock = 0;
+        s_nhits = 0;
+        seq_toggle_play();
+        int beats = 0, ticks = 0;
+        long first = -1, loud_at = -1;
+        bool quiet = true;
+        click_set(CLICK_OFF);
+        for (long f = 0; f < (long)(2.2 * RATE); f += BLOCK) {
+            seq_set_latency(0);  // (measured every block, as in the app)
+            if (f <= (long)(1.97 * RATE) && f + BLOCK > (long)(1.97 * RATE)) seq_record_drum(0);  // a touch early
+            if (f <= (long)(0.97 * RATE) && f + BLOCK > (long)(0.97 * RATE)) seq_record_drum(1);  // just tapping along
+            seq_advance(BLOCK, RATE);
+            const SeqClock c = seq_clock();
+            static int16_t out[BLOCK * 2];
+            memset(out, 0, sizeof(out));
+            click_block(out, BLOCK, RATE, &c);
+            int peak = 0;
+            for (int i = 0; i < BLOCK * 2; i++) peak = abs(out[i]) > peak ? abs(out[i]) : peak;
+            if (c.counted) beats++, ticks += peak > 2000, loud_at = f;
+            if (c.fired && first < 0) first = f;
+            quiet &= !(c.count && c.playing);
+        }
+        seq_toggle_play();
+        seq_set_recording(false);
+        SeqPattern got2;
+        seq_snapshot(&got2);
+        check(beats == 4 && ticks == 4 && labs(loud_at - (long)(1.5 * RATE)) <= BLOCK && quiet, "four beats are counted, and heard");
+        check(labs(first - 2L * RATE) <= BLOCK, "...and the pattern starts on the next");
+        if (got2.drums[0] != 1 || s_nhits) printf("  drums %x late %x, %d heard, step %d bar %d\n", got2.drums[0], (unsigned)got2.late[0], s_nhits, seq_status().step, got2.len);
+        check(got2.drums[0] == 1 && s_nhits == 0, "a hit just before the start is the first step's, heard once");
+        first = -1;
+        seq_toggle_play();
+        seq_advance(BLOCK, RATE);
+        check(seq_clock().fired && !seq_status().count, "no count when it isn't recording");
+        seq_toggle_play();
+        seq_advance(BLOCK, RATE);
+        seq_set_count_in(false);
     }
 
     printf(fails ? "\n%d sequencer problem(s)\n" : "\nall sequencer OK\n", fails);

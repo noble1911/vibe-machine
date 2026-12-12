@@ -11,9 +11,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "click.h"
 #include "engine.h"
 #include "fx.h"
 #include "mixer.h"
+#include "mixes.h"
 #include "punch.h"
 #include "seq.h"
 #include "tape.h"
@@ -180,19 +182,23 @@ static void fill_wavebuf(ndspWaveBuf *wb) {
             fx_auto_step(s_clk.fx, s_clk.fx_x / 255.0f, s_clk.fx_y / 255.0f, true);
         else if (!s_clk.playing)
             fx_auto_step(0, 0.0f, 0.0f, false);
+        const SeqClock heard = s_clk;  // (the beat that's in this block: for the metronome)
         s_clk = s_clk_next;
         // The tape goes by the step itself, not by when its notes come out (a
         // block later): so a take, which hears them a block late, plays back
         // in time with them.
-        tape_clock(s_clk.bpm, s_clk.playing, s_clk.fired, s_clk.step, s_clk.bars);
+        const bool counting = s_clk.count > 0;  // (the tape starts when the sequencer does)
+        if (!counting) tape_clock(s_clk.bpm, s_clk.playing, s_clk.fired, s_clk.step, s_clk.bars);
         memcpy(dst, block, (size_t)frames * 2 * sizeof(int16_t));
-        tape_play_block(dst, frames, engine_sample_rate());  // the tape plays along...
+        if (!counting) tape_play_block(dst, frames, engine_sample_rate());  // the tape plays along...
         punch_process(dst, frames);                          // ...PUNCH-ins and the performance FX go
         fx_process(dst, frames);                             // over everything...
         const float *strips[TAPE_SOURCES];  // (each MIX strip on its own, for tracks that record one)
         for (int k = 0; k < TAPE_SOURCES; k++) strips[k] = mixer_strip_block(k);
-        tape_record_block(dst, strips, frames);              // ...and the armed track records
+        if (!counting) tape_record_block(dst, strips, frames);              // ...and the armed track records
         capture_block(dst, frames);                          // the mixdown, if one is running
+        mix_play_block(dst, frames, engine_sample_rate());   // a finished mix, played back
+        click_block(dst, frames, engine_sample_rate(), &heard);  // the metronome: for your ears only
         const uint64_t block_ticks = svcGetSystemTick() - t0;
         engine_block_done((uint32_t)block_ticks);
         record_block(dst, frames, block_ticks);

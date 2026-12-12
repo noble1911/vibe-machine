@@ -38,6 +38,7 @@ void ui_set_theme(int index) {
 }
 
 int ui_theme_count(void) { return theme_count(); }
+const char *ui_theme_name(int index) { return theme_get(index)->name; }
 
 const Theme *ui_theme(void) { return theme_get(s_theme); }
 
@@ -129,8 +130,8 @@ int ui_hit_sound_rows(int x, int y) {
     return SND_HIT_NONE;
 }
 
-bool ui_hit_theme(int x, int y) {
-    return x >= THEME_X - 4 && x < THEME_X + THEME_W + 4 && y >= THEME_Y - 4 && y < THEME_Y + THEME_H + 30;
+bool ui_hit_menu(int x, int y) {
+    return x >= MENU_X - 4 && x < MENU_X + MENU_W + 4 && y >= MENU_Y - 4 && y < MENU_Y + MENU_H + 26;
 }
 
 

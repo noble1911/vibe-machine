@@ -73,6 +73,8 @@ static RecHeld s_rec_held[MAX_REC_HELD];
 static int s_nrec;
 
 static bool s_playing, s_recording, s_start_pending;
+static bool s_count_in, s_counting;  // a bar before a recording; counting it now
+static double s_count_pos;           // samples into it
 static int s_bpm = 112;
 static int s_step;
 static double s_pos;     // samples since the current step fired
@@ -413,11 +415,24 @@ void seq_advance(int frames, int rate) {
     LOCK(&s_lock);
     s_rate = rate;
     if (s_latency_known) s_since_latency += frames;  // rendering ahead of the last measurement
-    s_clock.fired = false;
-    if (s_playing) {
+    s_clock.fired = s_clock.counted = false;
+    double over = 0.0;
+    if (s_counting) {
+        const double beat = s_rate * 60.0 / s_bpm;
+        const int was = s_count_pos < 0 ? -1 : (int)(s_count_pos / beat);
+        s_count_pos = s_count_pos < 0 ? 0 : s_count_pos + frames;
+        const int now = (int)(s_count_pos / beat);
+        s_clock.counted = now != was && now < 4;
+        s_clock.count = now < 4 ? 4 - now : 0;
+        if (now >= 4) {  // and here we go
+            s_counting = false;
+            over = s_count_pos - 4 * beat;
+        }
+    }
+    if (s_playing && !s_counting) {
         if (s_start_pending) {
             s_start_pending = false;
-            s_pos = 0.0;
+            s_pos = over;
             s_ticks = 0;
             if (arranging()) arr_enter(0);  // a song plays from its first row
             n = fire_step(0, ev, n);
@@ -456,7 +471,7 @@ void seq_advance(int frames, int rate) {
         }
     } else {
         s_nlater = 0;
-        n = release_all(ev, n);  // stopped: let go of anything still held
+        n = release_all(ev, n);  // stopped (or counting in): let go of anything still held
         if (arp_active()) {  // free-running at the tempo
             s_arp_clock -= frames;
             if (s_arp_clock <= 0) {
@@ -471,10 +486,11 @@ void seq_advance(int frames, int rate) {
         s_arp_off -= frames;
         if (s_arp_off <= 0) n = arp_off_event(ev, n);
     }
-    s_clock.playing = s_playing;
+    s_clock.playing = s_playing && !s_counting;
+    s_clock.recording = s_recording;
     s_clock.bpm = s_bpm;
     s_clock.bars = seq_bars(&s_pats[s_cur]);
-    if (!s_playing) s_clock.punch = 0;
+    if (!s_clock.playing) s_clock.punch = 0;
     UNLOCK(&s_lock);
 
     // Talk to the engine outside our lock.
@@ -488,11 +504,20 @@ void seq_toggle_play(void) {
     LOCK(&s_lock);
     s_playing = !s_playing;
     if (s_playing) s_start_pending = true;
+    s_counting = s_playing && s_count_in && s_recording;
+    s_count_pos = -1;
+    s_clock.count = 0;
     s_mute_next = 0;
     s_queued = -1;
     memset(s_skip_drums, 0, sizeof(s_skip_drums));
     s_nskip = 0;
     s_nrec = 0;
+    UNLOCK(&s_lock);
+}
+
+void seq_set_count_in(bool on) {
+    LOCK(&s_lock);
+    s_count_in = on;
     UNLOCK(&s_lock);
 }
 
@@ -939,6 +964,7 @@ int seq_notes_at(const SeqPattern *p, int part, int step, int *pitches, int max)
 // lengths, for swing). Before the first step: negative.
 static double heard_steps(void) {
     double lat = (double)s_out_latency + s_since_latency + s_in_delay, pos = s_pos, t = s_ticks;
+    if (s_counting) return (s_count_pos - lat) / (s_rate * 15.0 / s_bpm) - SEQ_STEPS;
     if (lat <= pos) return t + (pos - lat) / step_len_after(s_step);
     lat -= pos;
     const int len = seq_len(&s_pats[s_cur]);
@@ -952,6 +978,10 @@ static double heard_steps(void) {
     }
     return t;
 }
+
+// Whether a press goes into the pattern: while it plays, and as the count
+// ends, for one just ahead of the first beat.
+static bool taking(void) { return s_playing && s_recording && (!s_start_pending || (s_counting && heard_steps() > -0.75)); }
 
 // The grid each SeqQuantize is, in steps.
 static double grid_of(int q) {
@@ -979,6 +1009,10 @@ static int late_flags(int late, int q) {
 static int nearest_step(bool *ahead, uint32_t *tick, int *late) {
     const long t = snap_to(heard_steps(), s_quant, late);
     *tick = (uint32_t)t;
+    if (s_counting) {  // (the clock's still where it was when it last stopped)
+        *ahead = true;
+        return (int)t;
+    }
     *ahead = t > (long)s_ticks;
     const int len = seq_len(&s_pats[s_cur]), d = (int)(t - (long)s_ticks);
     return ((s_step + d) % len + len) % len;
@@ -1048,7 +1082,7 @@ void seq_set_input_delay(int frames) {
 void seq_record_drum(int lane) {
     if (lane < 0 || lane >= SEQ_LANES) return;
     LOCK(&s_lock);
-    if (s_playing && s_recording && !s_start_pending) {
+    if (taking()) {
         bool ahead;
         uint32_t tick;
         int late, step = nearest_step(&ahead, &tick, &late);
@@ -1065,7 +1099,7 @@ void seq_record_drum(int lane) {
 void seq_record_synth(int part, const SeqNote *note) {
     if (!note || !note->count) return;
     LOCK(&s_lock);
-    if (s_playing && s_recording && !s_start_pending) {
+    if (taking()) {
         bool ahead;
         uint32_t tick;
         int late, step = nearest_step(&ahead, &tick, &late);
@@ -1103,7 +1137,8 @@ void seq_record_release(int part, const SeqNote *note) {
 SeqStatus seq_status(void) {
     LOCK(&s_lock);
     SeqStatus st = {s_playing, s_recording, s_bpm, s_step, s_fired, s_cur, s_queued, s_song, s_swing, 0, s_muted,
-                    arranging() && s_playing ? s_arr_row : -1, s_arr_rep, s_ends, {0}};
+                    arranging() && s_playing ? s_arr_row : -1, s_arr_rep, s_ends, {0}, 0};
+    if (s_counting) st.count = s_clock.count ? s_clock.count : 4;
     for (int i = 0; i < SEQ_SLOTS; i++) {
         if (slot_used(i)) st.used |= (uint8_t)(1u << i);
         st.slot_bars[i] = (uint8_t)seq_bars(&s_pats[i]);

@@ -28,7 +28,7 @@
 #define KEYS_H 66
 #define KEY_W (BOTTOM_W / MUSIC_KEYS)
 
-// SOUND page: four vertical sliders and a theme button.
+// SOUND page: four vertical sliders and the MENU button.
 #define SLIDER_X0 8
 #define SLIDER_W 46
 #define SLIDER_GAP 16
@@ -56,10 +56,10 @@ typedef enum {
     SND_HIT_ARP_RATE,
     SND_HIT_ARP_OCT,
 } SoundRowHit;
-#define THEME_X 262
-#define THEME_Y 46
-#define THEME_W 52
-#define THEME_H 62
+#define MENU_X 262
+#define MENU_Y 46
+#define MENU_W 52
+#define MENU_H 62
 
 // SEQ page: transport stickers in the tab row, then the step grid
 // (one synth row above eight drum lanes).
@@ -441,10 +441,10 @@ typedef enum {
     MIX_HIT_KNOB,  // + knob
 } MixHit;
 
-// SOUND page: SONGS button under THEME.
-#define SONGS_BTN_X THEME_X
+// SOUND page: SONGS button under MENU.
+#define SONGS_BTN_X MENU_X
 #define SONGS_BTN_Y 136
-#define SONGS_BTN_W THEME_W
+#define SONGS_BTN_W MENU_W
 #define SONGS_BTN_H 22
 // SONGS page: the list (with scroll stickers) and a column of buttons.
 #define SONG_LIST_X 4
@@ -473,6 +473,32 @@ typedef enum {
     SONG_HIT_CONFIRM,  // the "replace?" card while it is up
     SONG_HIT_ROW,      // + visible row index
 } SongHit;
+// HOME (the main menu): its own whole screen, no tabs and no keys.
+#define HOME_BACK_W 64      // MENU, top left of the pages under it
+#define HOME_BACK_H 20
+#define HOME_OPT_Y0 34      // OPTIONS: a row each; the left half steps back, the right half on
+#define HOME_OPT_PITCH 40
+#define HOME_MIX_Y0 34      // YOUR MIXES: the list, and its scroll stickers
+#define HOME_MIX_ROWS 7
+#define HOME_MIX_PITCH 29
+#define HOME_SCROLL_X 282
+#define HOME_DEL_X 232
+#define HOME_DEL_W 80
+typedef enum {
+    HOME_HIT_NONE = -1,
+    HOME_HIT_CONTINUE,
+    HOME_HIT_NEW,
+    HOME_HIT_LOAD,
+    HOME_HIT_MIXES,
+    HOME_HIT_OPTIONS,
+    HOME_HIT_ABOUT,
+    HOME_HIT_BACK,
+    HOME_HIT_UP,
+    HOME_HIT_DOWN,
+    HOME_HIT_DELETE,
+    HOME_HIT_ROW,  // + the option, or the row of the list
+} HomeHit;
+
 #define SONG_CONFIRM_X 10
 #define SONG_CONFIRM_Y 44
 #define SONG_CONFIRM_W 184
@@ -508,6 +534,7 @@ void ui_exit(void);
 // Switch colour theme (wraps around). Rebuilds the patterns.
 void ui_set_theme(int index);
 int ui_theme_count(void);
+const char *ui_theme_name(int index);
 
 // Once per frame, before drawing: clears text, advances animation.
 void ui_update(const AppState *app, const AudioStats *stats);
@@ -520,6 +547,9 @@ void ui_draw_bottom(const AppState *app);
 // bursts, and what FX and PUNCH do to them. (The phone UI's visualiser.)
 void ui_draw_scene(const AppState *app, const int16_t *scope, float eye);
 
+// The big title, a letter `pitch` wide, centred on cx.
+void ui_title(float cx, float y, float pitch, bool two_lines);
+
 // Tell the visuals a key was struck (spawns a burst of motifs).
 void ui_key_struck(int key, PlayMode mode);
 // A smaller burst for a hit fired by the sequencer.
@@ -528,7 +558,7 @@ void ui_seq_struck(int key, bool drum);
 // Hit tests in bottom-screen pixels. Return -1 / false when nothing is hit.
 int ui_hit_slider(int x, int y);
 int ui_hit_key(int x, int y);
-bool ui_hit_theme(int x, int y);
+bool ui_hit_menu(int x, int y);  // the SOUND page's MENU button
 int ui_hit_sound_rows(int x, int y);  // the SOUND page's KEY / ARP rows: a SoundRowHit
 int ui_hit_tab(int x, int y);  // a Page, or -1
 SeqButton ui_hit_seq_button(int x, int y);
@@ -578,6 +608,7 @@ bool ui_hit_songs_button(int x, int y);  // on the SOUND page
 // MIX page: a MixHit (knobs offset by MixKnob), and the strip it is on.
 int ui_hit_mix(int x, int y, int *strip);
 bool ui_hit_mixdown(int x, int y);
+int ui_hit_home(int x, int y);  // HOME, whichever view is up: a HomeHit
 int ui_hit_songs(int x, int y, bool confirming);  // a SongHit (rows offset by index)
 int ui_hit_tape(int x, int y);
 // The open TOOLS sheet.

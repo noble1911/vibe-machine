@@ -39,6 +39,10 @@ void page_fx(R r);
 void page_mix(R r);
 void page_tape(R r);
 void page_songs(R r);
+void page_home(R r, float w, float h);  // ...the whole screen: r is its safe part, w x h all of it
+void phone_scene(R r);  // the theme's scene and the waveform, filling r
+bool phone_awake(void);  // KEEP SCREEN ON
+void phone_set_awake(bool on);
 
 // The row of track stickers: in the top bar when there's room (landscape),
 // else off the top of *r.

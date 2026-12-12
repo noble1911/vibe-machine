@@ -8,6 +8,7 @@
 #include "drawwave.h"
 #include "drums.h"
 #include "mixer.h"
+#include "mixes.h"
 #include "punch.h"
 #include "synthedit.h"
 #include "sampler.h"
@@ -17,8 +18,21 @@
 #include "sounds.h"
 #include "tape.h"
 
-// PAGE_COUNT pages have tabs; SONGS opens from the SOUND page.
-typedef enum { PAGE_SOUND, PAGE_SEQ, PAGE_SYNTH, PAGE_MIX, PAGE_FX, PAGE_TAPE, PAGE_COUNT, PAGE_SONGS = PAGE_COUNT } Page;
+// PAGE_COUNT pages have tabs; SONGS and HOME (the main menu, where the app
+// opens) open from the SOUND page.
+typedef enum { PAGE_SOUND, PAGE_SEQ, PAGE_SYNTH, PAGE_MIX, PAGE_FX, PAGE_TAPE, PAGE_COUNT, PAGE_SONGS = PAGE_COUNT, PAGE_HOME } Page;
+
+// What HOME shows.
+typedef enum { HOME_MENU, HOME_MIXES, HOME_OPTIONS, HOME_ABOUT } HomeView;
+
+// The app's own settings, whatever the song (options.cfg). The theme is one
+// of them too: core.c's theme_next().
+typedef struct {
+    int click;       // the metronome: a ClickMode (click.h)
+    bool count_in;   // a bar before a recording starts
+    bool calm;       // the backgrounds stay still
+    bool skip_home;  // open where you left off, not on HOME
+} AppOptions;
 
 // What a touch on the MIX page grabbed (MIX_GRAB_KNOB + knob for a knob).
 typedef enum { MIX_GRAB_NONE = -1, MIX_GRAB_FADER, MIX_GRAB_KNOB } MixGrab;
@@ -150,6 +164,15 @@ typedef struct {
     char notice[40];            // a short message ("SAVE FAILED"), shown while notice_frames > 0
     int notice_frames;
     int notice_age;             // frames since it appeared (for the pop-up)
+
+    // HOME
+    AppOptions opt;
+    HomeView home;
+    MixFile mixes[MIXES_MAX];   // your mixes (HOME_MIXES)
+    int mix_count, mix_sel, mix_scroll;  // mix_sel: the one playing, or last touched (-1)
+    MixStatus mix_now;
+    int home_hold;              // a HomeHit being held (3DS), -1 = none
+    float home_hold_t;          // its progress 0..1
 
     bool pad_touch;             // stylus is on the SYNTH or FX pad
     float pad_x, pad_y;         // where (0..1, y up)

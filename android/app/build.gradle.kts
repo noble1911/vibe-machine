@@ -27,6 +27,11 @@ android {
         targetSdk = 35
         versionCode = vmVersionCode
         versionName = vmVersion
+        externalNativeBuild {
+            cmake {
+                arguments += "-DVM_VERSION=$vmVersion"  // HOME's ABOUT shows it
+            }
+        }
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }

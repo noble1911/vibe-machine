@@ -86,7 +86,8 @@ live during the mixdown. Hold ✕ on SEQ to **undo** your last pattern edits.
 
 ## 1. Your first sound
 
-Start Vibe Machine and press **A**: you'll hear a note and see a burst of
+Start Vibe Machine and tap **CONTINUE** (the [main menu](#the-main-menu) is
+where it opens). Press **A**: you'll hear a note and see a burst of
 triangles fly up the top screen. Now press **START**: the starter beat
 (kick, snare, hats) plays. Press **START** again to stop it.
 
@@ -127,6 +128,33 @@ In the Azahar emulator, the 3DS buttons are on your keyboard (see
   **SYNTH** (wave), **MIX** (faders), **FX** (bolt), **TAPE** (cassette).
 - The page itself in the middle.
 - The **eight keys** along the bottom, on every page, so you can always play.
+
+### The main menu
+
+The app opens on its menu, over the scene of the theme you last picked. The
+keys play here too.
+
+- **CONTINUE**: back to what you were working on, just as you left it.
+- **NEW SONG**: a blank one. Hold it if this one has changes you haven't saved.
+- **LOAD SONG**: the [SONGS page](#12-songs-saving-your-work).
+- **YOUR MIXES**: the songs you've [mixed down](#mixdown-your-song-as-a-wav).
+  Tap one to hear it, tap it again to stop. **DELETE** (hold) removes the one
+  you tapped last.
+- **OPTIONS**: the app's own settings, below.
+- **ABOUT**: the version you have, and the website.
+
+**MENU** on the SOUND page brings you back here.
+
+**OPTIONS** belong to the app, not the song, so they stay as they are whatever
+you load. Tap the left or right of a setting to step through it:
+
+| Option | What it does |
+|---|---|
+| **THEME** | The nine looks ([section 13](#13-themes-and-3d)) |
+| **METRONOME** | **OFF**, **WHEN RECORDING** or **ALWAYS** (while the sequencer plays). Only you hear it: it's never in a recording, the tape or a mixdown |
+| **COUNT-IN** | **1 BAR**: press play with ● on and you get four beats (the top screen counts 4, 3, 2, 1) before the pattern starts |
+| **MOTION** | **CALM** keeps the backgrounds still. What you play still throws shapes |
+| **OPEN ON** | **THIS MENU**, or **MY SONG** to start straight where you left off |
 
 ## 3. Playing: keys, chords and drums
 
@@ -183,8 +211,8 @@ glide from note to note.
   written for you. At 1/32 the notes between the steps go in too, as
   half-width notes starting halfway through their step on the piano roll.
   The top screen's mode sticker says **ARP** while it's on.
-- **THEME**: tap to cycle the nine colour themes (more in
-  [section 13](#13-themes-and-3d)).
+- **MENU**: the [main menu](#the-main-menu), with your mixes, the themes and
+  the options.
 - **SONGS** (the floppy disk): the song browser
   ([section 12](#12-songs-saving-your-work)).
 
@@ -233,6 +261,10 @@ On the grid they flash for the drums too (each drum lane is a key); in the
 piano roll, and on the other pages, they flash only for the **current
 part's** notes, so the drums don't get in the way of playing a melody.
 Hold **R** and they show the drums again.
+
+Playing to nothing? Turn on the **METRONOME** and the **COUNT-IN** in the
+[options](#the-main-menu). A note you play just ahead of the first beat, while
+it's still counting, goes on the first step.
 
 ### Quantize
 
@@ -675,7 +707,8 @@ stereo WAV file, at full quality:
    sticker to stop; tap again during TAIL to finish at once.
 3. The file is `sdmc:/3ds/vibe-machine/mixes/<SONG NAME>.wav` (or
    `UNTITLED.wav`), replaced each time you mix that song. Copy it off the SD
-   card and share it.
+   card and share it. To hear it here, look in **YOUR MIXES** on the
+   [main menu](#the-main-menu).
 
 **On Android** (10 and later) each mix is also copied to **Music/Vibe
 Machine** on the phone: open it from your Files or music app and share it.
@@ -921,7 +954,7 @@ Open it from **SONGS** (the floppy disk) on the SOUND page.
 - **DELETE** and **NEW** (a blank song) always need a hold.
 
 A song keeps **everything**: all eight patterns, song mode, swing, tempo,
-each part's sound and macros, the mixer, the sliders, the theme, the FX
+each part's sound and macros, the mixer, the sliders, the FX
 settings, **all four tape tracks and your MIC take**.
 
 The top screen shows the song's name, with `*` while there are unsaved
@@ -930,7 +963,7 @@ you'll find it again next time you start, even without saving.
 
 ## 13. Themes and 3D
 
-Tap **THEME** on the SOUND page to cycle through nine looks: **Prism**,
+SOUND → **MENU** → **OPTIONS** → **THEME** steps through nine looks: **Prism**,
 **Graph Paper**, **Midnight**, **Teal Pop**, **Lime Rave**, **Grape Soda**,
 **Leopard**, **Sunshine** and the **Vapor Sunset**, with its striped sun
 and neon grid.
@@ -1011,6 +1044,10 @@ fly out at you.
 
 ![The PLAY, PATTERN, SOUND and FX tabs on a phone](images/phone.png)
 
+The app opens on the [main menu](#the-main-menu). **OPTIONS** there has all nine
+themes to tap, and two settings the 3DS doesn't: **LAYOUT** and **KEEP SCREEN
+ON**.
+
 There are no 3DS buttons here: what they did has a button of its own on the
 page that uses it. Along the top, always there: play / stop, record, the
 tempo (- and +), and the visualiser with the song's name: the 3DS's top screen,
@@ -1022,7 +1059,8 @@ are: **BAR 2/4** is the bar that's playing out of the pattern's bars (with a
 block for each), then come the bar's four numbered beats of four steps. Steps
 with something on them are coloured, the beat you're on is bright, and the
 playing step jumps up. The label turns to the record colour when ● is on, and
-says whether it's waiting for play or recording.
+says whether it's waiting for play or recording; with the COUNT-IN on, it counts
+you in.
 
 Along the bottom, the seven tabs. Most pages also have the four tracks, the
 three parts and the DRUMS; the one you pick stays picked from tab to tab.
@@ -1076,11 +1114,12 @@ play / stop and close for a moment. Back closes it too.
   the picked track loops. **WITH THE BEAT** is the 3DS's SEQ LINK.
 - **SONGS**: save, load, start another, and delete. Names are typed on the
   keyboard that appears. Your samples and saved sounds are here too, and
-  **LOOK** changes the theme.
+  **MAIN MENU** goes back to the menu.
 
-Back closes whatever is open; twice in a row, it leaves the app.
+Back closes whatever is open; twice in a row, it goes to the main menu, and
+twice there leaves the app.
 
-**Rather have the 3DS's two screens?** SONGS → **3DS LAYOUT**. Its buttons
+**Rather have the 3DS's two screens?** Main menu → **OPTIONS** → **LAYOUT**. Its buttons
 (L, R, SELECT, START, and OCT and SND for the circle pad) sit under the
 screens, or beside them when the phone is sideways, and the rest of this
 guide applies as it's written. **PHONE UI**, on the top screen, brings you

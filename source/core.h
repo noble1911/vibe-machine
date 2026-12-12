@@ -34,6 +34,23 @@ void core_exit(void);         // saves, and stops the sound
 
 void notice(const char *msg);  // a short message over the screen
 int theme_next(void);          // switch to the next theme
+void theme_step(int dir);
+
+// ------------------------------------------------------------------- HOME
+// VM_VERSION comes from the build: a release's tag ("v0.3.1-beta").
+const char *app_version(void);  // "VERSION 0.3.1-BETA", or "DEV BUILD"
+#define APP_WEBSITE "github.com/noble1911/vibe-machine"
+void home_open(HomeView view);
+void home_new_song(void);       // start another (whatever isn't saved is lost: ask first)
+// The options both front ends show: what each is called, what it's set to,
+// and what that means; and the next (or previous) setting.
+typedef enum { OPT_THEME, OPT_CLICK, OPT_COUNT_IN, OPT_MOTION, OPT_START, OPTION_COUNT } Option;
+const char *option_name(int o);
+const char *option_value(int o);
+const char *option_about(int o);
+void option_step(int o, int dir);
+void mix_toggle(int i);  // play g_app.mixes[i], or stop it
+void mix_remove(int i);  // ...delete it
 
 // ------------------------------------------------------------- playing notes
 // A source holds what one finger (or button) started, so changing mode or

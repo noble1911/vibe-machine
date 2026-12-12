@@ -65,6 +65,7 @@ typedef enum {
     TOUCH_SLOT,
     TOUCH_SWING,
     TOUCH_SONG_HOLD,
+    TOUCH_HOME_HOLD,    // HOME: g_app.home_hold
     TOUCH_ROLL_NOTE,
     TOUCH_ROLL_KEYS,
     TOUCH_PART_HOLD,
@@ -306,6 +307,52 @@ static void songs_touch(int x, int y) {
             break;
         default: break;
     }
+}
+
+// ---------------------------------------------------------------- HOME ----
+
+static unsigned s_home_hold_frames;
+
+static void home_hold_done(int hit) {
+    if (hit == HOME_HIT_NEW) home_new_song();
+    if (hit == HOME_HIT_DELETE) mix_remove(g_app.mix_sel);
+}
+
+static void home_touch(int x, int y) {
+    s_touch = TOUCH_IGNORE;
+    if (g_app.busy) return;
+    const int hit = ui_hit_home(x, y);
+    switch (hit) {
+        case HOME_HIT_CONTINUE: g_app.page = PAGE_SOUND; return;
+        case HOME_HIT_LOAD: open_library(false); return;
+        case HOME_HIT_MIXES: home_open(HOME_MIXES); return;
+        case HOME_HIT_OPTIONS: home_open(HOME_OPTIONS); return;
+        case HOME_HIT_ABOUT: home_open(HOME_ABOUT); return;
+        case HOME_HIT_BACK: home_open(HOME_MENU); return;
+        case HOME_HIT_UP:
+            if (g_app.mix_scroll > 0) g_app.mix_scroll--;
+            return;
+        case HOME_HIT_DOWN:
+            if (g_app.mix_scroll + HOME_MIX_ROWS < g_app.mix_count) g_app.mix_scroll++;
+            return;
+        case HOME_HIT_NEW:
+            if (!g_app.song_dirty) {
+                home_new_song();
+                return;
+            }
+            break;  // unsaved changes: held
+        case HOME_HIT_DELETE:
+            if (g_app.mix_sel < 0) return;
+            break;
+        default:
+            if (hit < HOME_HIT_ROW) return;
+            if (g_app.home == HOME_OPTIONS) option_step(hit - HOME_HIT_ROW, x >= 160 && x < 236 ? -1 : 1);  // (the value's left half: back)
+            else mix_toggle(g_app.mix_scroll + hit - HOME_HIT_ROW);
+            return;
+    }
+    g_app.home_hold = hit;
+    s_home_hold_frames = 0;
+    s_touch = TOUCH_HOME_HOLD;
 }
 
 static unsigned s_slot_frames;
@@ -632,6 +679,10 @@ static void draw_touch(int x, int y) {
 }
 
 static void touch_begin(int x, int y) {
+    if (g_app.page == PAGE_HOME) {
+        home_touch(x, y);
+        return;
+    }
     int tab = ui_hit_tab(x, y);
     if (tab >= 0) {
         g_app.page = (Page)tab;
@@ -795,8 +846,8 @@ static void touch_begin(int x, int y) {
             s_touch = TOUCH_IGNORE;
             return;
         }
-        if (ui_hit_theme(x, y)) {
-            theme_next();
+        if (ui_hit_menu(x, y)) {
+            home_open(HOME_MENU);
             s_touch = TOUCH_IGNORE;
             return;
         }
@@ -917,8 +968,8 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         if (s_touch == TOUCH_SMP) take_drop(g_app.smp_grab);  // START / END / a cut lands on a zero crossing
         g_app.smp_grab = 0;
         g_app.slot_hold_t = 0.0f;
-        g_app.song_hold = -1;
-        g_app.song_hold_t = 0.0f;
+        g_app.song_hold = g_app.home_hold = -1;
+        g_app.song_hold_t = g_app.home_hold_t = 0.0f;
         g_app.pad_touch = false;
         g_app.edit_grab = -1;
         g_app.kit_grab = 0;
@@ -1048,6 +1099,10 @@ static void handle_touch(u32 down, u32 held, u32 up) {
                 song_hold_done(g_app.song_hold);
             g_app.song_hold_t = (float)s_song_hold_frames / SONG_HOLD_FRAMES;
             break;
+        case TOUCH_HOME_HOLD:
+            if (s_home_hold_frames < SONG_HOLD_FRAMES && ++s_home_hold_frames == SONG_HOLD_FRAMES) home_hold_done(g_app.home_hold);
+            g_app.home_hold_t = (float)s_home_hold_frames / SONG_HOLD_FRAMES;
+            break;
         case TOUCH_SLOT:
             if (s_slot_frames < SLOT_COPY_FRAMES && ++s_slot_frames == SLOT_COPY_FRAMES) {
                 pattern_copy_to(g_app.slot_hold);
@@ -1096,6 +1151,12 @@ static void handle_buttons(u32 down, u32 held, u32 up, u32 repeat) {
     for (int k = 0; k < MUSIC_KEYS; k++) {
         if (down & kKeyButtons[k]) source_press(k, k);
         if (up & kKeyButtons[k]) source_release(k);
+    }
+
+    // HOME: the keys play (and stir the scene), but nothing changes unseen.
+    if (g_app.page == PAGE_HOME) {
+        const u32 off = KEY_SELECT | KEY_CPAD_UP | KEY_CPAD_DOWN | KEY_CPAD_LEFT | KEY_CPAD_RIGHT;
+        down &= ~off, held &= ~off, up &= ~off, repeat &= ~off;
     }
 
     // SELECT held: the circle pad bends the pitch (springs back when you
@@ -1286,6 +1347,7 @@ static void story_scroll_chords(void) { g_app.roll_scroll = music_roll_row(57, f
 #endif
 
 #ifdef VM_TOUR
+static void next_theme(void) { theme_next(); }
 // --- the feature tour (make STORY=1 TOUR=1): every feature, one at a time ---
 
 #define EDITX (SYN_TILE_X0 + SYN_EDIT_W / 2)
@@ -1384,8 +1446,8 @@ static const StoryEv kStory[] = {
     TAP(ARPX(0), ARPROWY),
 
     CAP(6, "NINE COLOUR THEMES"),
-    TAP(THEME_X + THEME_W / 2, THEME_Y + THEME_H / 2), WAIT(30),
-    TAP(THEME_X + THEME_W / 2, THEME_Y + THEME_H / 2), WAIT(30),
+    CALL(next_theme), WAIT(30),
+    CALL(next_theme), WAIT(30),
 
     CAP(7, "STEP SEQUENCER: TAP IN A BEAT"),
     TAP(TABX(PAGE_SEQ), TABY),
@@ -1984,7 +2046,7 @@ int main(void) {
         }
         if (g_app.frame % 300 == 299) tape_select((int)((g_app.frame / 300) % TAPE_TRACKS));
         if (g_app.frame % 480 == 479) theme_next();
-        g_app.page = (Page)((g_app.frame / 120) % (PAGE_COUNT + 1));  // + SONGS
+        g_app.page = (Page)((g_app.frame / 120) % (PAGE_COUNT + 2));  // + SONGS and HOME
         if (g_app.frame == 40 || g_app.frame == 50 || g_app.frame == 60) {
             char nm[SONG_NAME_MAX + 1];
             song_random_name(g_app.frame * 7919u, nm);

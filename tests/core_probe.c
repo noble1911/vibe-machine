@@ -8,10 +8,13 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "click.h"
 #include "core.h"
 #include "engine.h"
 #include "grooves.h"
 #include "mic.h"
+#include "storage.h"
+#include "wav.h"
 #include "ui.h"
 
 static int s_fails;
@@ -30,6 +33,10 @@ void ui_key_struck(int key, PlayMode mode) { (void)key, (void)mode; }
 void ui_seq_struck(int key, bool drum) { (void)key, (void)drum; }
 void ui_set_theme(int index) { s_theme = index; }
 int ui_theme_count(void) { return 9; }
+const char *ui_theme_name(int index) {
+    static const char *const kName[9] = {"A", "B", "C", "D", "E", "F", "G", "H", "I"};
+    return kName[index];
+}
 bool audio_out_init(void) { return true; }
 void audio_out_exit(void) {}
 void audio_out_capture(bool on) { (void)on; }
@@ -67,6 +74,8 @@ static void *audio(void *arg) {
         for (int k = 0; k < TAPE_SOURCES; k++) strips[k] = mixer_strip_block(k);
         tape_play_block(out, frames, engine_sample_rate());
         tape_record_block(out, strips, frames);
+        mix_play_block(out, frames, engine_sample_rate());
+        click_block(out, frames, engine_sample_rate(), &s_clk);
         pthread_mutex_lock(&s_m);
         for (int i = 0; i < engine_block_frames() * 2; i++, s_n++) s_sum += (double)out[i] * out[i];
         pthread_mutex_unlock(&s_m);
@@ -112,6 +121,8 @@ int main(void) {
     pthread_create(&thread, NULL, audio, NULL);
     run(2);
     CHECK(g_app.part == 0 && g_app.sound == 0, "starts on part 1's JUNO");
+    CHECK(g_app.page == PAGE_HOME && g_app.home == HOME_MENU, "...and on HOME");
+    g_app.page = PAGE_SOUND;
 
     const float quiet = run(20);
     source_press(0, 0);
@@ -357,8 +368,62 @@ int main(void) {
           "its tape is back, at its tempo and looping");
     CHECK(g_app.parts[0].sound == 2 && cell_on(5, 3) == !was, "its sounds and pattern are back");
 
+    // The options are the app's, not the song's.
+    run(2);
+    update_song_dirty();
+    const bool dirty = g_app.song_dirty;
     theme_next();
-    CHECK(s_theme == 1, "the next theme");
+    update_song_dirty();
+    CHECK(s_theme == 1 && g_app.song_dirty == dirty, "the next theme; the song's as saved as it was");
+    CHECK(song_load_selected(), "load the song again");
+    run(4);
+    CHECK(s_theme == 1, "...and the theme stays");
+    for (int o = 0; o < OPTION_COUNT; o++) {
+        char was_value[24];
+        snprintf(was_value, sizeof(was_value), "%s", option_value(o));
+        option_step(o, 1);
+        const bool changed = strcmp(was_value, option_value(o)) != 0;
+        option_step(o, -1);
+        CHECK(changed && !strcmp(was_value, option_value(o)), "%s: %s, and back", option_name(o), was_value);
+    }
+    option_step(OPT_CLICK, 1);
+    option_step(OPT_COUNT_IN, 1);
+    option_step(OPT_MOTION, 1);
+    run(40);
+    char saved[128] = "";
+    FILE *cfg = fopen(STORAGE_DIR "/options.cfg", "r");
+    if (cfg) saved[fread(saved, 1, sizeof(saved) - 1, cfg)] = 0, fclose(cfg);
+    CHECK(!strcmp(saved, "theme=1\nclick=1\ncount=1\ncalm=1\nskip_home=0\n"), "the options are kept");
+    if (g_app.seq.playing) start_pressed();
+    run(2);
+    if (!g_app.seq.recording) record_toggle();
+    start_pressed();
+    run(4);
+    CHECK(g_app.seq.count == 4, "a recording counts in");
+    start_pressed();
+    record_toggle();
+    run(2);
+
+    // Your mixes.
+    mkdir(STORAGE_DIR "/mixes", 0777);
+    static int16_t tone[2 * 44100];
+    for (int i = 0; i < 2 * 44100; i++) tone[i] = (int16_t)(8000 * sinf(i * 0.05f));
+    wav_write(STORAGE_DIR "/mixes/A MIX.wav", tone, 2 * 44100, 44100);
+    home_open(HOME_MIXES);
+    CHECK(g_app.mix_count == 1 && !strcmp(g_app.mixes[0].name, "A MIX") && g_app.mixes[0].secs == 2, "a mix is listed");
+    mix_toggle(0);
+    const float mixed = run(20);
+    CHECK(g_app.mix_now.playing && mixed > 1000, "...and plays (%.0f)", mixed);
+    home_open(HOME_MENU);
+    run(2);
+    CHECK(!g_app.mix_now.playing, "...until you leave the list");
+    home_open(HOME_MIXES);
+    mix_remove(0);
+    CHECK(g_app.mix_count == 0, "...and goes");
+    home_new_song();
+    run(4);
+    CHECK(g_app.page == PAGE_SOUND && g_app.song_name[0] == 0, "NEW SONG, from the menu");
+    CHECK(!strcmp(app_version(), "DEV BUILD"), "a dev build says so");
     s_quit = true;
     pthread_join(thread, NULL);
     core_exit();

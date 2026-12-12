@@ -32,6 +32,8 @@ unsigned platform_background(void);  // citro2d colour
 
 ANativeActivity *platform_activity(void);
 void platform_stage(bool on);  // sideways and awake, or as the manifest has it
+void platform_awake(bool on);  // the screen never dims
+void platform_open_url(const char *url);  // in the browser
 float platform_dp(void);  // pixels per dp
 void platform_insets(int *left, int *top, int *right, int *bottom);  // pixels the system's bars and the camera take
 

@@ -3,7 +3,7 @@
 // Both pages share a drifting Memphis pattern backdrop, a tab row and the
 // eight keys along the bottom (each with its own motif; pressed keys drop
 // onto their shadow).
-//  * SOUND: sticker-card sliders with pattern fills and the THEME button.
+//  * SOUND: sticker-card sliders with pattern fills and the MENU button.
 //  * SEQ:   transport stickers and the 16-step grid -- a synth row above
 //           eight drum lanes. Cells under the playhead pop up off the card.
 
@@ -18,6 +18,7 @@
 #include "shapes.h"
 #include "sounds.h"
 #include "ui.h"
+#include "ui_bottom.h"
 #include "ui_style.h"
 
 #define BG_MOTIFS 22
@@ -69,12 +70,10 @@ void ui_bottom_update(const AppState *app) {
     } else if (s_trail_len > 0 && (s_frame & 1)) {
         s_trail_len--;  // the trail shrinks away after you lift off
     }
-    for (int i = 0; i < BG_MOTIFS; i++) motif_step(&s_bg[i], BOTTOM_W, BOTTOM_H);
+    for (int i = 0; i < BG_MOTIFS && !app->opt.calm; i++) motif_step(&s_bg[i], BOTTOM_W, BOTTOM_H);
 }
 
-// Palette colours that are neither near-white nor near-black, so fills
-// always read against the white card.
-static uint32_t colourful(const Theme *t, int i) {
+uint32_t colourful(const Theme *t, int i) {
     uint32_t picks[THEME_PALETTE];
     int n = 0;
     for (int k = 0; k < THEME_PALETTE; k++) {
@@ -87,8 +86,7 @@ static uint32_t colourful(const Theme *t, int i) {
 // Each part has a colour, used wherever it appears.
 static uint32_t part_rgb(const Theme *t, int part) { return t->pal[(part * 2 + 1) % THEME_PALETTE]; }
 
-// A sticker button: card + centred label, raised unless `down`.
-static void sticker(float x, float y, float w, float h, uint32_t face, bool down, const char *label) {
+void sticker(float x, float y, float w, float h, uint32_t face, bool down, const char *label) {
     const Theme *t = ui_theme();
     float o = down ? 2.0f : 0.0f;
     sh_card(x + o, y + o, w, h, rgba(face, 0xFF), rgba(t->ink, 0xFF), down ? 0.0f : 2.0f);
@@ -304,19 +302,17 @@ static void draw_slider(const AppState *app, int i) {
             "%d", (int)(v * 100.0f + 0.5f));
 }
 
-static void draw_theme_button(void) {
+static void draw_menu_button(void) {
     const Theme *t = ui_theme();
-    sh_card(THEME_X, THEME_Y, THEME_W, THEME_H, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 3);
+    sh_card(MENU_X, MENU_Y, MENU_W, MENU_H, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 3);
     // A tiny Memphis composition in this theme's colours.
-    const float cx = THEME_X + THEME_W / 2.0f, cy = THEME_Y + 26;
+    const float cx = MENU_X + MENU_W / 2.0f, cy = MENU_Y + MENU_H / 2.0f;
     sh_tri(cx - 11, cy - 8, 10, -1.5708f + s_frame * 0.01f, rgba(t->pal[0], 0xFF));
     sh_circle(cx + 12, cy - 11, 5.5f, rgba(t->pal[1], 0xFF));
     sh_bolt(cx + 11, cy + 8, 16, 0.35f, rgba(t->pal[2], 0xFF));
     sh_squiggle(cx - 9, cy + 11, 18, 3, 0, 2.2f, s_frame * 0.08f, rgba(t->pal[3], 0xFF));
     sh_circle(cx + 1, cy + 1, 2.5f, rgba(t->pal[4], 0xFF));
-    ui_text(cx, THEME_Y + THEME_H - 15, 0.36f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter, "%d/%d",
-            ui_theme_index() + 1, ui_theme_count());
-    sticker(THEME_X, THEME_Y + THEME_H + 7, THEME_W, 16, t->pal[0], false, "THEME");
+    sticker(MENU_X, MENU_Y + MENU_H + 7, MENU_W, 16, t->pal[0], false, "MENU");
 }
 
 static void draw_songs_button(void) {
@@ -362,7 +358,7 @@ static void draw_sound_rows(const AppState *app) {
 static void draw_sound_page(const AppState *app) {
     for (int i = 0; i < PARAM_COUNT; i++) draw_slider(app, i);
     draw_sound_rows(app);
-    draw_theme_button();
+    draw_menu_button();
     draw_songs_button();
 }
 
@@ -1929,7 +1925,8 @@ void ui_draw_bottom(const AppState *app) {
     if (t->grid) sh_grid(0, 0, BOTTOM_W, BOTTOM_H, 16, rgba(t->grid_rgb, 0xFF));
     for (int i = 0; i < BG_MOTIFS; i++) motif_draw(&s_bg[i], 0, 1.0f, 0xE0, t->ink, 1.5f);
 
-    draw_tabs(app);
+    if (app->page == PAGE_HOME) ui_draw_home(app);
+    else draw_tabs(app);
     switch (app->page) {
         case PAGE_SEQ: draw_seq_page(app); break;
         case PAGE_SYNTH: draw_synth_page(app); break;
@@ -1937,9 +1934,10 @@ void ui_draw_bottom(const AppState *app) {
         case PAGE_FX: draw_fx_page(app); break;
         case PAGE_TAPE: draw_tape_page(app); break;
         case PAGE_SONGS: draw_songs_page(app); break;
+        case PAGE_HOME: break;
         default: draw_sound_page(app); break;
     }
-    for (int k = 0; k < MUSIC_KEYS; k++) draw_key(app, k);
+    for (int k = 0; k < MUSIC_KEYS && app->page != PAGE_HOME; k++) draw_key(app, k);
     if (app->cursor_on) {  // story build: the pretend stylus
         const float cx = app->cursor_x, cy = app->cursor_y;
         if (app->cursor_down) {

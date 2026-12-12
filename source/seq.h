@@ -133,6 +133,7 @@ typedef struct {
     int arr_rep;     // which repeat of it (0-based)
     uint32_t ends;   // bumps each time an arrangement plays to its end and stops
     uint8_t slot_bars[SEQ_SLOTS];  // each slot's length in bars
+    int count;       // counting in: beats to go before it starts (4..1), else 0
 } SeqStatus;
 
 // The arpeggiator: plays the notes you hold one at a time, on the
@@ -168,12 +169,17 @@ typedef struct {
     uint8_t fx, fx_x, fx_y;  // the fired step's recorded FX-pad move (fx: FxKind + 1, or 0)
     int bpm;
     int bars;                // the pattern's length
+    bool recording;
+    int count;               // counting in: beats to go (4..1), else 0 (`playing` is false meanwhile)...
+    bool counted;            // ...and one of them starts in this block
 } SeqClock;
 SeqClock seq_clock(void);
 
 // --- UI thread -----------------------------------------------------------
 void seq_toggle_play(void);
 void seq_set_recording(bool on);
+// Starting with recording on: count a bar first (off to begin with).
+void seq_set_count_in(bool on);
 void seq_set_bpm(int bpm);
 void seq_set_swing(float swing);
 void seq_set_song(bool on);

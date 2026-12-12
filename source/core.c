@@ -9,6 +9,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "click.h"
 #include "dice.h"
 #include "grooves.h"
 #include "engine.h"
@@ -43,9 +44,15 @@ static SeqNote s_last_note = {0, 1, {MUSIC_ROOT}};  // painted into the synth ro
 static uint32_t s_seen_fired;
 static int s_flash[MUSIC_KEYS];
 
-int theme_next(void) {
-    s_theme = (s_theme + 1) % ui_theme_count();
+static void options_changed(void);
+void theme_step(int dir) {
+    const int n = ui_theme_count();
+    s_theme = (s_theme + dir + n) % n;
     ui_set_theme(s_theme);
+    options_changed();
+}
+int theme_next(void) {
+    theme_step(1);
     return s_theme;
 }
 
@@ -894,8 +901,6 @@ static void restore(const SaveState *st) {
     undo_forget();  // another song's patterns
     g_app.kit = st->kit;
     apply_kit();
-    s_theme = ((st->theme % ui_theme_count()) + ui_theme_count()) % ui_theme_count();
-    ui_set_theme(s_theme);
     for (int i = 0; i < PARAM_COUNT; i++) g_app.params[i] = st->params[i];
     g_app.sample_edit = st->sample_edit;
     set_key(st->key_root, st->key_scale);
@@ -1048,7 +1053,9 @@ static void mixdown_start(void) {
         return;
     }
     audio_out_capture(true);
+    seq_set_count_in(false);
     start_pressed();  // the song from the top (and a linked tape with it)
+    seq_set_count_in(g_app.opt.count_in);
     g_app.mixdown = 1;
     g_app.mixdown_secs = 0.0f;
 }
@@ -1287,7 +1294,9 @@ void bounce(int src) {
     tape_bounce(track, s_bnc.bars, seq.playing ? 0 : 1, src < 0);
     if (!seq.playing) tape_rewind();
     tape_play(true);
+    seq_set_count_in(false);
     if (!seq.playing) seq_toggle_play();
+    seq_set_count_in(g_app.opt.count_in);
     snprintf(msg, sizeof(msg), "%.10s TO TAPE %c: LET IT PLAY", source_name(src), '1' + track);
     notice(msg);
 }
@@ -1387,6 +1396,7 @@ static void song_mark_clean(void) {
 void update_song_dirty(void) {
     SaveState now;
     capture(&now);
+    now.theme = s_song_base.theme;  // (the app's business, not the song's)
     g_app.song_dirty = s_force_dirty || memcmp(&now, &s_song_base, sizeof(now)) != 0 ||
                        tape_generation() != s_song_tape_gen || s_mic_gen != s_song_mic_gen || s_kit_gen != s_song_kit_gen ||
                        s_part_gen != s_song_part_gen;
@@ -2775,6 +2785,156 @@ void kit_lane_from_mic(void) {
     notice(msg);
 }
 
+// ----------------------------------------------------------- options ----
+
+#define OPTIONS_PATH STORAGE_DIR "/options.cfg"
+static bool s_options_changed;
+
+static void options_apply(void) {
+    click_set(g_app.opt.click);
+    seq_set_count_in(g_app.opt.count_in);
+}
+static void options_changed(void) {
+    s_options_changed = true;
+    options_apply();
+}
+static void options_save(void) {
+    s_options_changed = false;
+#if !defined(VM_DEMO) && !defined(VM_STORY)
+    FILE *f = fopen(OPTIONS_PATH, "w");
+    if (!f) return;
+    fprintf(f, "theme=%d\nclick=%d\ncount=%d\ncalm=%d\nskip_home=%d\n", s_theme, g_app.opt.click, g_app.opt.count_in, g_app.opt.calm,
+            g_app.opt.skip_home);
+    fclose(f);
+#endif
+}
+// False: there's no theme in it (then it's the one the last build kept with the song).
+static bool options_load(void) {
+    bool theme = false;
+#if !defined(VM_DEMO) && !defined(VM_STORY)
+    FILE *f = fopen(OPTIONS_PATH, "r");
+    char line[64], name[32];
+    int v;
+    while (f && fgets(line, sizeof(line), f)) {
+        if (sscanf(line, "%31[a-z_]=%d", name, &v) != 2) continue;
+        if (!strcmp(name, "theme") && v >= 0 && v < ui_theme_count()) s_theme = v, theme = true;
+        if (!strcmp(name, "click") && v >= 0 && v < CLICK_MODES) g_app.opt.click = v;
+        if (!strcmp(name, "count")) g_app.opt.count_in = v != 0;
+        if (!strcmp(name, "calm")) g_app.opt.calm = v != 0;
+        if (!strcmp(name, "skip_home")) g_app.opt.skip_home = v != 0;
+    }
+    if (f) fclose(f);
+#endif
+    options_apply();
+    return theme;
+}
+
+const char *option_name(int o) {
+    static const char *const kName[OPTION_COUNT] = {"THEME", "METRONOME", "COUNT-IN", "MOTION", "OPEN ON"};
+    return kName[o];
+}
+const char *option_value(int o) {
+    static const char *const kClick[CLICK_MODES] = {"OFF", "WHEN RECORDING", "ALWAYS"};
+    switch (o) {
+        case OPT_THEME: return ui_theme_name(s_theme);
+        case OPT_CLICK: return kClick[g_app.opt.click];
+        case OPT_COUNT_IN: return g_app.opt.count_in ? "1 BAR" : "OFF";
+        case OPT_MOTION: return g_app.opt.calm ? "CALM" : "FULL";
+        default: return g_app.opt.skip_home ? "MY SONG" : "THIS MENU";
+    }
+}
+const char *option_about(int o) {
+    switch (o) {
+        case OPT_THEME: return "THE COLOURS AND SHAPES OF EVERYTHING";
+        case OPT_CLICK: return "ONLY YOU HEAR IT: IT'S NEVER RECORDED";
+        case OPT_COUNT_IN: return "FOUR BEATS BEFORE A RECORDING STARTS";
+        case OPT_MOTION: return g_app.opt.calm ? "THE BACKGROUNDS KEEP STILL" : "THE BACKGROUNDS DRIFT";
+        default: return "WHERE THE APP STARTS";
+    }
+}
+void option_step(int o, int dir) {
+    switch (o) {
+        case OPT_THEME: theme_step(dir); return;
+        case OPT_CLICK: g_app.opt.click = (g_app.opt.click + dir + CLICK_MODES) % CLICK_MODES; break;
+        case OPT_COUNT_IN: g_app.opt.count_in = !g_app.opt.count_in; break;
+        case OPT_MOTION: g_app.opt.calm = !g_app.opt.calm; break;
+        default: g_app.opt.skip_home = !g_app.opt.skip_home; break;
+    }
+    options_changed();
+}
+
+// --------------------------------------------------------------- HOME ----
+
+#ifndef VM_VERSION
+#define VM_VERSION ""
+#endif
+const char *app_version(void) {
+    static char v[40];
+    const char *from = VM_VERSION;
+    if (*from == 'v') from++;
+    if (*from < '0' || *from > '9' || !strncmp(from, "0.0.0", 5)) return "DEV BUILD";
+    snprintf(v, sizeof(v), "VERSION %.30s", from);
+    for (char *c = v; *c; c++)
+        if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 'a' + 'A');
+    return v;
+}
+
+void home_open(HomeView view) {
+    if (g_app.page != PAGE_HOME) release_all();
+    if (g_app.lib_samples) open_library(false);  // (the library borrows the songs' list)
+    g_app.page = PAGE_HOME;
+    g_app.home = view;
+    g_app.confirm_name[0] = '\0';
+    if (view == HOME_MIXES) {
+        g_app.mix_count = mixes_list(MIXES_ROOT, g_app.mixes, MIXES_MAX);
+        g_app.mix_sel = -1;
+        g_app.mix_scroll = 0;
+    }
+}
+
+void home_new_song(void) {
+    start_job(JOB_NEW, NULL, "NEW SONG...");
+    g_app.page = PAGE_SOUND;
+}
+
+static void mix_path(int i, char *out, size_t len) { snprintf(out, len, "%s/%s.wav", MIXES_ROOT, g_app.mixes[i].name); }
+
+void mix_toggle(int i) {
+    if (i < 0 || i >= g_app.mix_count) return;
+    const bool stop = i == g_app.mix_sel && mix_status().playing;
+    g_app.mix_sel = i;
+    if (stop) {
+        mix_stop();
+        return;
+    }
+    if (g_app.mixdown) {
+        notice("WAIT FOR THE MIXDOWN");
+        return;
+    }
+    stop_transports();
+    char path[200];
+    mix_path(i, path, sizeof(path));
+    if (!mix_play(path)) notice("CAN'T PLAY THAT ONE");
+}
+
+void mix_remove(int i) {
+    if (i < 0 || i >= g_app.mix_count) return;
+    if (i == g_app.mix_sel) mix_stop();
+    char path[200];
+    mix_path(i, path, sizeof(path));
+    remove(path);
+    const int scroll = g_app.mix_scroll;
+    home_open(HOME_MIXES);
+    g_app.mix_scroll = scroll < g_app.mix_count ? scroll : 0;
+}
+
+// Once a frame. A mix plays while its list is up, and nothing else does.
+static void mix_player_tick(void) {
+    if (mix_status().playing && (g_app.page != PAGE_HOME || g_app.home != HOME_MIXES || seq_status().playing || g_app.mixdown)) mix_stop();
+    mix_fill();
+    g_app.mix_now = mix_status();
+}
+
 // ------------------------------------------------------------ the app ----
 
 void core_init(void) {
@@ -2824,7 +2984,9 @@ void core_init(void) {
     mkdir(STORAGE_DIR, 0777);
     {
         SaveState st;
+        const bool themed = options_load();
         if (storage_load(STORAGE_PATH, &st)) {
+            if (!themed) s_theme = ((st.theme % ui_theme_count()) + ui_theme_count()) % ui_theme_count();
             restore(&st);
 #ifndef VM_DEMO
             load_lanes(STORAGE_DIR);  // the drum lanes' own samples
@@ -2834,6 +2996,7 @@ void core_init(void) {
             s_restored_tape_changed = st.tape_changed;
             s_restored_mic_changed = st.mic_changed;
         }
+        ui_set_theme(s_theme);
         load_boing();  // the MIC placeholder, unless a saved take replaces it
 #ifndef VM_DEMO
         int rate = 0, frames = wav_read(STORAGE_DIR "/mic.wav", s_take_buf, SAMPLER_MAX_FRAMES, &rate);
@@ -2867,6 +3030,10 @@ void core_init(void) {
     if (s_restored_mic_changed) s_song_mic_gen = ~s_mic_gen;
     g_app.song_dirty = s_force_dirty;
     refresh_songs();
+    g_app.mix_sel = g_app.home_hold = -1;
+#if !defined(VM_DEMO) && !defined(VM_STORY)
+    if (!g_app.opt.skip_home) home_open(HOME_MENU);
+#endif
 }
 
 void core_frame_begin(void) {
@@ -2919,11 +3086,13 @@ void core_frame_end(void) {
     if (g_app.frame % 30 == 0) {
         update_song_dirty();  // first, so the autosave's "unsaved" is current
         autosave(false);
+        if (s_options_changed && !seq_status().playing) options_save();
     }
 #ifdef __ANDROID__
     if (vm_android_save_requested()) {  // going into the background, where Android may end the app unasked
         update_song_dirty();
         autosave(true);
+        if (s_options_changed) options_save();
         save_tape();
     }
 #endif
@@ -2958,6 +3127,7 @@ void core_frame_end(void) {
     fx_automation();
     punch_update();
     mixdown_tick();
+    mix_player_tick();
 }
 
 void core_run_job(void) {
@@ -2967,6 +3137,8 @@ void core_run_job(void) {
 
 void core_exit(void) {
     if (g_app.mixdown) mixdown_finish();  // quitting mid-mixdown: keep what was recorded
+    mix_stop();
+    if (s_options_changed) options_save();
 #ifndef VM_DEMO
     update_song_dirty();
     autosave(true);
