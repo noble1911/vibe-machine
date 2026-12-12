@@ -215,15 +215,15 @@ The grid is one bar of 16 steps. From the top:
 | Sticker | Does |
 |---|---|
 | ▶ / ■ | Play / stop (same as START) |
-| ● | Arm live recording (blinks when armed) |
+| ● | **Tap**: arm live recording (blinks when armed). **Hold**: open [QUANTIZE](#quantize), what your playing lands on |
 | − 112 + | Tempo, 40–240 BPM. Hold − or + to scroll |
 | ✕ | **Tap**: clear the current pattern (in the piano roll, only the current part's notes). **Hold**: **undo** the last pattern edit: a painted stroke, a piano-roll note, a live take, a bar-length change, a clear, a dice roll or a slot copy. Hold again to go further back (up to 8 edits); hold with **L** to redo |
 | Dice | **Tap**: roll a fresh groove into the current pattern. **Hold**: open the [ready-made patterns](#ready-made-patterns); hold again to close them |
 
 ### Recording live
 
-Arm **●**, press **START**, and play: notes land on the nearest step, as
-you heard it (the sound still on its way to the speaker is allowed for, so
+Arm **●**, press **START**, and play: notes land on the nearest step (or
+whatever [QUANTIZE](#quantize) says), as you heard it (the sound still on its way to the speaker is allowed for, so
 on-time playing stays on time at fast tempos too). Hold
 **R** while recording to record drums, **L** for chords. Hits you play just
 before a step are snapped onto it and not played twice.
@@ -233,6 +233,30 @@ On the grid they flash for the drums too (each drum lane is a key); in the
 piano roll, and on the other pages, they flash only for the **current
 part's** notes, so the drums don't get in the way of playing a melody.
 Hold **R** and they show the drums again.
+
+### Quantize
+
+**Hold ●** for about half a second and the QUANTIZE sheet opens over the
+grid. The seven stickers are what live playing lands on, and the song
+remembers which one you picked:
+
+| | What you play lands on |
+|---|---|
+| **OFF** | Nothing: it plays back exactly as you played it, early and late notes and all |
+| **1/32** | 32nd notes, for fast rolls |
+| **1/16T** | 16th-note triplets |
+| **1/16** | 16th notes, one step of the grid (how it starts out) |
+| **1/8T** | 8th-note triplets, for a swung, rolling feel |
+| **1/8** | 8th notes |
+| **1/4** | The beat |
+
+Hits between the steps are drawn where they fall: part way into their cell on
+the grid, or their step on the roll.
+
+**TIDY PART 1 NOW** and **TIDY THE DRUMS NOW** move what's in the pattern
+already onto the grid you've picked. So you can record with it OFF, hear it
+back, and tidy it afterwards if it needs it; hold **✕** to undo. **X** closes
+the sheet.
 
 ### Patterns and songs
 
@@ -326,22 +350,29 @@ edit it.
 
 ### Ready-made patterns
 
-**Hold the dice** on SEQ for about half a second and a library of 48 patterns
-opens over the grid, 12 on each tab. Leave the sequencer playing and tap
-through them: each one goes straight into the pattern.
+**Hold the dice** on SEQ for about half a second and a library of 144 patterns
+opens over the grid. **<** and **>** go through the genres, each with three
+drum patterns, three basslines, three sets of keys and three synth lines made
+to go together:
 
-- **DRUMS**: HOUSE, TECHNO, DISCO, BOOM BAP, TRAP, BREAKS, DRUM+BASS, ELECTRO,
-  REGGAETON, FUNK, 2-STEP and BOSSA. These replace the drums and leave the
-  notes alone.
-- **BASS**, **KEYS** and **SYNTH**: basslines, piano and organ chords, and
-  arps, pads, stabs and leads. These replace the notes of the **part you're
+**HOUSE, TECHNO, GRIME, UK GARAGE, BREAKBEAT, DRUM+BASS, HIP HOP, TRAP+DRILL,
+DISCO+FUNK, REGGAE+LATIN, SYNTHWAVE** and **CHILL**.
+
+Leave the sequencer playing and tap through them: each one goes straight into
+the pattern.
+
+- **DRUMS** replace the drums and leave the notes alone.
+- **BASS**, **KEYS** and **SYNTH** replace the notes of the **part you're
   on**; the drums and the other parts stay. So: a bass on part 1, keys on
   part 2, a lead on part 3.
+- **140 BPM** is how fast the genre usually goes: tap it to take its tempo and
+  its swing. Picking a pattern never changes your tempo by itself.
 - **The key**: they're written into the key and scale you've set on the SOUND
   page, and start on its root note or chord. If you change the key afterwards, pick the pattern again (notes that
   are already written don't move).
-- **+ SOUND**: when it's on, picking a pattern also picks the sound named
-  beside it. Off, it plays with the sound you have.
+- **+ SOUND**: when it's on, picking a pattern also picks the sound it was
+  written for, or for drums the genre's kit (a kit you've built yourself is
+  left alone). Off, it plays with the sounds you have.
 - A pattern longer than yours makes yours longer, and what was there repeats;
   a shorter one repeats to fill it.
 - Hold **✕** to undo, as with any other edit: the notes come back, but a
@@ -1016,9 +1047,12 @@ play / stop and close for a moment. Back closes it too.
   it. **A** to **H** are the patterns: hold one to copy the pattern you're on
   into it. **1 BAR** goes to 2 and 4 bars. The arrows undo and redo, the die
   writes something new for this track and ✕ empties it (both can be undone).
-  **RIFFS** opens the [ready-made patterns](#ready-made-patterns): pick the
-  part they're for, press play and tap through them. **KEEP MY SOUND** changes
-  to **AND ITS SOUND** to take each one's sound too.
+  **RIFFS** opens the [ready-made patterns](#ready-made-patterns): pick a
+  genre and the part the notes are for, press play and tap through them.
+  **140 BPM** takes the genre's tempo and swing, and **KEEP MY SOUND** changes
+  to **AND ITS SOUND** to take each one's sound (or kit) too. **GRID 1/16** is
+  [QUANTIZE](#quantize): what your playing lands on when you record, and a
+  button to tidy what's there already.
   **SONG...** arranges the patterns into a song.
 - **SOUND**: pick a sound and drag on its pad (or scroll its patches, or
   draw its wave), with a row of keys under it to hear what you're doing.

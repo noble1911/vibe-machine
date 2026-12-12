@@ -120,8 +120,11 @@ void clear_pattern(void);                     // the roll: this part's notes; th
 void dice_pattern(void);
 void clear_track(int track);  // a part's notes, or (PARTS) the drums and accents
 void dice_track(int track);   // ...new ones
-void groove_pick(int kind, int i);  // a ready-made pattern (grooves.h): the drums, or this part's notes
+void groove_pick(int genre, int i);  // a ready-made pattern (grooves.h): the drums, or this part's notes
+void groove_tempo(int genre);        // ...and that genre's usual tempo and swing
 void record_toggle(void);
+const char *quantize_name(int q);  // a SeqQuantize: "1/16"
+void quantize_track(int track);    // a part's notes, or (PARTS) the drums, onto the QUANTIZE grid
 void pattern_length_next(void);  // 1 -> 2 -> 4 bars
 void pattern_copy_to(int slot);
 void pattern_slot(int slot);  // play / edit this one (and give it to the picked arrangement row)

@@ -881,6 +881,7 @@ static void capture(SaveState *st) {
     st->slot = home_slot;
     st->song = seq.song;
     st->swing = seq.swing;
+    st->quantize = seq_quantize();
     memcpy(st->fx_x, g_app.fx_x, sizeof(st->fx_x));
     memcpy(st->fx_y, g_app.fx_y, sizeof(st->fx_y));
     for (int t = 0; t < TAPE_TRACKS; t++)
@@ -929,6 +930,7 @@ static void restore(const SaveState *st) {
     seq_select_slot(st->slot);
     seq_set_song(st->song);
     seq_set_swing(st->swing);
+    seq_set_quantize(st->quantize);
     memcpy(g_app.fx_x, st->fx_x, sizeof(g_app.fx_x));
     memcpy(g_app.fx_y, st->fx_y, sizeof(g_app.fx_y));
     memcpy(g_app.song_name, st->name, sizeof(g_app.song_name));
@@ -1549,6 +1551,7 @@ void new_song(void) {
     undo_forget();
     seq_reset();
     seq_set_bpm(112);
+    seq_set_quantize(SEQ_Q_16TH);
     for (int t = 0; t < TAPE_TRACKS; t++) tape_clear(t);
     sampler_edit_default(&g_app.sample_edit);
     drum_kit_stock(&g_app.kit, 0);
@@ -1572,7 +1575,7 @@ void new_song(void) {
         tape_mute(t, false);
     }
     g_app.arr_sel = -1;
-    g_app.arr_view = g_app.groove_view = g_app.tape_tools = false;
+    g_app.arr_view = g_app.groove_view = g_app.quant_view = g_app.tape_tools = false;
     g_app.octave = 0;
     for (int k = 0; k < GROOVE_KINDS; k++) g_app.groove_sel[k] = -1;
     for (int k = 0; k < FX_COUNT; k++) g_app.fx_x[k] = g_app.fx_y[k] = 0.5f;
@@ -2048,6 +2051,7 @@ static int s_touch_level = -1;  // the level the touch in progress saved, or -1
 static bool same_pattern(const SeqPattern *a, const SeqPattern *b) {
     if (seq_len(a) != seq_len(b) || a->count != b->count || a->accents != b->accents) return false;
     if (memcmp(a->drums, b->drums, sizeof(a->drums)) || memcmp(a->fx, b->fx, sizeof(a->fx)) ||
+        memcmp(a->punch, b->punch, sizeof(a->punch)) || memcmp(a->late, b->late, sizeof(a->late)) ||
         memcmp(a->fx_x, b->fx_x, sizeof(a->fx_x)) || memcmp(a->fx_y, b->fx_y, sizeof(a->fx_y)))
         return false;
     for (int i = 0; i < a->count; i++) {
@@ -2268,6 +2272,7 @@ static void repeat_bar(SeqPattern *p, int len) {
     const int n = p->count;
     for (int s = SEQ_STEPS; s < len; s++) {
         p->drums[s] = p->drums[s % SEQ_STEPS];
+        p->late[s] = p->late[s % SEQ_STEPS];
         if ((p->accents >> (s % SEQ_STEPS)) & 1ull) p->accents |= 1ull << s;
     }
     for (int start = SEQ_STEPS; start < len; start += SEQ_STEPS)
@@ -2297,6 +2302,7 @@ void clear_track(int track) {
         return;
     }
     memset(p.drums, 0, sizeof(p.drums));
+    memset(p.late, 0, sizeof(p.late));
     p.accents = 0;
     seq_set_pattern(&p);
 }
@@ -2308,11 +2314,13 @@ void dice_track(int track) {
     repeat_bar(&d, seq_len(&p));
     if (track < PARTS) {
         memcpy(d.drums, p.drums, sizeof(d.drums));
+        memcpy(d.late, p.late, sizeof(d.late));
         d.accents = p.accents;
         seq_set_part_pattern(track, &d);
         return;
     }
     memcpy(p.drums, d.drums, sizeof(p.drums));
+    memcpy(p.late, d.late, sizeof(p.late));
     p.accents = d.accents;
     seq_set_pattern(&p);
 }
@@ -2320,11 +2328,12 @@ void dice_track(int track) {
 // A ready-made pattern, in the song's key, in place of the drums or of this
 // part's notes. One longer than the pattern makes it longer (what's there
 // repeats); a shorter one repeats.
-void groove_pick(int kind, int i) {
+void groove_pick(int genre, int i) {
     SeqPattern g, p;
-    groove_make(kind, i, &g);
-    g_app.groove_kind = kind;
-    g_app.groove_sel[kind] = i;
+    const int kind = groove_kind(i);
+    groove_make(genre, i, &g);
+    g_app.groove_genre = genre;
+    g_app.groove_sel[kind] = genre * GROOVES + i;
     undo_before_edit();
     seq_snapshot(&p);
     if (seq_len(&p) < g.len) {
@@ -2337,9 +2346,14 @@ void groove_pick(int kind, int i) {
         p.accents = 0;
         for (int s = 0; s < len; s++) {
             p.drums[s] = g.drums[s % g.len];
+            p.late[s] = g.late[s % g.len];
             if ((g.accents >> (s % g.len)) & 1ull) p.accents |= 1ull << s;
         }
         seq_set_pattern(&p);
+        if (g_app.groove_sounds && !g_app.kit.edited && g_app.kit.kit != groove_kit(genre)) {  // (a kit you've made stays)
+            drum_kit_stock(&g_app.kit, groove_kit(genre));
+            apply_kit();
+        }
     } else {
         int others = 0;
         for (int k = 0; k < p.count; k++) others += p.notes[k].part != g_app.part;
@@ -2362,13 +2376,42 @@ void groove_pick(int kind, int i) {
         roll_scroll_by(music_roll_row((lo + hi) / 2, g_app.roll_chromatic) - g_app.roll_rows / 2 - g_app.roll_scroll);
         if (g_app.groove_sounds)
             for (int k = 0; k < sound_count(); k++)
-                if (!strcmp(sound_get(k)->name, groove_sound(kind, i)) && k != g_app.sound) {
+                if (!strcmp(sound_get(k)->name, groove_sound(genre, i)) && k != g_app.sound) {
                     select_sound(k);
                     break;
                 }
     }
     if (full) notice("PATTERN FULL: SOME NOTES LEFT OUT");
     for (int k = 0; k < MUSIC_KEYS; k += 2) ui_seq_struck(k, kind == GROOVE_DRUMS);
+}
+
+// A genre's usual tempo and swing.
+void groove_tempo(int genre) {
+    seq_set_bpm(groove_bpm(genre));
+    seq_set_swing(groove_swing(genre));
+    char msg[sizeof(g_app.notice)];
+    const int pct = (int)(groove_swing(genre) / SEQ_SWING_MAX * 100 + 0.5f);
+    if (pct) snprintf(msg, sizeof(msg), "%d BPM, SWING %d%%", groove_bpm(genre), pct);
+    else snprintf(msg, sizeof(msg), "%d BPM, NO SWING", groove_bpm(genre));
+    notice(msg);
+}
+
+const char *quantize_name(int q) {
+    static const char *const kName[SEQ_Q_COUNT] = {"OFF", "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4"};
+    return q >= 0 && q < SEQ_Q_COUNT ? kName[q] : "?";
+}
+void quantize_track(int track) {
+    const int q = seq_quantize();
+    if (q == SEQ_Q_OFF) {
+        notice("QUANTIZE IS OFF: PICK A GRID");
+        return;
+    }
+    undo_before_edit();
+    seq_quantize_part(track, q);
+    char msg[sizeof(g_app.notice)];
+    if (track < PARTS) snprintf(msg, sizeof(msg), "PART %c MOVED TO THE %s GRID", '1' + track, quantize_name(q));
+    else snprintf(msg, sizeof(msg), "DRUMS MOVED TO THE %s GRID", quantize_name(q));
+    notice(msg);
 }
 
 void record_toggle(void) { seq_set_recording(!g_app.seq.recording); }
@@ -2411,7 +2454,7 @@ static void follow_sequencer(void) {
     // The keys light up for what they would play: the drums only on the
     // grid (whose drum lanes are the keys) or while R makes them drums;
     // elsewhere -- the piano roll, SYNTH... -- just the current part's notes.
-    const bool keys_are_drums = g_app.mode == PLAY_DRUM || (g_app.page == PAGE_SEQ && !g_app.roll_view && !g_app.arr_view && !g_app.groove_view);
+    const bool keys_are_drums = g_app.mode == PLAY_DRUM || (g_app.page == PAGE_SEQ && !g_app.roll_view && !g_app.arr_view && !g_app.groove_view && !g_app.quant_view);
     const bool drums_muted = (g_app.seq.muted >> PARTS) & 1u;
     for (int lane = 0; lane < SEQ_LANES && !drums_muted; lane++)
         if ((g_app.pattern.drums[step] >> lane) & 1u) {
@@ -2705,7 +2748,7 @@ void core_init(void) {
     mix_default();
     g_app.arr_sel = -1;
     g_app.song_btn_hold = -1;
-    g_app.dice_hold = -1;
+    g_app.dice_hold = g_app.rec_hold = -1;
     for (int k = 0; k < GROOVE_KINDS; k++) g_app.groove_sel[k] = -1;
     g_app.bar_hold = -1;
     set_key(0, 0);

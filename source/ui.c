@@ -351,15 +351,28 @@ float ui_tape_speed_at(int x) {
     return s;
 }
 
+int ui_hit_quant(int x, int y) {
+    if (y >= GRV_HEAD_Y - 2 && y < GRV_HEAD_Y + GRV_HEAD_H + 2) return x >= GRV_CLOSE_X - 3 ? QNT_HIT_CLOSE : QNT_HIT_NONE;
+    if (y >= QNT_Y - 3 && y < QNT_Y + QNT_H + 4) {
+        const int k = (x - QNT_X0 + 2) / QNT_PITCH;
+        return k >= 0 && k < SEQ_Q_COUNT ? QNT_HIT_GRID + k : QNT_HIT_NONE;
+    }
+    if (y >= QNT_TIDY_Y - 3 && y < QNT_TIDY_Y + QNT_TIDY_H + 4) return x < QNT_X0 + QNT_TIDY_PITCH ? QNT_HIT_PART : QNT_HIT_DRUMS;
+    return QNT_HIT_NONE;
+}
+
 int ui_hit_groove(int x, int y) {
     if (y >= GRV_HEAD_Y - 2 && y < GRV_HEAD_Y + GRV_HEAD_H + 2) {
         if (x >= GRV_CLOSE_X - 3) return GRV_HIT_CLOSE;
         if (x >= GRV_SND_X - 2) return x < GRV_SND_X + GRV_SND_W + 1 ? GRV_HIT_SOUND : GRV_HIT_NONE;
-        const int k = (x - GRV_TAB_X0 + 1) / GRV_TAB_PITCH;
-        return k < 4 ? GRV_HIT_TAB + k : GRV_HIT_NONE;
+        if (x >= GRV_BPM_X - 1) return GRV_HIT_BPM;
+        if (x >= GRV_NAME_X + GRV_NAME_W / 2) return GRV_HIT_NEXT;  // (the name's halves too)
+        return GRV_HIT_PREV;
     }
     if (y < GRV_Y0 - 1 || y >= GRV_Y0 + 6 * GRV_PITCH_Y) return GRV_HIT_NONE;
-    return GRV_HIT_ROW + (y - GRV_Y0 + 1) / GRV_PITCH_Y * 2 + (x >= GRV_X0 + GRV_PITCH_X - 2);
+    // Drums and keys on the left, bass and synth on the right, three rows each.
+    const int r = (y - GRV_Y0 + 1) / GRV_PITCH_Y, right = x >= GRV_X0 + GRV_PITCH_X - 2;
+    return GRV_HIT_ROW + (r / 3 * 2 + right) * 3 + r % 3;
 }
 
 int ui_hit_arr(int x, int y) {

@@ -163,36 +163,67 @@ static void song_button(R r) {
 
 // Tap one and it's in the pattern, so you can go through them as it plays.
 static void groove_sheet(R r) {
+    const Theme *t = ui_theme();
     const bool wide = r.w > 500;
-    const R tabs = cut_top(&r, 40, 12);
-    for (int k = 0; k < GROOVE_KINDS; k++)
-        if (button_now(ID(k), col(tabs, GROOVE_KINDS, k, 4), hue(k), g_app.groove_kind == k, groove_kind_name(k))) g_app.groove_kind = k;
-    R foot = cut_bottom(&r, 44, 12);
-    const int kind = g_app.groove_kind;
+    const int cols = wide ? 6 : 3, lines = GROOVE_GENRES / cols, genre = g_app.groove_genre;
+    const R genres = cut_top(&r, lines * (wide ? 32 : 34), 12);
+    for (int k = 0; k < GROOVE_GENRES; k++)
+        if (button_now(ID(k), col(row(genres, lines, k / cols, 4), cols, k % cols, 4), hue(k), genre == k, groove_genre_name(k))) g_app.groove_genre = k;
+    R foot = cut_bottom(&r, 40, 12);
     const bool playing = g_app.seq.playing;
-    if (icon_button_now(ID(0), cut_left(&foot, 60, GAP), hue(1), playing ? ON : ACT, playing ? IC_STOP : IC_PLAY)) start_pressed();
-    if (icon_button(ID(1), cut_left(&foot, 60, GAP), hue(3), undo_any(false) ? ACT : OFF, IC_UNDO) && undo_any(false)) undo_step(false);
-    if (kind != GROOVE_DRUMS) {
-        if (button(ID(2), foot, hue(4), g_app.groove_sounds, g_app.groove_sounds ? "AND ITS SOUND" : "KEEP MY SOUND")) g_app.groove_sounds = !g_app.groove_sounds;
-        R parts = cut_top(&r, 34, 12);  // whose notes
-        for (int k = 0; k < PARTS; k++) {
-            char name[24];
-            snprintf(name, sizeof(name), "%d %s", k + 1, sound_get(k == g_app.part ? g_app.sound : g_app.parts[k].sound)->name);
-            if (button_now(ID(k), col(parts, PARTS, k, 4), track_rgb(k), g_app.part == k, name)) pick_track(k);
-        }
+    if (icon_button_now(ID(0), cut_left(&foot, 52, GAP), hue(1), playing ? ON : ACT, playing ? IC_STOP : IC_PLAY)) start_pressed();
+    if (icon_button(ID(1), cut_left(&foot, 52, GAP), hue(3), undo_any(false) ? ACT : OFF, IC_UNDO) && undo_any(false)) undo_step(false);
+    char bpm[16];
+    snprintf(bpm, sizeof(bpm), "%d BPM", groove_bpm(genre));
+    if (button(ID(2), col(foot, 2, 0, GAP), hue(2), g_app.seq.bpm == groove_bpm(genre) ? ON : ACT, bpm)) groove_tempo(genre);
+    if (button(ID(3), col(foot, 2, 1, GAP), hue(4), g_app.groove_sounds, g_app.groove_sounds ? "AND ITS SOUND" : "KEEP MY SOUND")) g_app.groove_sounds = !g_app.groove_sounds;
+    R parts = cut_top(&r, wide ? 30 : 34, 10);  // whose notes
+    text(parts.x, parts.y + parts.h / 2, 12, opaque(t->on_bg), LEFT, 54, "NOTES TO");
+    cut_left(&parts, 58, 0);
+    for (int k = 0; k < PARTS; k++) {
+        char name[24];
+        snprintf(name, sizeof(name), "%d %s", k + 1, sound_get(k == g_app.part ? g_app.sound : g_app.parts[k].sound)->name);
+        if (button_now(ID(k), col(parts, PARTS, k, 4), track_rgb(k), g_app.part == k, name)) pick_track(k);
     }
-    const int cols = wide ? 4 : 2, rows = GROOVES_PER_KIND / cols;
-    for (int i = 0; i < GROOVES_PER_KIND; i++)
-        if (button(ID(i), col(row(r, rows, i / cols, 4), cols, i % cols, 4), hue(i + kind), g_app.groove_sel[kind] == i, groove_name(kind, i))) {
+    for (int kind = 0; kind < GROOVE_KINDS; kind++) {
+        R line = row(r, GROOVE_KINDS, kind, 4);
+        text(line.x, line.y + line.h / 2, 12, opaque(t->on_bg), LEFT, 54, groove_kind_name(kind));
+        cut_left(&line, 58, 0);
+        for (int k = 0; k < GROOVES_PER_KIND; k++) {
+            const int i = kind * GROOVES_PER_KIND + k;
+            if (!button(ID(i), col(line, GROOVES_PER_KIND, k, 4), hue(kind), g_app.groove_sel[kind] == genre * GROOVES + i, groove_name(genre, i))) continue;
             if (kind == GROOVE_DRUMS) g_phone.track = DRUMS;
             else if (g_phone.track == DRUMS) g_phone.track = g_app.part;
-            groove_pick(kind, i);
+            groove_pick(genre, i);
         }
+    }
 }
-static void groove_open(void) {
-    if (g_phone.track == DRUMS) g_app.groove_kind = GROOVE_DRUMS;
-    else if (g_app.groove_kind == GROOVE_DRUMS) g_app.groove_kind = GROOVE_BASS;
-    sheet_open(groove_sheet, 620, 400, "READY-MADE PATTERNS");
+static void groove_open(void) { sheet_open(groove_sheet, 640, 480, "READY-MADE PATTERNS"); }
+
+// --------------------------------------------------------------- quantize
+
+static void quantize_sheet(R r) {
+    static const char *const kWhat[SEQ_Q_COUNT] = {
+        "NOTHING MOVES: IT PLAYS BACK AS YOU PLAYED IT.", "32ND NOTES: FAST ROLLS.",       "16TH NOTE TRIPLETS.", "16TH NOTES: ONE STEP OF THE GRID.",
+        "8TH NOTE TRIPLETS: A SWUNG, ROLLING FEEL.",      "8TH NOTES: TWO STEPS APART.", "ON THE BEAT."};
+    const u32 on_bg = opaque(ui_theme()->on_bg);
+    const int q = seq_quantize();
+    text(r.x, cut_top(&r, 14, 8).y + 7, 13, on_bg, LEFT, r.w, "WHAT YOU RECORD LANDS ON:");
+    const R grids = cut_top(&r, 42 * 2 + 4, 10);
+    if (button(ID(0), row(grids, 2, 0, 4), hue(3), q == SEQ_Q_OFF, "OFF: AS PLAYED")) seq_set_quantize(SEQ_Q_OFF);
+    for (int k = 1; k < SEQ_Q_COUNT; k++)
+        if (button(ID(k), col(row(grids, 2, 1, 4), SEQ_Q_COUNT - 1, k - 1, 4), hue(1), q == k, quantize_name(k))) seq_set_quantize(k);
+    text(r.x, cut_top(&r, 14, 18).y + 7, 13, on_bg, LEFT, r.w, kWhat[q]);
+    char label[48];
+    if (g_phone.track == DRUMS) snprintf(label, sizeof(label), "MOVE THE DRUMS ONTO %s", q ? quantize_name(q) : "IT");
+    else snprintf(label, sizeof(label), "MOVE PART %c'S NOTES ONTO %s", (char)('1' + g_phone.track), q ? quantize_name(q) : "IT");
+    text(r.x, cut_top(&r, 14, 8).y + 7, 13, on_bg, LEFT, r.w, "WHAT'S THERE ALREADY (UNDO PUTS IT BACK):");
+    if (button(ID(0), cut_top(&r, 44, 0), hue(2), q ? ACT : OFF, label) && q) quantize_track(g_phone.track);
+}
+static void quantize_button(R r) {
+    char label[24];
+    snprintf(label, sizeof(label), "GRID %s", quantize_name(seq_quantize()));
+    if (button(ID(0), r, hue(1), ACT, label)) sheet_open(quantize_sheet, 430, 244, "QUANTIZE");
 }
 
 // Three little groups: back and forth, what fills it (or empties it), the view.
@@ -292,8 +323,10 @@ static void drum_grid(R r) {
         for (int k = 0; k < n; k++) {
             const int s = first + k;
             const bool on = cell_on(s, acc ? SEQ_ROW_ACCENT : 1 + l), here = g_app.seq.playing && g_app.seq.step == s;
-            const R c = {r.x + k * cw + 1, y + 2, cw - 2, ch - 4};
+            R c = {r.x + k * cw + 1, y + 2, cw - 2, ch - 4};
             if (on) {
+                const float late = acc ? 0 : seq_drum_late(&g_app.pattern, s, l) / 16.0f * (c.w - 5);  // not quite on the step
+                c.x += late, c.w -= late;
                 const uint32_t face = here ? rgb_lerp(pal, 0xFFFFFF, 0.55f) : pal;
                 const bool loud = !acc && cell_on(s, SEQ_ROW_ACCENT);
                 flat(c, face, t->ink);
@@ -388,7 +421,7 @@ static void roll(R r) {
             if ((q->part == g_app.part) != (pass == 1)) continue;
             const int up = music_roll_row(q->pitch, chrom) - g_app.roll_scroll;
             if (up < 0 || up >= rows || q->step + q->len <= first || q->step >= first + n) continue;
-            const float half = q->flags & SEQ_NOTE_HALF ? cw / 2 : 0;
+            const float half = seq_note_late(q->flags) / 16.0f * cw;  // starts part way into its step
             const R c = {r.x + (q->step - first) * cw + half + 1, r.y + (rows - 1 - up) * ch + 1, q->len * cw - half - 2, ch - 2};
             if (!pass) {
                 sh_rect(c.x, c.y + ch * 0.25f, c.w, ch * 0.4f, rgba(track_rgb(q->part), 0x70));
@@ -431,10 +464,12 @@ void page_pattern(R r) {
         edit_buttons(cut_top(&a, h, 4));
         if (rec) {  // (that's all)
         } else if (drums) {
+            quantize_button(cut_right(&a, 88, 4));
             swing(a);
         } else {
             roll_tools(cut_top(&a, h, 4));
-            scale_button(a);
+            scale_button(col(a, 2, 0, 4));
+            quantize_button(col(a, 2, 1, 4));
         }
         overview(ID(0), cut_top(&r, 30, 4));
     } else {
@@ -446,10 +481,11 @@ void page_pattern(R r) {
         overview(ID(1), a);
         a = section(&r, 38 * 2 + 5, "EDIT");
         edit_buttons(cut_top(&a, 38, 5));
+        quantize_button(cut_right(&a, 92, drums ? GAP : 4));
         if (drums) {
             swing(a);
         } else {
-            scale_button(cut_right(&a, 92, 14));
+            scale_button(cut_right(&a, 80, 14));
             roll_tools(a);
         }
     }

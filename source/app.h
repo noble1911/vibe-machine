@@ -70,9 +70,11 @@ typedef struct {
     int arr_sel;                // SONG sheet: the picked row, or -1
     float clear_hold_t;         // 0..1 progress of holding ✕ (undo)
     bool groove_view;           // SEQ: the library of ready-made patterns (hold the dice), over the rest
-    int groove_kind;            // ...its tab (a GrooveKind)
-    int groove_sel[4];          // ...the last one picked in each tab, or -1
-    bool groove_sounds;         // ...picking one also picks the sound it was written for
+    int groove_genre;           // ...the genre it shows
+    int groove_sel[4];          // ...the last one picked of each GrooveKind (genre * GROOVES + i), or -1
+    bool groove_sounds;         // ...picking one also picks the sound (or the kit) it was written for
+    bool quant_view;            // SEQ: the QUANTIZE sheet (hold REC)
+    int rec_hold;               // frames REC has been held (hold: that sheet), or -1
     int dice_hold;              // frames the dice has been held (hold: that library), or -1
     int song_btn_hold;          // frames SONG has been held (hold: open the sheet), or -1
     bool roll_chromatic;        // roll rows: every semitone, or only the scale

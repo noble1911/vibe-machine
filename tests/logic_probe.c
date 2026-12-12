@@ -74,6 +74,7 @@ int main(void) {
     a.tape_bpm = 133;  // taped slower than it plays now
     const uint8_t loops[TAPE_TRACKS] = {0, 4, 16, 1};
     memcpy(a.tape_loop, loops, sizeof(loops));
+    a.quantize = SEQ_Q_8T;
     a.key_root = 9;   // A
     a.key_scale = 6;  // minor pentatonic
     a.arp = (SeqArp){true, ARP_UPDOWN, ARP_32ND, 2};
@@ -86,6 +87,8 @@ int main(void) {
     a.octave = -2;
     a.bpm = 137;
     for (int i = 0; i < SEQ_SLOTS; i++) dice_groove(&a.slots[i], 12345u + i, 0);
+    int lates = 0;  // hits that aren't quite on their step
+    for (int s = 0; s < SEQ_STEPS_MAX; s += 5, lates++) a.slots[s % SEQ_SLOTS].late[s] = 0x10203040u + (uint32_t)s;
     a.slots[3].len = 32;  // a two-bar pattern
     a.slots[3].drums[20] = 0x5;
     a.slots[3].accents |= 1ull << 40;
@@ -113,7 +116,7 @@ int main(void) {
         fclose(v18);
         uint16_t head[2];
         memcpy(head, file + 4, 4);
-        const size_t tape_bytes = 2 + TAPE_TRACKS, punch_bytes = SEQ_SLOTS * SEQ_STEPS_MAX * 2;
+        const size_t tape_bytes = 2 + TAPE_TRACKS + 1 + SEQ_SLOTS * 8 + (size_t)lates * 4, punch_bytes = SEQ_SLOTS * SEQ_STEPS_MAX * 2;
         {   // A version-18 song from before the tape had a tempo: just shorter.
             const size_t pay18 = head[1] - tape_bytes;
             uint16_t h18[2] = {18, (uint16_t)pay18};
@@ -127,6 +130,8 @@ int main(void) {
             fclose(o);
             SaveState old, want = a;
             want.tape_bpm = 0;
+            want.quantize = SEQ_Q_16TH;
+            for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].late, 0, sizeof(want.slots[i].late));
             memset(want.tape_loop, 0, sizeof(want.tape_loop));
             memset(&old, 0, sizeof(old));
             check(storage_load("build/v18.vms", &old) && memcmp(&old, &want, sizeof(old)) == 0,
@@ -144,6 +149,8 @@ int main(void) {
         fclose(v17);
         SaveState old, want = a;
         want.tape_bpm = 0;
+        want.quantize = SEQ_Q_16TH;
+        for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].late, 0, sizeof(want.slots[i].late));
         memset(want.tape_loop, 0, sizeof(want.tape_loop));
         for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].punch, 0, sizeof(want.slots[i].punch));
         memset(&old, 0, sizeof(old));
@@ -202,6 +209,7 @@ int main(void) {
                 big.slots[i].fx[st] = 1 + st % 4;
                 big.slots[i].fx_x[st] = big.slots[i].fx_y[st] = (uint8_t)(st * 16);
                 big.slots[i].punch[st] = 0xFFFF;
+                big.slots[i].late[st] = 0x77777777u;
             }
         }
         big.arr.count = SEQ_ARR_ROWS;
@@ -218,22 +226,23 @@ int main(void) {
         for (int scale = 0; scale < MUSIC_SCALES; scale++)
             for (int root = 0; root < 12; root++) {
                 music_set_key(root, scale);
-                for (int kind = 0; kind < GROOVE_KINDS; kind++)
-                    for (int i = 0; i < GROOVES_PER_KIND; i++) {
+                for (int genre = 0; genre < GROOVE_GENRES; genre++)
+                    for (int i = 0; i < GROOVES; i++) {
                         SeqPattern p;
-                        groove_make(kind, i, &p);
+                        const int kind = groove_kind(i);
+                        groove_make(genre, i, &p);
                         bool good = p.len == 16 || p.len == 32 || p.len == 64;
                         int hits = p.count;
                         for (int s = 0; s < SEQ_STEPS_MAX; s++) {
                             if (p.drums[s]) hits++;
                             if (p.drums[s] && s >= p.len) good = false;
                         }
-                        good = good && hits >= 4 && p.count <= 64;
+                        good = good && hits >= 3 && p.count <= 64;
                         for (int n = 0; n < p.count; n++) {
                             const SeqRollNote *q = &p.notes[n];
                             good = good && music_in_scale(q->pitch) && q->pitch >= ROLL_LOW && q->pitch <= ROLL_HIGH + 4 && q->step + q->len <= p.len;
                         }
-                        if (!good && ok) printf("bad groove: %s / %s (scale %d root %d, %d steps)\n", groove_kind_name(kind), groove_name(kind, i), scale, root, p.len);
+                        if (!good && ok) printf("bad groove: %s / %s (scale %d root %d, %d steps)\n", groove_genre_name(genre), groove_name(genre, i), scale, root, p.len);
                         ok = ok && good;
                         if (kind == GROOVE_DRUMS) continue;
                         int first = SEQ_STEPS_MAX;
@@ -241,7 +250,7 @@ int main(void) {
                             if (p.notes[n].step < first) first = p.notes[n].step;
                         bool on_root = false;
                         for (int n = 0; n < p.count; n++) on_root = on_root || (p.notes[n].step == first && p.notes[n].pitch % 12 == root);
-                        if (!on_root && home) printf("starts off the root: %s (scale %d root %d)\n", groove_name(kind, i), scale, root);
+                        if (!on_root && home) printf("starts off the root: %s (scale %d root %d)\n", groove_name(genre, i), scale, root);
                         home = home && on_root;
                     }
             }

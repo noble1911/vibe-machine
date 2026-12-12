@@ -231,6 +231,67 @@ int main(void) {
            got.count ? got.notes[0].len : -1);
     check(got.count == 1 && got.notes[0].step == 2 && got.notes[0].len == 3, "a live note is recorded as long as it was held");
 
+    // --- QUANTIZE --------------------------------------------------------------
+    {
+        // A press 2.4 steps in, on each grid: where it goes (in sixteenths).
+        static const int want[SEQ_Q_COUNT] = {38, 40, 43, 32, 43, 32, 64};
+        bool ok = true;
+        for (int q = 0; q < SEQ_Q_COUNT; q++) {
+            seq_set_quantize(q);
+            seq_clear();
+            seq_set_recording(true);
+            s_nhits = 0;
+            s_clock = 0;
+            seq_toggle_play();
+            run(step * 2.4 / RATE);
+            seq_record_drum(1);
+            SeqNote n = {2, 1, {64}};
+            seq_record_synth(1, &n);
+            run(step * 0.9 / RATE);
+            seq_record_release(1, &n);
+            run(step * 10.0 / RATE);
+            const int live = s_nhits;  // still in the first bar: not heard twice
+            seq_toggle_play();
+            seq_set_recording(false);
+            seq_snapshot(&got);
+            int drum = -1;
+            for (int s = 0; s < 16; s++)
+                if (got.drums[s] & 2) drum = s * 16 + seq_drum_late(&got, s, 1);
+            const int note = got.count == 1 ? got.notes[0].step * 16 + seq_note_late(got.notes[0].flags) : -1;
+            const bool good = abs(drum - want[q]) <= (q ? 0 : 1) && note == drum && live == 0;
+            if (!good) printf("  grid %d: drum at %d, note at %d, wanted %d, %d heard again\n", q, drum, note, want[q], live);
+            ok &= good;
+        }
+        check(ok, "live hits land on the QUANTIZE grid, or (off) where they were played");
+        // Played back where they are: a drum 5/16 late, a note 11/16 late.
+        SeqPattern lp;
+        memset(&lp, 0, sizeof(lp));
+        lp.drums[4] = 2;
+        lp.late[4] = 5u << 4;
+        lp.notes[lp.count++] = (SeqRollNote){6, 60, 1, 200, 0, 11 << SEQ_NOTE_LATE_SHIFT};
+        seq_set_pattern(&lp);
+        s_nhits = s_noffs = 0;
+        s_clock = 0;
+        seq_toggle_play();
+        run(step * 10 / RATE);
+        seq_toggle_play();
+        check(s_nhits == 2 && labs(s_hits[0].t - (long)(step * (4 + 5 / 16.0))) <= BLOCK &&
+                  labs(s_hits[1].t - (long)(step * (6 + 11 / 16.0))) <= BLOCK && s_noffs == 1 &&
+                  labs(s_offs[0].t - (long)(step * (6 + 11 / 16.0 + 0.55))) <= BLOCK,
+              "late hits sound as late as they were played");
+        seq_set_bars(2);
+        seq_snapshot(&got);
+        check(seq_drum_late(&got, 20, 1) == 5 && seq_note_late(got.notes[1].flags) == 11, "...and copy into new bars");
+        seq_quantize_part(PARTS, SEQ_Q_16TH);
+        seq_quantize_part(0, SEQ_Q_16TH);
+        seq_snapshot(&got);
+        check((got.drums[4] & 2) && !got.late[4] && got.notes[0].step == 7 && !seq_note_late(got.notes[0].flags) && got.count == 2,
+              "quantizing a part afterwards puts it on the grid");
+        seq_set_quantize(SEQ_Q_16TH);
+        seq_set_bars(1);
+        seq_clear();
+    }
+
     // --- parts ----------------------------------------------------------------
     memset(&roll, 0, sizeof(roll));
     roll.notes[roll.count++] = (SeqRollNote){0, 48, 1, 200, 0, 0};  // bass on part 1

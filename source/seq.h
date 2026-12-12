@@ -55,6 +55,13 @@ typedef struct {
 // 1/32 records the notes between the steps like this). A one-step one
 // sounds for a 32nd, and cuts the part's own short notes from that step.
 #define SEQ_NOTE_HALF 2
+// The top four bits: how far into its step the note starts, in sixteenths
+// of it (QUANTIZE off, or triplets).
+#define SEQ_NOTE_LATE_SHIFT 4
+static inline int seq_note_late(int flags) { return (flags & SEQ_NOTE_HALF) ? 8 : (flags >> SEQ_NOTE_LATE_SHIFT) & 15; }
+
+// QUANTIZE: what live recording lands on.
+typedef enum { SEQ_Q_OFF, SEQ_Q_32ND, SEQ_Q_16T, SEQ_Q_16TH, SEQ_Q_8T, SEQ_Q_8TH, SEQ_Q_4TH, SEQ_Q_COUNT } SeqQuantize;
 
 typedef struct {
     uint8_t len;                   // steps: 16, 32 or 64 (0 counts as 16)
@@ -67,7 +74,11 @@ typedef struct {
     uint8_t fx[SEQ_STEPS_MAX], fx_x[SEQ_STEPS_MAX], fx_y[SEQ_STEPS_MAX];
     // PUNCH-ins sequenced per step: bit k = PunchKind k is on for that step.
     uint16_t punch[SEQ_STEPS_MAX];
+    // How far into the step each drum lane's hit comes: four bits a lane
+    // (lane 0 lowest), in sixteenths of the step.
+    uint32_t late[SEQ_STEPS_MAX];
 } SeqPattern;
+static inline int seq_drum_late(const SeqPattern *p, int step, int lane) { return (int)((p->late[step] >> (4 * lane)) & 15u); }
 
 static inline int seq_len(const SeqPattern *p) { return p->len ? p->len : SEQ_STEPS; }
 static inline int seq_bars(const SeqPattern *p) { return seq_len(p) / SEQ_STEPS; }
@@ -201,8 +212,15 @@ void seq_map_pitches(uint8_t parts, int (*map)(int pitch, void *ctx), void *ctx)
 // notes are taken as that part's); drums and accents come from `p` too.
 void seq_set_part_pattern(int part, const SeqPattern *p);
 
+// QUANTIZE (a SeqQuantize; 1/16 to start with): where live recording puts
+// things. And the same for what's in the current slot already: `part`'s notes,
+// or (PARTS) the drums, move to the nearest place on the grid (OFF: nothing).
+void seq_set_quantize(int q);
+int seq_quantize(void);
+void seq_quantize_part(int part, int q);
+
 // Live recording (only acts while playing and recording): the hit lands on
-// the step nearest to what the player heard when they pressed. Synth notes
+// the place nearest to what the player heard when they pressed. Synth notes
 // are as long as you hold them: call seq_record_release() with the same
 // note when the key comes up.
 // The clock runs ahead of the speaker by the audio queued for output: the

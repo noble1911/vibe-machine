@@ -14,7 +14,7 @@
                    // 12: FX automation; 13: patterns of 1-4 bars, 128 notes; 14: key, arp;
                    // 15: mixer ECHO / VERB sends; 16: note flags (slide), synth EDIT, DRAW waves;
                    // 17: CHOP cut points; 18: PUNCH-ins per step
-#define MAX_PAYLOAD 12288
+#define MAX_PAYLOAD 16384
 
 typedef struct {
     uint8_t buf[MAX_PAYLOAD];
@@ -205,6 +205,19 @@ static void encode(Writer *w, const SaveState *st) {
     const uint8_t tape[2] = {(uint8_t)(st->tape_bpm & 0xFF), (uint8_t)(st->tape_bpm >> 8)};
     put(w, tape, 2);
     put(w, st->tape_loop, TAPE_TRACKS);
+    // QUANTIZE, and the drums that aren't quite on their step: for each slot
+    // which steps have some, and those.
+    const uint8_t q = (uint8_t)st->quantize;
+    put(w, &q, 1);
+    for (int i = 0; i < SEQ_SLOTS; i++) {
+        const SeqPattern *p = &st->slots[i];
+        uint64_t some = 0;
+        for (int s = 0; s < SEQ_STEPS_MAX; s++)
+            if (p->late[s]) some |= 1ull << s;
+        put(w, &some, 8);
+        for (int s = 0; s < SEQ_STEPS_MAX; s++)
+            if (p->late[s]) put(w, &p->late[s], 4);
+    }
 }
 
 static void get_edit(Reader *r, SynthEdit *e) {
@@ -395,6 +408,18 @@ static void decode(Reader *r, SaveState *st, int version) {
         if (st->tape_bpm && (st->tape_bpm < SEQ_BPM_MIN || st->tape_bpm > SEQ_BPM_MAX)) st->tape_bpm = 0;
         for (int t = 0; t < TAPE_TRACKS; t++)
             if (st->tape_loop[t] > TAPE_LOOP_MAX) st->tape_loop[t] = 0;
+    }
+    st->quantize = SEQ_Q_16TH;
+    if (version >= 18 && r->ok && r->pos < r->n) {
+        uint8_t q;
+        get(r, &q, 1);
+        if (q < SEQ_Q_COUNT) st->quantize = q;
+        for (int i = 0; i < SEQ_SLOTS; i++) {
+            uint64_t some;
+            get(r, &some, 8);
+            for (int s = 0; s < SEQ_STEPS_MAX; s++)
+                if ((some >> s) & 1ull) get(r, &st->slots[i].late[s], 4);
+        }
     }
 }
 

@@ -150,9 +150,13 @@ typedef enum {
 // SOUND (takes the sound too) and the close box, then 2 x 6 names.
 #define GRV_HEAD_Y 26
 #define GRV_HEAD_H 15
-#define GRV_TAB_X0 4
-#define GRV_TAB_W 48
-#define GRV_TAB_PITCH 50
+#define GRV_PREV_X 4      // < GENRE >
+#define GRV_ARROW_W 18
+#define GRV_NAME_X 24
+#define GRV_NAME_W 96
+#define GRV_NEXT_X 122
+#define GRV_BPM_X 146     // that genre's tempo: tap to take it
+#define GRV_BPM_W 58
 #define GRV_SND_X 210
 #define GRV_SND_W 76
 #define GRV_CLOSE_X 292
@@ -163,7 +167,19 @@ typedef enum {
 #define GRV_H 14
 #define GRV_PITCH_X 157
 #define GRV_PITCH_Y 16
-typedef enum { GRV_HIT_NONE = -1, GRV_HIT_CLOSE, GRV_HIT_SOUND, GRV_HIT_TAB, GRV_HIT_ROW = GRV_HIT_TAB + 4 } GrooveHit;
+typedef enum { GRV_HIT_NONE = -1, GRV_HIT_CLOSE, GRV_HIT_SOUND, GRV_HIT_PREV, GRV_HIT_NEXT, GRV_HIT_BPM, GRV_HIT_ROW } GrooveHit;
+// The QUANTIZE sheet: a chip for each SeqQuantize, and what's there already
+// moved onto the grid (this part's notes, the drums).
+#define QNT_X0 4
+#define QNT_W 41
+#define QNT_PITCH 45
+#define QNT_Y 48
+#define QNT_H 20
+#define QNT_TIDY_Y 108
+#define QNT_TIDY_H 20
+#define QNT_TIDY_W 152
+#define QNT_TIDY_PITCH 157
+typedef enum { QNT_HIT_NONE = -1, QNT_HIT_CLOSE, QNT_HIT_PART, QNT_HIT_DRUMS, QNT_HIT_GRID } QuantHit;
 
 // SYNTH page: part stickers in the tab row (tap: pick, hold: mute).
 #define PART_TAB_X0 136
@@ -525,7 +541,8 @@ int ui_hit_roll_part(int x, int y);     // part 0..PARTS-1, or -1
 int ui_hit_part_tab(int x, int y);      // SYNTH page part sticker, or -1
 bool ui_hit_seq_part_chip(int x, int y);  // the grid's synth-row chip
 bool ui_hit_roll_keys(int x, int y);
-int ui_hit_groove(int x, int y);  // the pattern library: a GrooveHit (tabs and rows offset by index)
+int ui_hit_groove(int x, int y);  // the pattern library: a GrooveHit (rows offset by index)
+int ui_hit_quant(int x, int y);   // a QuantHit (the grids offset by index)
 int ui_hit_arr(int x, int y);  // SONG sheet: an ArrHit
 // Roll cell under (x, y): step 0..15 and row 0..ROLL_ROWS-1 counted up from
 // the bottom. The clamped form always answers (for drags off the edge).

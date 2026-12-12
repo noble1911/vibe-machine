@@ -499,6 +499,8 @@ static void draw_transport(const AppState *app) {
     sh_bar(SEQ_CLEAR_X + SEQ_CLEAR_W / 2.0f, cy, 12, 3, 0.785f, rgba(t->pal[0], 0xFF));
     sh_bar(SEQ_CLEAR_X + SEQ_CLEAR_W / 2.0f, cy, 12, 3, -0.785f, rgba(t->pal[0], 0xFF));
     draw_die(SEQ_DICE_X, TAB_Y, SEQ_DICE_W, t->pal[3]);
+    if (app->rec_hold > 0)  // hold: QUANTIZE
+        sh_rect(SEQ_REC_X + 1, TAB_Y + TAB_H - 3, (SEQ_BTN_W - 2) * app->rec_hold / 30.0f, 3, rgba(t->pal[0], 0xFF));
     if (app->dice_hold > 0)  // hold: the pattern library
         sh_rect(SEQ_DICE_X + 1, TAB_Y + TAB_H - 3, (SEQ_DICE_W - 2) * app->dice_hold / 30.0f, 3, rgba(t->pal[0], 0xFF));
 }
@@ -579,7 +581,8 @@ static void draw_grid(const AppState *app) {
             float y = SEQ_DRUM_Y + lane * SEQ_DRUM_PITCH;
             if (p->drums[s] & (1u << lane)) {
                 uint32_t face = t->pal[lane % THEME_PALETTE];
-                sh_card(x + 1 + pop, y + pop, SEQ_CELL_W - 2, SEQ_DRUM_H, rgba(face, 0xFF), ink, head ? 3 : 1.5f);
+                const float late = seq_drum_late(p, s, lane) / 16.0f * (SEQ_CELL_W - 6);  // not quite on the step
+                sh_card(x + 1 + pop + late, y + pop, SEQ_CELL_W - 2 - late, SEQ_DRUM_H, rgba(face, 0xFF), ink, head ? 3 : 1.5f);
             } else {
                 sh_rect(x + SEQ_CELL_W / 2.0f - 1.5f, y + SEQ_DRUM_H / 2.0f - 1.5f, 3, 3, rgba(t->ink, 0x40));
             }
@@ -692,7 +695,10 @@ static void draw_roll(const AppState *app) {
         if (n->step + n->len <= off || n->step >= off + SEQ_STEPS) continue;  // not in this bar
         float x = gx + (n->step - off) * ROLL_CELL_W + 1, y = gy + (ROLL_ROWS - 1 - r) * ROLL_ROW_H;
         float w = n->len * ROLL_CELL_W - 2;
-        if (n->flags & SEQ_NOTE_HALF) x += ROLL_CELL_W / 2.0f, w -= ROLL_CELL_W / 2.0f;  // an off-beat 1/32
+        {   // starts part way into its step
+            const float late = seq_note_late(n->flags) / 16.0f * ROLL_CELL_W;
+            x += late, w -= late;
+        }
         if (x < gx) {
             w -= gx - x;
             x = gx;
@@ -709,7 +715,10 @@ static void draw_roll(const AppState *app) {
         if (n->step + n->len <= off || n->step >= off + SEQ_STEPS) continue;  // not in this bar
         float x = gx + (n->step - off) * ROLL_CELL_W + 1, y = gy + (ROLL_ROWS - 1 - r) * ROLL_ROW_H;
         float w = n->len * ROLL_CELL_W - 2;
-        if (n->flags & SEQ_NOTE_HALF) x += ROLL_CELL_W / 2.0f, w -= ROLL_CELL_W / 2.0f;  // an off-beat 1/32
+        {   // starts part way into its step
+            const float late = seq_note_late(n->flags) / 16.0f * ROLL_CELL_W;
+            x += late, w -= late;
+        }
         if (x < gx) {  // started in an earlier bar
             w -= gx - x;
             x = gx;
@@ -801,29 +810,53 @@ static void draw_arr(const AppState *app) {
 // The library of ready-made patterns.
 static void draw_grooves(const AppState *app) {
     const Theme *t = ui_theme();
-    const int kind = app->groove_kind;
-    for (int k = 0; k < GROOVE_KINDS; k++)
-        sticker(GRV_TAB_X0 + k * GRV_TAB_PITCH, GRV_HEAD_Y, GRV_TAB_W, GRV_HEAD_H, k == kind ? colourful(t, k) : t->card, k == kind,
-                groove_kind_name(k));
+    const int genre = app->groove_genre;
+    sticker(GRV_PREV_X, GRV_HEAD_Y, GRV_ARROW_W, GRV_HEAD_H, colourful(t, genre), false, "<");
+    sticker(GRV_NEXT_X, GRV_HEAD_Y, GRV_ARROW_W, GRV_HEAD_H, colourful(t, genre), false, ">");
+    sticker(GRV_NAME_X, GRV_HEAD_Y, GRV_NAME_W, GRV_HEAD_H, t->card, false, groove_genre_name(genre));
+    char bpm[12];
+    snprintf(bpm, sizeof(bpm), "%d BPM", groove_bpm(genre));
+    const bool at = app->seq.bpm == groove_bpm(genre);
+    sticker(GRV_BPM_X, GRV_HEAD_Y, GRV_BPM_W, GRV_HEAD_H, at ? colourful(t, 2) : t->card, at, bpm);
     sticker(GRV_SND_X, GRV_HEAD_Y, GRV_SND_W, GRV_HEAD_H, app->groove_sounds ? colourful(t, 1) : t->card, app->groove_sounds, "+ SOUND");
     sticker(GRV_CLOSE_X, GRV_HEAD_Y, GRV_CLOSE_W, GRV_HEAD_H, t->pal[0], false, "X");
-    for (int i = 0; i < GROOVES_PER_KIND; i++) {
-        const bool on = app->groove_sel[kind] == i;
+    for (int i = 0; i < GROOVES; i++) {
+        const int kind = groove_kind(i);
+        const bool on = app->groove_sel[kind] == genre * GROOVES + i;
         const uint32_t f = on ? colourful(t, kind) : t->card;
-        const float x = GRV_X0 + (i & 1) * GRV_PITCH_X, y = GRV_Y0 + (i / 2) * GRV_PITCH_Y, o = on ? 2 : 0;
+        const float x = GRV_X0 + (kind & 1) * GRV_PITCH_X, y = GRV_Y0 + (kind / 2 * 3 + i % 3) * GRV_PITCH_Y, o = on ? 2 : 0;
         sticker(x, y, GRV_W, GRV_H, f, on, 0);
-        Motif m = {.x = x + 10 + o, .y = y + 7 + o, .size = 5, .kind = kKeyMotif[i % MUSIC_KEYS], .rgb = on ? ink_on(t, f) : colourful(t, i + kind)};
+        Motif m = {.x = x + 10 + o, .y = y + 7 + o, .size = 5, .kind = kKeyMotif[kind], .rgb = on ? ink_on(t, f) : colourful(t, kind)};
         m.angle = on ? s_frame * 0.08f : -1.5708f;
         motif_draw(&m, 0, 1.0f, 0xFF, t->ink, 0);
-        ui_text(x + 20 + o, y + o, 0.4f, rgba(ink_on(t, f), 0xFF), 0, "%s", groove_name(kind, i));
-        const char *snd = groove_sound(kind, i);
-        if (snd) ui_text(x + GRV_W - 5 + o, y + 1.5f + o, 0.32f, rgba(ink_on(t, f), 0x90), C2D_AlignRight, "%s", snd);
+        ui_text(x + 20 + o, y + o, 0.4f, rgba(ink_on(t, f), 0xFF), 0, "%s", groove_name(genre, i));
+        ui_text(x + GRV_W - 5 + o, y + 1.5f + o, 0.32f, rgba(ink_on(t, f), 0x90), C2D_AlignRight, "%s", groove_kind_name(kind));
     }
+}
+
+static void draw_quant(const AppState *app) {
+    const Theme *t = ui_theme();
+    static const char *const kWhat[SEQ_Q_COUNT] = {"exactly as you play it",          "32nd notes: fast rolls",  "16th triplets",
+                                                   "16th notes: a step of the grid", "8th triplets: a swung feel", "8th notes", "on the beat"};
+    const int q = seq_quantize();
+    const u32 on_bg = rgba(t->on_bg, 0xFF);
+    ui_text(QNT_X0 + 2, GRV_HEAD_Y - 1, 0.5f, on_bg, 0, "QUANTIZE: WHAT YOU RECORD LANDS ON");
+    sticker(GRV_CLOSE_X, GRV_HEAD_Y, GRV_CLOSE_W, GRV_HEAD_H, t->pal[0], false, "X");
+    for (int k = 0; k < SEQ_Q_COUNT; k++)
+        sticker(QNT_X0 + k * QNT_PITCH, QNT_Y, QNT_W, QNT_H, k == q ? colourful(t, 1) : t->card, k == q, quantize_name(k));
+    ui_text(QNT_X0 + 2, QNT_Y + QNT_H + 5, 0.45f, on_bg, 0, "%s", kWhat[q]);
+    char label[24];
+    snprintf(label, sizeof(label), "TIDY PART %c NOW", (char)('1' + app->part));
+    ui_text(QNT_X0 + 2, QNT_TIDY_Y - 14, 0.4f, on_bg, 0, "What's there already:");
+    sticker(QNT_X0, QNT_TIDY_Y, QNT_TIDY_W, QNT_TIDY_H, q ? part_rgb(t, app->part) : t->card, false, label);
+    sticker(QNT_X0 + QNT_TIDY_PITCH, QNT_TIDY_Y, QNT_TIDY_W, QNT_TIDY_H, q ? colourful(t, 3) : t->card, false, "TIDY THE DRUMS NOW");
 }
 
 static void draw_seq_page(const AppState *app) {
     draw_transport(app);
-    if (app->groove_view)
+    if (app->quant_view)
+        draw_quant(app);
+    else if (app->groove_view)
         draw_grooves(app);
     else if (app->arr_view)
         draw_arr(app);
