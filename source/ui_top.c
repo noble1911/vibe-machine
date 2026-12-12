@@ -381,12 +381,29 @@ static void draw_song_name(const AppState *app) {
     sh_card(6, 24, w, 17, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 2);
     sh_floppy(10, 26, 13, rgba(t->pal[2], 0xFF), rgba(t->card, 0xFF), rgba(t->ink, 0xFF));
     ui_text(28, 24.5f, 0.42f, rgba(ink_on(t, t->card), 0xFF), 0, "%s%s", name, app->song_dirty ? " *" : "");
-    if (app->seq.arr_row >= 0 && app->arr.count > 0) {  // where the arrangement is
-        const SeqArrRow *r = &app->arr.rows[app->seq.arr_row];
-        const uint32_t f = t->pal[r->slot % THEME_PALETTE];
-        sh_card(w + 12, 24, 78, 17, rgba(f, 0xFF), rgba(t->ink, 0xFF), 2);
-        ui_text(w + 51, 24.5f, 0.4f, rgba(ink_on(t, f), 0xFF), C2D_AlignCenter, "ROW %d/%d %c", app->seq.arr_row + 1,
-                app->arr.count, 'A' + r->slot);
+    SongPos pos;
+    if (!song_pos(&pos)) {
+        if (!app->seq.song) return;
+        sh_card(w + 12, 24, 78, 17, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 2);
+        ui_text(w + 51, 24.5f, 0.4f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter, "SONG MODE");
+        return;
+    }
+    // Where the song is: the row, the time, and a line that fills as it goes
+    // with a mark where each row starts.
+    const SeqArrRow *r = &app->arr.rows[pos.row];
+    const uint32_t f = t->pal[r->slot % THEME_PALETTE];
+    const float x = w + 12, cw = 150;
+    sh_card(x, 24, cw, 22, rgba(f, 0xFF), rgba(t->ink, 0xFF), 2);
+    const u32 c = rgba(ink_on(t, f), 0xFF);
+    ui_text(x + 5, 24.5f, 0.42f, c, 0, "ROW %d/%d  %c", pos.row + 1, pos.rows, 'A' + r->slot);
+    ui_text(x + cw - 5, 24.5f, 0.42f, c, C2D_AlignRight, "%d:%02d/%d:%02d", (int)pos.secs / 60, (int)pos.secs % 60, (int)(pos.total + 0.5f) / 60,
+            (int)(pos.total + 0.5f) % 60);
+    sh_rect(x + 5, 40, cw - 10, 3, rgba(ink_on(t, f), 0x40));
+    sh_rect(x + 5, 40, (cw - 10) * pos.at, 3, c);
+    int bars = 0;
+    for (int i = 0; i < pos.rows; i++) {
+        if (i) sh_rect(x + 5 + (cw - 10) * bars / pos.bars - 0.5f, 39, 1, 5, c);
+        bars += app->arr.rows[i].reps * app->seq.slot_bars[app->arr.rows[i].slot];
     }
 }
 

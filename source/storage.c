@@ -221,6 +221,11 @@ static void encode(Writer *w, const SaveState *st) {
     put(w, &q, 1);
     for (int i = 0; i < SEQ_SLOTS; i++) put_some(w, st->slots[i].late);
     for (int i = 0; i < SEQ_SLOTS; i++) put_some(w, st->slots[i].again);  // ...and a lane's second hit on a step
+    put(w, st->tape_tail, TAPE_TRACKS);  // what's on the tape
+    for (int t = 0; t < TAPE_TRACKS; t++) {
+        const uint8_t on[3] = {st->tape_on[t].parts, st->tape_on[t].slot, st->tape_on[t].live};
+        put(w, on, 3);
+    }
 }
 
 static void get_some(Reader *r, uint32_t v[SEQ_STEPS_MAX]) {
@@ -256,7 +261,7 @@ static void decode(Reader *r, SaveState *st, int version) {
     st->muted = 0;
     for (int k = 0; k < MIX_STRIPS; k++) mixer_strip_default(&st->mix[k]);
     st->solo = 0;
-    for (int t = 0; t < TAPE_TRACKS; t++) st->tape_source[t] = TAPE_SRC_ALL;
+    for (int t = 0; t < TAPE_TRACKS; t++) st->tape_source[t] = TAPE_SRC_ALL, st->tape_on[t].slot = TAPE_ANY_SLOT;
     sampler_edit_default(&st->sample_edit);
     st->old_mic_macros = version < 10;
     get(r, st->params, sizeof(st->params));
@@ -323,7 +328,7 @@ static void decode(Reader *r, SaveState *st, int version) {
     if (version >= 9) {
         get(r, st->tape_source, sizeof(st->tape_source));
         for (int t = 0; t < TAPE_TRACKS; t++)
-            if (st->tape_source[t] < TAPE_SRC_ALL || st->tape_source[t] >= TAPE_SOURCES) r->ok = false;
+            if (st->tape_source[t] < TAPE_SRC_ALL || st->tape_source[t] >= MIX_STRIPS) r->ok = false;
     }
     if (version >= 10) {
         get(r, &st->sample_edit.start, sizeof(float));
@@ -427,6 +432,15 @@ static void decode(Reader *r, SaveState *st, int version) {
         for (int i = 0; i < SEQ_SLOTS; i++) get_some(r, st->slots[i].late);
         if (r->ok && r->pos < r->n)
             for (int i = 0; i < SEQ_SLOTS; i++) get_some(r, st->slots[i].again);
+        if (r->ok && r->pos < r->n) {
+            get(r, st->tape_tail, TAPE_TRACKS);
+            for (int t = 0; t < TAPE_TRACKS; t++) {
+                uint8_t on[3];
+                get(r, on, 3);
+                st->tape_on[t] = (TapeLabel){on[0], on[1] < SEQ_SLOTS ? on[1] : TAPE_ANY_SLOT, on[2]};
+                if (st->tape_tail[t] > TAPE_LOOP_MAX) st->tape_tail[t] = 0;
+            }
+        }
     }
 }
 

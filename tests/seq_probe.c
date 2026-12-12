@@ -742,33 +742,53 @@ int main(void) {
               "PUNCH-ins copy into a pattern's new bars");
     }
 
-    {   // seq_mute_next: silent from the pattern's next start, not before
+    {   // seq_play_once: the pattern, some of its parts, and it stops; and the tape's parts
         seq_init(record);
         seq_set_bpm(120);
         SeqPattern p = only_lane(1);
         memset(p.drums, 0, sizeof(p.drums));
         p.len = 16;
-        p.drums[0] = p.drums[14] = 1;
+        p.drums[0] = 1;
+        p.count = 2;
+        p.notes[0] = (SeqRollNote){4, 60, 1, 200, 0, 0};
+        p.notes[1] = (SeqRollNote){8, 60, 1, 200, 1, 0};
         seq_put_slot(0, &p);
+        seq_put_slot(1, &p);
+        const SeqArrangement arr = {.count = 2, .loop = true, .rows = {{0, 1, 0x20}, {1, 1, 1u << PARTS}}};
+        seq_set_arrangement(&arr);
+        seq_set_song(true);
+        seq_set_part_mute(1, true);
         s_nhits = 0;
+        seq_play_once(1u << 1, 2);
+        run(6.0);
+        int wrong = 0, ons = 0;
+        for (int i = 0; i < s_nhits; i++)
+            if (s_hits[i].vel > 0) ons++, wrong += s_hits[i].synth != part_synth(1);
+        check(ons == 2 && !wrong && !seq_status().playing && seq_status().song, "one part, twice round, muted or not, and it stops");
+        seq_set_part_mute(1, false);
+        SeqTaped tp = {{0}, {0}};
+        tp.parts[0] = 1u << 1;
+        tp.off[1] = 0x4;
+        seq_set_taped(&tp);
+        check(!seq_status().muted, "in a song with rows, they say what the tape plays");
+        seq_toggle_play();
+        run(1.0);
+        const int off0 = seq_clock().tapes_off;
+        run(2.0);
+        const int off1 = seq_clock().tapes_off, row = seq_status().arr_row;
+        seq_toggle_play();
+        check(off0 == 2 && off1 == 0 && row == 1, "...which tracks sit out, row by row");
+        seq_set_song(false);
+        seq_select_slot(0);
+        const int m0 = seq_status().muted;
+        seq_select_slot(1);
+        const int m1 = seq_status().muted;
         seq_toggle_play();
         run(0.5);
-        seq_mute_next(1u << PARTS);
-        run(1.4);  // step 14 is at 1.75 s
-        const int before = s_nhits;
-        const bool not_yet = !seq_status().muted;
-        run(2.0);
+        const int off = seq_clock().tapes_off;
         seq_toggle_play();
-        check(before == 2 && not_yet && s_nhits == 2 && seq_status().muted == 1u << PARTS,
-              "a mute can wait for the pattern to come round");
-        seq_set_part_mute(PARTS, false);
-        seq_toggle_play();
-        seq_mute_next(1u << PARTS);
-        seq_toggle_play();
-        seq_toggle_play();
-        run(2.5);
-        seq_toggle_play();
-        check(!seq_status().muted, "...and stopping forgets it");
+        check(m0 == 2 && m1 == 0 && off == 4, "...and on its own, each pattern has its own");
+        seq_set_taped(&(SeqTaped){{0}, {0}});
     }
 
     {   // A bar counted in before a recording; what's played as it ends is the first beat's.

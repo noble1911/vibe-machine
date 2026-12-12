@@ -457,7 +457,7 @@ static void paint_strip_cell(int column, int row) {
 
 static void press_button(SeqButton b) {
     switch (b) {
-        case SEQ_BTN_PLAY: seq_toggle_play(); break;
+        case SEQ_BTN_PLAY: start_pressed(); break;
         case SEQ_BTN_REC: g_app.rec_hold = 0; break;  // on release (a hold is QUANTIZE)
         case SEQ_BTN_BPM_DOWN: seq_set_bpm(g_app.seq.bpm - 1); break;
         case SEQ_BTN_BPM_UP: seq_set_bpm(g_app.seq.bpm + 1); break;
@@ -704,25 +704,32 @@ static void touch_begin(int x, int y) {
         return;
     }
     if (g_app.page == PAGE_TAPE) {
-        int hit = ui_hit_tape(x, y);
+        const int hit = ui_hit_tape(x, y);
         s_touch = TOUCH_IGNORE;
+        if (g_app.bounce_view && hit == TAPE_HIT_WINDOW) {
+            const int b = ui_hit_bounce(x, y);
+            const bool on = g_app.tape.used[g_app.bounce_track];
+            if (bounce_state(NULL) != BOUNCE_OFF) bounce_cancel();
+            else if (b >= BNC_HIT_ONTO) g_app.bounce_track = b - BNC_HIT_ONTO;
+            else if (b >= BNC_HIT_WHAT) g_app.bounce_src = b - BNC_HIT_WHAT < MIX_STRIPS ? b - BNC_HIT_WHAT : TAPE_SRC_ALL;
+            else if (b == BNC_HIT_GO || (b >= 0 && !on)) bounce_start();
+            else if (b >= 0) g_app.bounce_merge = b == BNC_HIT_MERGE;
+            return;
+        }
         if (g_app.tape_tools && hit == TAPE_HIT_WINDOW) {
             const int tool = ui_hit_tape_tools(x, y);
             if (tool >= TAPE_TOOL_USE) tape_bar_use(tool - TAPE_TOOL_USE);
             else if (tool == TAPE_TOOL_SAMPLE) tape_bar_to_sample();
             else if (tool == TAPE_TOOL_LOOP) tape_loop_next(g_app.tape.track);
-            else if (tool >= TAPE_TOOL_BOUNCE) bounce(tool - TAPE_TOOL_BOUNCE < TAPE_SOURCES ? tool - TAPE_TOOL_BOUNCE : TAPE_SRC_ALL);
+            else if (tool == TAPE_TOOL_SLOT && g_app.tape.used[g_app.tape.track]) tape_slot_toggle(g_app.tape.track);
+            else if (tool == TAPE_TOOL_BOUNCE) {
+                bounce_defaults();
+                g_app.bounce_view = true;
+            }
             return;
         }
-        // A track's source chip changes the source once that track is
-        // picked; until then it's just part of the sticker (pick / hold to wipe).
-        if (hit >= TAPE_HIT_SOURCE && hit - TAPE_HIT_SOURCE != g_app.tape.track)
-            hit = TAPE_HIT_TRACK + (hit - TAPE_HIT_SOURCE);
-        if (hit >= TAPE_HIT_SOURCE) {  // ALL -> DRUMS -> PART 1 -> 2 -> 3 -> ALL
-            tape_source_next(hit - TAPE_HIT_SOURCE);
-        } else if (hit >= TAPE_HIT_MUTE) {
-            int k = hit - TAPE_HIT_MUTE;
-            tape_mute(k, !g_app.tape.muted[k]);
+        if (hit >= TAPE_HIT_MUTE) {
+            tape_mute_toggle(hit - TAPE_HIT_MUTE);
         } else if (hit >= TAPE_HIT_TRACK) {
             g_app.tape_hold_track = hit - TAPE_HIT_TRACK;
             s_tape_hold_frames = 0;
@@ -735,7 +742,9 @@ static void touch_begin(int x, int y) {
         } else if (hit == TAPE_HIT_SPEED) {
             s_touch = TOUCH_TAPE_SPEED;
         } else if (hit == TAPE_HIT_TOOLS) {
-            g_app.tape_tools = !g_app.tape_tools;
+            if (bounce_state(NULL) != BOUNCE_OFF) bounce_cancel();
+            if (g_app.bounce_view) g_app.bounce_view = false;  // (back to the tools)
+            else g_app.tape_tools = !g_app.tape_tools;
         } else if (hit != TAPE_HIT_NONE) {
             tape_button(hit);
         }

@@ -67,13 +67,12 @@ static void *audio(void *arg) {
     while (!s_quit) {
         static int16_t out[1024];
         const int frames = engine_block_frames();
-        mixer_keep_strips(tape_strip_sources());
         memcpy(out, engine_render_block(safe_point), (size_t)frames * 4);
         tape_clock(s_clk.bpm, s_clk.playing, s_clk.fired, s_clk.step, s_clk.bars);
-        const float *strips[TAPE_SOURCES];
-        for (int k = 0; k < TAPE_SOURCES; k++) strips[k] = mixer_strip_block(k);
+        if (s_clk.over) tape_song_over();
+        tape_row(s_clk.tapes_off, s_clk.top ? TAPE_ROW_TOP : s_clk.row ? TAPE_ROW_START : TAPE_ROW_SAME);
         tape_play_block(out, frames, engine_sample_rate());
-        tape_record_block(out, strips, frames);
+        tape_record_block(out, frames);
         mix_play_block(out, frames, engine_sample_rate());
         click_block(out, frames, engine_sample_rate(), &s_clk);
         pthread_mutex_lock(&s_m);
@@ -254,8 +253,25 @@ int main(void) {
     CHECK(seq_len(&g_app.pattern) == 32 && part_notes(1) > 10, "a two-bar bassline makes it two bars");
     CHECK(g_app.pattern.drums[16] == g_app.pattern.drums[0] && part_notes(0) == 2 * count_notes(&before, 0), "...and the rest repeats");
     CHECK(!strcmp(sound_get(g_app.sound)->name, "SQUELCH"), "...with its sound");
+    CHECK(groove_here(1) == GROOVES + GROOVE_BASS * GROOVES_PER_KIND + 1 && groove_here(0) < 0 && groove_here(2) < 0 && groove_here(PARTS) < 0,
+          "it's the one shown on that part, and nothing on the others");
+    g_app.groove_sounds = false;  // (part 1 keeps its own: checked at the end)
+    switch_part(0);
+    seq_set_bars(1);
+    groove_pick(1, GROOVE_BASS * GROOVES_PER_KIND);
+    run(1);
+    const int first = groove_here(0);
+    switch_part(1);
+    groove_pick(1, GROOVE_BASS * GROOVES_PER_KIND + 1);
+    run(1);
+    CHECK(first >= 0 && groove_here(0) == first && groove_here(1) >= 0, "a longer one on another part: the first is still itself");
     undo_step(false);
     run(1);
+    undo_step(false);
+    run(1);
+    undo_step(false);
+    run(1);
+    CHECK(groove_here(1) < 0, "...undone, it isn't");
     CHECK(seq_len(&g_app.pattern) == 16, "...undone, it's one bar again");
 
     // The song's rows.
@@ -290,31 +306,65 @@ int main(void) {
     run(2);
     CHECK(!g_app.seq.playing, "it stops");
 
-    // BOUNCE: the drums become audio on the tape and carry on from there.
+    // BOUNCE: the drums become audio on the tape, and play from there.
     {
         seq_set_bpm(240);  // a bar a second
-        seq_set_part_mute(0, true), seq_set_part_mute(1, true), seq_set_part_mute(2, true);
+        arr = (SeqArrangement){.count = 2, .rows = {{0, 2, 0}, {1, 1, 0}}};
+        seq_set_arrangement(&arr);
         run(2);
-        int t = -1;
-        CHECK(bounce_state(MIX_DRUMS, NULL) == BOUNCE_LIVE, "the drums are live");
-        bounce(MIX_DRUMS);
+        CHECK(bounce_state(NULL) == BOUNCE_OFF && !g_app.seq.muted && !bounce_empty(MIX_DRUMS), "the drums are live");
+        g_app.mode = PLAY_DRUM;
+        bounce_defaults();
+        g_app.mode = PLAY_NOTE;
+        CHECK(g_app.bounce_src == MIX_DRUMS && g_app.bounce_track == 0, "a bounce offers them, and the first free track");
+        bounce_start();
+        run(5);
+        CHECK(bounce_state(NULL) == BOUNCE_READY && !mix_audible(0) && mix_audible(MIX_DRUMS), "it waits for silence, with just them on");
+        for (int k = 0; k < 220 && bounce_state(NULL) != BOUNCE_REC; k++) run(1);
+        float at;
         run(30);
-        CHECK(g_app.seq.playing && bounce_state(MIX_DRUMS, &t) == BOUNCE_WAIT, "a bounce starts it playing, and waits");
-        run(60);
-        CHECK(bounce_state(MIX_DRUMS, NULL) == BOUNCE_REC && g_app.tape.recording, "...records the next time round");
-        run(60);
-        CHECK(bounce_state(MIX_DRUMS, NULL) == BOUNCE_ON_TAPE && ((g_app.seq.muted >> MIX_DRUMS) & 1u) && !g_app.tape.recording,
-              "...then the live drums are muted (%s)", g_app.notice);
-        CHECK(g_app.tape.loop[t] == 1 && g_app.tape.source[t] == MIX_DRUMS, "...and the tape loops their bar");
+        CHECK(bounce_state(&at) == BOUNCE_REC && at > 0.3f && at < 0.7f && g_app.seq.playing, "...plays the pattern once (%.2f)", at);
+        for (int k = 0; k < 600 && bounce_state(NULL) != BOUNCE_OFF; k++) run(1);
+        char what[24];
+        run(2);
+        tape_label(0, what, sizeof(what));
+        CHECK(!g_app.seq.playing && !g_app.tape.playing && g_app.tape.used[0] && g_app.tape.loop[0] == 1 && !strcmp(what, "DRUMS"),
+              "...and stops, with %s on the tape (%s)", what, g_app.notice);
+        CHECK(((g_app.seq.muted >> MIX_DRUMS) & 1u) && part_on_tape(MIX_DRUMS) == 0, "the live ones are off");
+        seq_get_arrangement(&got);
+        CHECK(got.rows[0].mutes == 1u << PARTS && got.rows[1].mutes == 0x10, "the song's rows know: the tape in the first, live in the other");
+        start_pressed();
+        run(5);
         const float taped = run(60);
-        tape_mute(t, true);
-        run(5);
-        const float off = run(60);
-        tape_mute(t, false);
-        CHECK(taped > 300 && taped > off * 3, "they're heard from the tape (%.0f, without %.0f)", taped, off);
+        tape_mute_toggle(0);
+        run(2);
+        CHECK(!((g_app.seq.muted >> MIX_DRUMS) & 1u), "the track muted, they're live again");
+        tape_mute_toggle(0);
+        mix_mute(MIX_DRUMS);
+        run(2);
+        CHECK(!g_app.tape.muted[0] && !((g_app.seq.muted >> MIX_DRUMS) & 1u), "unmuted on MIX, both play");
+        tape_mute_toggle(0), tape_mute_toggle(0);
+        run(2);
+        CHECK(g_app.tape.playing && taped > 100, "they're heard from the tape (%.0f)", taped);
+        start_pressed();
+        run(30);
+        CHECK(!g_app.tape.playing && !g_app.seq.playing, "both stop together");
+        // The song, to its end: three bars, and everything stops.
+        song_play();
+        run(30);
+        SongPos pos;
+        CHECK(song_pos(&pos) && pos.row == 0 && pos.bars == 3 && pos.bar == 0 && pos.next == 1 && g_app.tape.playing, "the song plays, row 1 of %d", pos.rows);
+        run(105);
+        CHECK(song_pos(&pos) && pos.row == 1 && pos.bar == 2 && pos.next == -1, "...row 2, the last (bar %d)", pos.bar + 1);
+        run(90);
+        CHECK(!g_app.seq.playing && !g_app.tape.playing && !song_pos(&pos), "it ends, and the tape with it");
+        pattern_slot(0);
+        run(2);
+        CHECK(!g_app.seq.song && g_app.seq.slot == 0, "a pattern's button goes back to it: %s", g_app.notice);
+
+        CHECK(g_app.tape.bpm == 240, "the tape knows its tempo");
         seq_set_bpm(120);
-        run(5);
-        CHECK(g_app.tape.bpm == 240, "the tape remembers its tempo");
+        run(2);
         CHECK(tape_bar_to_sample() && !strcmp(g_app.tape_sample, "TAPE 1 BAR 1"), "its bar saved as a sample: %s", g_app.tape_sample);
         CHECK(tape_bar_to_sample() && !strcmp(g_app.tape_sample, "TAPE 1 BAR 1-2"), "...and again, next to it");
         const int part = g_app.part, sound = g_app.parts[2].sound;
@@ -323,28 +373,35 @@ int main(void) {
               "...onto part 3, as long as it is at this tempo (%.2f s)", g_app.part_sample_secs[2]);
         select_sound(sound);
         switch_part(part);
-        bounce(MIX_DRUMS);
-        run(2);
-        CHECK(bounce_state(MIX_DRUMS, NULL) == BOUNCE_LIVE && !((g_app.seq.muted >> MIX_DRUMS) & 1u) && g_app.tape.muted[t], "live again");
-        // Stopping half way leaves nothing behind.
-        bounce(MIX_DRUMS);
-        run(5);
-        start_pressed();
-        run(5);
-        CHECK(!g_app.tape.used[t] && bounce_state(MIX_DRUMS, NULL) == BOUNCE_LIVE && !g_app.tape.bounce, "stopped, a bounce leaves nothing");
-        bounce(1);
-        run(2);
-        const bool nothing = part_notes(1) == 0;
-        CHECK(nothing == !g_app.tape.bounce, "a part with no notes has nothing to bounce");
-        if (!nothing) bounce(1);
-        if (g_app.seq.playing) start_pressed();
-        run(2);
-        // For the song: a taped loop that comes back with it.
         seq_set_bpm(240);
-        bounce(TAPE_SRC_ALL);
-        run(150);
-        CHECK(bounce_state(TAPE_SRC_ALL, &t) == BOUNCE_ON_TAPE && (g_app.seq.muted & 0xF) == 0xF, "everything onto the tape");
-        start_pressed();
+        // Part 1 onto the same track, merged.
+        seq_roll_add(0, 0, 60, 2, 200);
+        run(2);
+        g_app.bounce_src = 0, g_app.bounce_track = 0, g_app.bounce_merge = true;
+        const uint32_t gen = tape_track_generation(0);
+        bounce_start();
+        for (int k = 0; k < 220 && bounce_state(NULL) != BOUNCE_REC; k++) run(1);
+        run(10);
+        start_pressed();  // stopped half way
+        run(5);
+        CHECK(tape_track_generation(0) == gen && bounce_state(NULL) == BOUNCE_OFF && !g_app.seq.playing, "stopped, a bounce leaves the tape as it was");
+        bounce_start();
+        for (int k = 0; k < 900 && (k < 5 || bounce_state(NULL) != BOUNCE_OFF); k++) run(1);
+        tape_label(0, what, sizeof(what));
+        CHECK(!strcmp(what, "DRUMS + PART 1") && part_on_tape(0) == 0 && part_on_tape(MIX_DRUMS) == 0, "merged: %s (%s)", what, g_app.notice);
+        // Everything, instead of it: for the song that's saved below.
+        g_app.bounce_src = TAPE_SRC_ALL, g_app.bounce_merge = false;
+        bounce_start();
+        for (int k = 0; k < 900 && (k < 5 || bounce_state(NULL) != BOUNCE_OFF); k++) run(1);
+        run(2);
+        tape_label(0, what, sizeof(what));
+        CHECK(!strcmp(what, "EVERYTHING") && (g_app.seq.muted & 0xF) == 0xF, "everything onto the tape (%s)", g_app.notice);
+        pattern_slot(1);
+        run(2);
+        CHECK(!g_app.seq.muted, "...but pattern B is as it was");
+        pattern_slot(0);
+        arr.count = 0;
+        seq_set_arrangement(&arr);
         run(2);
     }
 
@@ -364,7 +421,7 @@ int main(void) {
     run(4);
     CHECK(g_app.seq.bpm == 97 && g_app.key_root == 5 && g_app.key_scale == 1, "its tempo and key are back");
     CHECK(fabsf(g_app.mix[1].level - 0.3f) < 0.01f, "its mix is back");
-    CHECK(g_app.tape.bpm == 240 && bounce_state(TAPE_SRC_ALL, NULL) == BOUNCE_ON_TAPE && g_app.tape.loop[0] == 1,
+    CHECK(g_app.tape.bpm == 240 && part_on_tape(0) == 0 && g_app.tape.loop[0] == 1 && g_app.tape.tail[0] == 1,
           "its tape is back, at its tempo and looping");
     CHECK(g_app.parts[0].sound == 2 && cell_on(5, 3) == !was, "its sounds and pattern are back");
 

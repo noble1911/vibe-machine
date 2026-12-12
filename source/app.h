@@ -85,7 +85,6 @@ typedef struct {
     float clear_hold_t;         // 0..1 progress of holding ✕ (undo)
     bool groove_view;           // SEQ: the library of ready-made patterns (hold the dice), over the rest
     int groove_genre;           // ...the genre it shows
-    int groove_sel[4];          // ...the last one picked of each GrooveKind (genre * GROOVES + i), or -1
     bool groove_sounds;         // ...picking one also picks the sound (or the kit) it was written for
     bool quant_view;            // SEQ: the QUANTIZE sheet (hold REC)
     int rec_hold;               // frames REC has been held (hold: that sheet), or -1
@@ -146,9 +145,14 @@ typedef struct {
     TapeStatus tape;            // read back from the tape each frame
     bool tape_armed;            // TAPE's record is armed (it records while the tape plays)
     bool tape_link;             // tape PLAY / REWIND also drive the sequencer
+    TapeLabel tape_on[TAPE_TRACKS];  // what's on each track
+    int bounce_src;             // the BOUNCE sheet: a part, MIX_DRUMS or TAPE_SRC_ALL...
+    int bounce_track;           // ...the track it goes to...
+    bool bounce_merge;          // ...and, if there's something on that, together with it
     int tape_hold_track;        // track sticker being held (to clear), or -1
     float tape_hold;            // 0..1 progress of that hold
-    bool tape_tools;            // TAPE shows its tools sheet (bounce, loop, sample)
+    bool tape_tools;            // TAPE shows its tools sheet (loop, sample...)
+    bool bounce_view;           // ...or the BOUNCE one, over it
     char tape_sample[SONG_NAME_MAX + 1];  // the bar last saved as a sample ("" = none): tape_bar_use()
 
     // Songs

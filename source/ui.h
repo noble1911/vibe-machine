@@ -125,10 +125,11 @@ typedef enum {
 #define ARR_HEAD_Y 26
 #define ARR_HEAD_H 15
 #define ARR_END_X 4
-#define ARR_END_W 56
-#define ARR_MUTE_X0 160
-#define ARR_MUTE_W 22
-#define ARR_MUTE_PITCH 24
+#define ARR_END_W 50
+#define ARR_MUTE_X0 115   // who plays in the picked row: the parts, the drums, the tape's tracks
+#define ARR_MUTE_W 16
+#define ARR_MUTE_PITCH 17
+#define ARR_WHO (PARTS + 1 + TAPE_TRACKS)
 #define ARR_DEL_X 258
 #define ARR_DEL_W 34
 #define ARR_X0 4
@@ -142,8 +143,9 @@ typedef enum {
     ARR_HIT_NONE = -1,
     ARR_HIT_END,
     ARR_HIT_DEL,
-    ARR_HIT_MUTE,                // + part (PARTS = drums)
-    ARR_HIT_CELL = ARR_HIT_MUTE + PARTS + 1,  // + row
+    ARR_HIT_CLOSE,
+    ARR_HIT_MUTE,                // + part (PARTS = drums; SEQ_ARR_TAPE + t: a tape track)
+    ARR_HIT_CELL = ARR_HIT_MUTE + ARR_WHO,  // + row
 } ArrHit;
 
 // SEQ page, the library of ready-made patterns (hold the dice): its tabs,
@@ -370,7 +372,7 @@ typedef enum {
 #define TAPE_TRK_H 24
 #define TAPE_TRK_PITCH 27
 #define TAPE_MUTE_W 20
-#define TAPE_SRC_DX 15   // source chip (ALL / DRUMS / PART n), from the sticker's left
+#define TAPE_SRC_DX 15   // what's on it, from the sticker's left
 #define TAPE_SRC_W 37
 #define TAPE_LINK_Y 136
 #define TAPE_LINK_H 22
@@ -387,6 +389,11 @@ typedef enum {
 #define TAPE_TOOL_Y 31
 #define TAPE_TOOL_ROW 24
 #define TAPE_TOOL_H 19
+#define BNC_MERGE_W 58       // the bounce sheet's last row
+#define BNC_REPLACE_X (TAPE_TOOL_X + 61)
+#define BNC_REPLACE_W 66
+#define BNC_GO_X (TAPE_TOOL_X + 130)
+#define BNC_GO_W 53
 #define TAPE_BTN_Y 110
 #define TAPE_BTN_H 22
 #define TAPE_REW_X 82
@@ -515,7 +522,6 @@ typedef enum {
     TAPE_HIT_TOOLS,
     TAPE_HIT_TRACK,  // + track index
     TAPE_HIT_MUTE = TAPE_HIT_TRACK + TAPE_TRACKS,  // + track index
-    TAPE_HIT_SOURCE = TAPE_HIT_MUTE + TAPE_TRACKS,  // + track index
 } TapeHit;
 
 typedef enum {
@@ -614,11 +620,22 @@ int ui_hit_tape(int x, int y);
 // The open TOOLS sheet.
 enum {
     TAPE_TOOL_NONE = -1,
-    TAPE_TOOL_BOUNCE,  // + part 0..2, MIX_DRUMS, then everything
-    TAPE_TOOL_LOOP = TAPE_TOOL_BOUNCE + TAPE_SOURCES + 1,
+    TAPE_TOOL_BOUNCE,  // open the bounce sheet
+    TAPE_TOOL_LOOP,
+    TAPE_TOOL_SLOT,    // plays with its pattern <-> with all
     TAPE_TOOL_SAMPLE,
     TAPE_TOOL_USE,     // + part
 };
+// ...and the BOUNCE sheet: what, onto which track, and how.
+enum {
+    BNC_HIT_NONE = -1,
+    BNC_HIT_MERGE,
+    BNC_HIT_REPLACE,
+    BNC_HIT_GO,
+    BNC_HIT_WHAT,  // + part 0..2, MIX_DRUMS, then everything
+    BNC_HIT_ONTO = BNC_HIT_WHAT + MIX_STRIPS + 1,  // + track
+};
+int ui_hit_bounce(int x, int y);
 int ui_hit_tape_tools(int x, int y);  // a TapeHit (tracks / mutes offset by index)
 float ui_tape_speed_at(int x);  // speed strip position -> -2..2 (snaps to -1, 0, 1)
 // The TAPE page shows REC armed and the speed knob from these.

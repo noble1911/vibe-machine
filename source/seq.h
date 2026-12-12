@@ -109,8 +109,9 @@ static inline int seq_bars(const SeqPattern *p) { return seq_len(p) / SEQ_STEPS;
 typedef struct {
     uint8_t slot;   // 0..SEQ_SLOTS-1
     uint8_t reps;   // 1..SEQ_ARR_REPS_MAX bars
-    uint8_t mutes;  // bit n = part n silent in this row; bit PARTS = the drums
+    uint8_t mutes;  // bit n = part n silent in this row; bit PARTS = the drums; bit SEQ_ARR_TAPE + t = tape track t
 } SeqArrRow;
+#define SEQ_ARR_TAPE 4
 typedef struct {
     uint8_t count;
     bool loop;      // at the end: start again (true) or stop (false)
@@ -129,6 +130,8 @@ typedef struct {
     float swing;     // 0..SEQ_SWING_MAX
     uint8_t used;    // bit n = slot n has something in it
     uint8_t muted;   // bit n = part n is muted; bit PARTS = the drums
+    uint8_t muted_by_hand;  // ...those muted with seq_set_part_mute...
+    uint8_t taped;   // ...and those the tape plays instead (but not in a song with rows: they say)
     int arr_row;     // arrangement row playing (SONG mode with an arrangement), else -1
     int arr_rep;     // which repeat of it (0-based)
     uint32_t ends;   // bumps each time an arrangement plays to its end and stops
@@ -172,6 +175,9 @@ typedef struct {
     bool recording;
     int count;               // counting in: beats to go (4..1), else 0 (`playing` is false meanwhile)...
     bool counted;            // ...and one of them starts in this block
+    uint8_t tapes_off;       // tape tracks silent in this pattern or row of the song (bit t)
+    bool row, top;           // another pattern or row starts in this block; ...the song's first
+    bool over;               // it stopped by itself in this block: the end of the song
 } SeqClock;
 SeqClock seq_clock(void);
 
@@ -186,10 +192,16 @@ void seq_set_song(bool on);
 void seq_set_arrangement(const SeqArrangement *a);
 void seq_get_arrangement(SeqArrangement *out);
 void seq_set_part_mute(int part, bool muted);  // part PARTS = the drums
-// Mute these parts as well (bit n = part n, bit PARTS = the drums) exactly
-// when the pattern next starts again: something else (the tape) takes over
-// on that beat. 0, or stopping, forgets it.
-void seq_mute_next(uint8_t parts);
+// What the tape does in each pattern: the parts (same bits) it plays in place
+// of the live ones, and the tracks (bit t) that keep out of it. In a song the
+// rows say that for themselves.
+typedef struct {
+    uint8_t parts[SEQ_SLOTS], off[SEQ_SLOTS];
+} SeqTaped;
+void seq_set_taped(const SeqTaped *t);
+// Play the current slot from its top `times` times, just these parts of it
+// (whatever is muted, and SONG or not), and stop. From stopped.
+void seq_play_once(uint8_t parts, int times);
 void seq_clear(void);                       // the current slot
 void seq_reset(void);  // a new song: empty slots, starter groove in A, no swing / song
 void seq_set_pattern(const SeqPattern *p);  // the current slot
