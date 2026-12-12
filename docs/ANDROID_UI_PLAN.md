@@ -94,6 +94,7 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 - [x] Top bar, tracks, sound stepper, octave.
 - [x] Drum pads: pick the DRUMS track.
 - [x] Chord pads as an option (CHORDS).
+- [x] The top screen's scene in the visualiser, and full screen for performing.
 - [ ] Release an APK (v0.3.0-beta) and get the user's feedback on a phone.
 
 ### 4. Pattern page
@@ -134,6 +135,10 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 
 ## Log
 
+- 2026-12-12: from the user's first look: the pads have the 3DS keys' colours
+  and turning shapes again; the visualiser is the 3DS's top screen
+  (`ui_draw_scene`) and fills the screen when tapped; the key strip is the same
+  on every page that has it (`pads_strip` cuts it off the page first).
 - 2026-12-12: steps 2 to 9 built: every page is the phone's own, so there was
   never a need to show a 3DS page in a tab. Names use a keyboard drawn in C,
   not Android's (no JNI, and it matches). Three parts and DRUMS are one list

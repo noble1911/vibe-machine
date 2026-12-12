@@ -65,9 +65,27 @@ static R pad_cell(R r, int cols, int rows, int c, int up) {
     return rect(r.x + c * w, r.y + (rows - 1 - up) * h, w, h);
 }
 
+// Each pad's shape (none of them round, or you couldn't see it turn): it turns slowly, spins while its note sounds, and winds
+// down again after.
+#define SHAPES 64
+static struct {
+    float angle, speed;
+} s_shape[SHAPES];
+static void pad_shape(int n, uint8_t kind, float cx, float cy, float size, uint32_t face, uint32_t lit_rgb, bool on) {
+    const Theme *t = ui_theme();
+    n &= SHAPES - 1;
+    const float idle = n & 1 ? -0.012f : 0.012f;
+    if (on) s_shape[n].speed = 0.16f;
+    else s_shape[n].speed += (idle - s_shape[n].speed) * 0.04f;
+    s_shape[n].angle += s_shape[n].speed;
+    Motif m = {.x = cx, .y = cy, .angle = n * 0.7f + s_shape[n].angle, .size = size, .kind = kind, .seed = (uint32_t)n * 977u};
+    m.rgb = on ? lit_rgb : rgb_lerp(face, ink_on(t, face), 0.4f);  // (opaque: its pieces overlap)
+    motif_draw(&m, 0, on ? 1.2f : 1.0f + 0.06f * ui_bump(), 0xFF, t->ink, on ? 3 : 0);
+}
+
 // Degrees `first`... from the bottom left, along each row and then up.
 static void note_pads(int id, R r, int cols, int rows, int first) {
-    static const uint8_t kMotif[7] = {MO_TRI, MO_RING, MO_BOLT, MO_SQUIGGLE, MO_TRI_STRIPED, MO_CIRCLE, MO_ZIGZAG};
+    static const uint8_t kMotif[7] = {MO_TRI, MO_CROSS, MO_BOLT, MO_SQUIGGLE, MO_TRI_STRIPED, MO_TRI_OUTLINE, MO_ZIGZAG};
     const Theme *t = ui_theme();
     follow();
     Finger *f;
@@ -93,31 +111,30 @@ static void note_pads(int id, R r, int cols, int rows, int first) {
         const R cell = pad_cell(r, cols, rows, c, up);
         burst(cell.x + cell.w / 2, cell.y + cell.h / 2, g_phone.chords ? 6 : 4, 15);
     }
-    const uint32_t base = track_rgb(g_app.part);
     const int oct = scale_len();
     for (int n = 0; n < cols * rows; n++) {
         const int degree = first + n, pitch = music_degree_note(degree), in = ((degree % oct) + oct) % oct;
         const R cell = pad_cell(r, cols, rows, n % cols, n / cols), p = {cell.x, cell.y, cell.w - 4, cell.h - 4};
         const bool on = (n < 64 && down[n]) || (!g_phone.chords && sounding(pitch));
-        // The key's root stands out; the rest shade towards the card colour.
-        uint32_t face = in == 0 ? base : rgb_lerp(base, t->card, in & 1 ? 0.62f : 0.48f);
-        if (on) face = rgb_lerp(t->pal[(g_app.part * 2 + 2) % THEME_PALETTE], 0xFFFFFF, 0.25f);
+        // A colour each, as on the 3DS's keys, the first one only for the key's
+        // root. A pad that sounds turns into a white card.
+        const uint32_t own = t->pal[in == 0 ? 0 : 1 + (in - 1) % (THEME_PALETTE - 1)], face = on ? t->card : own;
         card(p, face, on);
         const u32 ink = opaque(ink_on(t, face));
         const float d = on ? 2 : 0, cx = p.x + (p.w - 3) / 2 + d, cy = p.y + (p.h - 3) / 2 + d, s = fminf(p.w, p.h);
         if (p.h > 70 && p.w > 50) {
-            Motif m = {.x = cx, .y = cy + s * 0.14f, .angle = on ? g_tick * 0.1f : 0.35f * in, .size = s * 0.2f, .kind = kMotif[in % 7],
-                       .rgb = rgb_lerp(face, ink_on(t, face), 0.22f), .seed = 9};
-            motif_draw(&m, 0, on ? 1.25f : 1.0f, 0xFF, 0, 0);
+            pad_shape(n, kMotif[in % 7], cx, cy + s * 0.1f, s * 0.26f, face, own, on);
             text(p.x + 9 + d, p.y + 17 + d, 18, ink, LEFT, p.w - 14, g_phone.chords ? music_chord_label(degree) : music_note_name(pitch));
         } else {
-            text(cx, cy, 14, ink, CENTER, p.w - 8, g_phone.chords ? music_chord_label(degree) : music_note_name(pitch));
+            const bool room = p.h > 44;
+            if (room) pad_shape(n, kMotif[in % 7], cx, p.y + p.h * 0.64f + d, s * 0.21f, face, own, on);
+            text(cx, room ? p.y + 13 + d : cy, room ? 12 : 14, ink, CENTER, p.w - 8, g_phone.chords ? music_chord_label(degree) : music_note_name(pitch));
         }
     }
 }
 
 static void drum_pads(int id, R r, int cols, int rows) {
-    static const uint8_t kMotif[DRUM_LANES] = {MO_CIRCLE, MO_TRI_STRIPED, MO_CROSS, MO_RING, MO_BOLT, MO_BAR, MO_TRI, MO_DOTS};
+    static const uint8_t kMotif[DRUM_LANES] = {MO_TRI_OUTLINE, MO_TRI_STRIPED, MO_CROSS, MO_SQUIGGLE, MO_BOLT, MO_ZIGZAG, MO_TRI, MO_DOTS};
     const Theme *t = ui_theme();
     Finger *f;
     while ((f = claim(id, r))) {
@@ -134,24 +151,24 @@ static void drum_pads(int id, R r, int cols, int rows) {
     for (int lane = 0; lane < DRUM_LANES && lane < cols * rows; lane++) {
         const R cell = pad_cell(r, cols, rows, lane % cols, lane / cols), p = {cell.x, cell.y, cell.w - 4, cell.h - 4};
         const bool on = g_app.drum_flash[lane] > 0;
-        uint32_t face = t->pal[(lane + lane / 2) % THEME_PALETTE];
-        if (on) face = rgb_lerp(face, 0xFFFFFF, 0.6f);
+        const uint32_t own = t->pal[(lane + lane / 2) % THEME_PALETTE], face = on ? t->card : own;
         card(p, face, on);
         const u32 ink = opaque(ink_on(t, face));
         const float d = on ? 2 : 0, cx = p.x + (p.w - 3) / 2 + d, cy = p.y + (p.h - 3) / 2 + d, s = fminf(p.w, p.h);
         if (p.h > 70) {
-            Motif m = {.x = cx, .y = cy + s * 0.08f, .angle = 0.2f, .size = s * 0.24f, .kind = kMotif[lane],
-                       .rgb = rgb_lerp(face, ink_on(t, face), 0.25f), .seed = 5};
-            motif_draw(&m, 0, on ? 1.3f : 1.0f, 0xFF, 0, 0);
+            pad_shape(lane, kMotif[lane], cx, cy + s * 0.04f, s * 0.27f, face, own, on);
             text(p.x + 9 + d, p.y + 17 + d, 16, ink, LEFT, p.w - 14, drum_lane_name(lane));
             text(p.x + 9 + d, p.y + p.h - 16 + d, 11, ink, LEFT, p.w - 18, drum_lane_sample_name(&g_app.kit, lane));
         } else {
-            text(cx, cy, 13, ink, CENTER, p.w - 8, drum_lane_name(lane));
+            const bool room = p.h > 44;
+            if (room) pad_shape(lane, kMotif[lane], cx, p.y + p.h * 0.64f + d, s * 0.21f, face, own, on);
+            text(cx, room ? p.y + 13 + d : cy, room ? 11 : 13, ink, CENTER, p.w - 8, drum_lane_name(lane));
         }
     }
 }
 
-void pads_strip(R r) {
+void pads_strip(R *page) {
+    const R r = cut_bottom(page, g_phone.wide ? 56 : 64, GAP);
     if (g_phone.track == DRUMS) drum_pads(ID(0), r, DRUM_LANES, 1);
     else note_pads(ID(0), r, r.w > 600 ? 15 : 8, 1, scale_len() * g_app.octave);
 }

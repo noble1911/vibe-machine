@@ -24,6 +24,7 @@
 
 #include <android/asset_manager.h>
 #include <android/log.h>
+#include <android/window.h>
 #include <android_native_app_glue.h>
 #include <errno.h>
 #include <math.h>
@@ -593,6 +594,21 @@ float platform_dp(void) {
 }
 
 ANativeActivity *platform_activity(void) { return s_app ? s_app->activity : NULL; }
+
+void platform_stage(bool on) {
+    ANativeActivity *act = platform_activity();
+    JNIEnv *env = NULL;
+    if (!act) return;
+    ANativeActivity_setWindowFlags(act, on ? AWINDOW_FLAG_KEEP_SCREEN_ON : 0, on ? 0 : AWINDOW_FLAG_KEEP_SCREEN_ON);
+    if ((*act->vm)->AttachCurrentThread(act->vm, &env, NULL) != JNI_OK) return;
+    if ((*env)->PushLocalFrame(env, 4) == 0) {
+        jmethodID set = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, act->clazz), "setRequestedOrientation", "(I)V");
+        if (set) (*env)->CallVoidMethod(env, act->clazz, set, on ? 11 : 13);  // userLandscape : fullUser
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);  // (then it stays as you hold it)
+        (*env)->PopLocalFrame(env, NULL);
+    }
+    (*act->vm)->DetachCurrentThread(act->vm);
+}
 
 // What the window's edges lose to the camera's cutout and the gesture bar.
 // The system says (API 28+), through Java; asked once a layout.

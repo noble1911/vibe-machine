@@ -297,6 +297,7 @@ static void draw_scope(const int16_t *scope, float eye) {
         for (int i = 0; i + step < SCOPE_POINTS; i += step) {
             float ya = y0 - scope[i] / 32768.0f * amp, yb = y0 - scope[i + step] / 32768.0f * amp;
             C2D_DrawLine(i * sx + dx + off, ya + off, c, (i + step) * sx + dx + off, yb + off, c, 3.0f, 0.5f);
+            if (sh_big()) sh_circle(i * sx + dx + off, ya + off, 1.5f, c);
         }
     }
 }
@@ -657,7 +658,7 @@ static void draw_notice(const AppState *app) {
     ui_text(TOP_W / 2.0f, y + 5.5f, 0.46f, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter, "%s", app->notice);
 }
 
-void ui_draw_top(const AppState *app, const AudioStats *stats, const int16_t *scope, float eye) {
+void ui_draw_scene(const AppState *app, const int16_t *scope, float eye) {
     if (ui_theme()->sunset)
         draw_sunset(eye);
     else
@@ -666,6 +667,10 @@ void ui_draw_top(const AppState *app, const AudioStats *stats, const int16_t *sc
     draw_bursts(eye);
     draw_fx_overlay(app);
     draw_punch_overlay(app, eye);
+}
+
+void ui_draw_top(const AppState *app, const AudioStats *stats, const int16_t *scope, float eye) {
+    ui_draw_scene(app, scope, eye);
     draw_hud(app, stats);
     draw_caption(app);
     draw_notice(app);

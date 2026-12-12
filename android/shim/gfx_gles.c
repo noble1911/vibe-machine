@@ -334,6 +334,13 @@ void gfx_android_begin_phone(float k) {
     s_k = k;
 }
 
+// (The vertices are already in pixels, so nothing needs flushing.)
+void gfx_android_view(float x, float y, float k) {
+    s_ox += x * s_k;
+    s_oy += y * s_k;
+    s_k *= k;
+}
+
 void gfx_android_clip(float x, float y, float w, float h) {
     if (!s_drawing) return;
     flush();

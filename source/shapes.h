@@ -14,6 +14,7 @@ void sh_quad(float x0, float y0, float x1, float y1, float x2, float y2, float x
 
 // How many pixels a unit is (1 on the 3DS): curves get sides to match.
 void sh_detail(float pixels_per_unit);
+bool sh_big(void);  // drawn big enough to see the joints between thick lines (never on the 3DS)
 
 void sh_circle(float x, float y, float r, u32 c);
 void sh_ring(float x, float y, float r, float thick, u32 c);

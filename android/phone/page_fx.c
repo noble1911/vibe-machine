@@ -139,7 +139,7 @@ static uint32_t punch_rgb(int k) { return ui_theme()->pal[(k * 3 + k / 4) % THEM
 static void punch(R r) {
     static int on_pad[FINGERS];
     const Theme *t = ui_theme();
-    const int cols = 4, rows = 4, id = ID(0), off = page_step(0);
+    const int cols = g_phone.wide ? 8 : 4, rows = PUNCH_COUNT / cols, id = ID(0), off = page_step(0);
     R steps = cut_bottom(&r, g_phone.wide ? 40 : 46, GAP);
     const float w = r.w / cols, h = r.h / rows;
     Finger *f;
@@ -199,7 +199,7 @@ static void punch(R r) {
 
 void page_fx(R r) {
     const Theme *t = ui_theme();
-    if (!g_app.fx_punch || g_phone.wide) track_row(&r);
+    track_row(&r);
     const R top = cut_top(&r, 42, GAP);
     const bool hold = g_app.fx_punch ? g_app.punch_hold : g_app.fx_hold;
     if (button_now(ID(2), col(top, 3, 2, GAP), t->pal[0], hold, hold ? "HOLD: ON" : "HOLD")) {
@@ -214,6 +214,7 @@ void page_fx(R r) {
         fx_pad_release();
         punch_mode(true);
     }
+    pads_strip(&r);
     if (g_app.fx_punch) {
         punch(r);
         return;
@@ -227,7 +228,6 @@ void page_fx(R r) {
         }
         if (g_app.fx.on[k]) sh_circle(q.x + q.w - 12, q.y + 10, 4 + ((g_tick >> 3) & 1), opaque(t->pal[0]));
     }
-    pads_strip(cut_bottom(&r, g_phone.wide ? 54 : 62, GAP));
     moves(cut_bottom(&r, 34, GAP));
     pad(r);
 }

@@ -473,6 +473,9 @@ void ui_update(const AppState *app, const AudioStats *stats);
 // scaled by the 3D slider (0 = flat). Call once per eye.
 void ui_draw_top(const AppState *app, const AudioStats *stats, const int16_t *scope, float eye);
 void ui_draw_bottom(const AppState *app);
+// The top screen without its stickers: the theme's scene, the waveform, the
+// bursts, and what FX and PUNCH do to them. (The phone UI's visualiser.)
+void ui_draw_scene(const AppState *app, const int16_t *scope, float eye);
 
 // Tell the visuals a key was struck (spawns a burst of motifs).
 void ui_key_struck(int key, PlayMode mode);

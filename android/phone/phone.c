@@ -139,25 +139,86 @@ static void tab_bar(R r, bool wide) {
 
 static int16_t s_scope[SCOPE_POINTS];
 
-// The song's name with the sound running through it. Tapped: the songs.
+// The 3DS's top screen (its scene, not its stickers), filling r: the part of
+// it around the waveform, where the bursts fly.
+static void scene(R r) {
+    const float dp = platform_dp(), k = fmaxf(r.w / TOP_W, r.h / 124);
+    clip(r);
+    gfx_android_view(r.x + r.w / 2 - TOP_W / 2.0f * k, r.y + r.h / 2 - 100 * k, k);
+    sh_detail(dp * k);
+    ui_draw_scene(&g_app, s_scope, 0);
+    gfx_android_begin_phone(dp);
+    sh_detail(dp);
+}
+
+static void song_label(char *out, size_t len) {
+    snprintf(out, len, "%s%s", g_app.song_name[0] ? g_app.song_name : "NEW SONG", g_app.song_dirty ? " *" : "");
+}
+
+static void stage_open(void);
+
+// The visualiser, with the song's name on it. Tapped: it fills the screen.
 static void scope_card(R r) {
     const Theme *t = ui_theme();
-    if (claim(ID(0), r)) go_tab(TAB_SONGS);
+    if (claim(ID(0), r)) stage_open();
     card(r, t->card, false);
-    const R i = {r.x + 4, r.y + 4, r.w - 11, r.h - 11};
-    const u32 c = rgba(track_rgb(g_phone.track), 0xFF);
-    const int n = (int)(i.w / 3);
-    float ly = i.y + i.h * 0.34f;
-    for (int k = 0; k <= n; k++) {
-        float v = s_scope[k * (SCOPE_POINTS - 1) / n] / 14000.0f;
-        v = v > 1 ? 1 : v < -1 ? -1 : v;
-        const float y = i.y + i.h * 0.34f * (1 - v);
-        if (k) C2D_DrawLine(i.x + (k - 1) * i.w / n, ly, c, i.x + k * i.w / n, y, c, 2.5f, 0.5f);
-        ly = y;
-    }
+    const R in = {r.x + 2, r.y + 2, r.w - 7, r.h - 7};
+    scene(in);
     char name[SONG_NAME_MAX + 4];
-    snprintf(name, sizeof(name), "%s%s", g_app.song_name[0] ? g_app.song_name : "NEW SONG", g_app.song_dirty ? " *" : "");
-    text(r.x + r.w / 2 - 1.5f, r.y + r.h - 13, 11, opaque(ink_on(t, t->card)), CENTER, i.w - 4, name);
+    song_label(name, sizeof(name));
+    const float w = fminf(in.w, gfx_android_text_width(name, 10 / 27.6f) + 10);
+    const R tag = {in.x, in.y + in.h - 14, w, 14};
+    sh_rect(tag.x, tag.y - 1.5f, tag.w + 1.5f, tag.h + 1.5f, opaque(t->ink));
+    sh_rect(tag.x, tag.y, tag.w, tag.h, opaque(t->card));
+    text(tag.x + tag.w / 2, tag.y + tag.h / 2, 10, opaque(ink_on(t, t->card)), CENTER, tag.w - 6, name);
+}
+
+// ------------------------------------------------------------- the stage
+
+// The visualiser and nothing else, for playing to people: the phone turns
+// sideways and stays awake. Fingers throw shapes, and bring up play and
+// close for a moment.
+#define STAGE_BUTTONS 150  // frames they stay
+static bool s_stage;
+static unsigned s_stage_touched;
+
+static void stage_open(void) {
+    release_all();
+    s_stage = true;
+    s_stage_touched = g_tick;
+    platform_stage(true);
+}
+static void stage_close(void) {
+    if (!s_stage) return;
+    s_stage = false;
+    platform_stage(false);
+}
+
+static void stage(R safe) {
+    const Theme *t = ui_theme();
+    scene((R){0, 0, s_w, s_h});
+    const int age = (int)(g_tick - s_stage_touched);
+    if (age < STAGE_BUTTONS) {  // (they slide off at the end)
+        const float out = age > STAGE_BUTTONS - 12 ? (age - STAGE_BUTTONS + 12) / 12.0f * 80 : 0;
+        R top = {safe.x, safe.y - out, safe.w, 52};
+        const bool playing = g_app.seq.playing;
+        if (icon_button_now(ID(0), cut_left(&top, 64, GAP), t->pal[1], playing, playing ? IC_STOP : IC_PLAY)) {
+            start_pressed();
+            s_stage_touched = g_tick;
+        }
+        if (icon_button(ID(1), cut_right(&top, 64, GAP), t->pal[0], true, IC_CLOSE)) stage_close();
+    }
+    const int id = ID(2);
+    Finger *f;
+    while ((f = claim(id, (R){0, 0, s_w, s_h}))) {
+        burst(f->x, f->y, 8, 30);
+        ui_bump_kick();
+        s_stage_touched = g_tick;
+    }
+    for (int i = 0; i < FINGERS; i++) {  // a trail behind each finger
+        f = &g_fingers[i];
+        if (f->on && f->owner == id && !f->down && fabsf(f->x - f->px) + fabsf(f->y - f->py) > 4) burst(f->x, f->y, 1, 22);
+    }
 }
 
 static void tempo(R r) {
@@ -187,7 +248,7 @@ static void top_bar(R r, bool wide) {
     if (icon_button_now(ID(0), cut_left(&c, 46, GAP), t->pal[0], rec, IC_REC)) record_toggle();
     tempo(cut_left(&c, 128, GAP));
     if (wide) {
-        const R scope = cut_left(&c, fminf(120, c.w * 0.2f), GAP);
+        const R scope = cut_left(&c, fminf(150, c.w * 0.24f), GAP);
         scope_card(scope);
         s_bar_extra = c;
     } else {
@@ -388,6 +449,10 @@ void library_open(LibKind kind, int part) {
 }
 
 bool phone_back(void) {
+    if (s_stage) {
+        stage_close();
+        return true;
+    }
     if (s_sheet) {
         sheet_close();
         return true;
@@ -489,9 +554,19 @@ void phone_frame(void) {
     w_open_layer(s_sheet || g_app.busy ? 1 : 0);
     if (g_app.part != g_phone.track && g_phone.track < PARTS) g_phone.track = g_app.part;  // (a song loaded, MIX picked one)
 
-    background();
     const float m = 8;
     R r = {il / dp + m, it / dp + m, s_w - (il + ir) / dp - 2 * m, s_h - (it + ib) / dp - 2 * m};
+    if (s_stage) {
+        stage(r);
+        bursts_draw();
+        toast();
+        touch_frame_end();
+        core_frame_end();
+        C3D_FrameEnd(0);
+        core_run_job();
+        return;
+    }
+    background();
     if (g_phone.wide) tab_bar(cut_left(&r, 62, GAP), true);
     else tab_bar(cut_bottom(&r, 56, GAP), false);
     top_bar(cut_top(&r, BAR_H, GAP), g_phone.wide);

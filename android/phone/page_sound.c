@@ -535,7 +535,7 @@ void page_sound(R r) {
     card(top, t->card, false);
     text(top.x + top.w / 2 - 1.5f, top.y + top.h / 2 - 1.5f, 14, opaque(ink_on(t, t->card)), CENTER, top.w - 12, sound_name());
 
-    pads_strip(cut_bottom(&r, g_phone.wide ? 56 : 62, GAP));
+    pads_strip(&r);
     switch (s_sub) {
         case SUB_ENV: sub_env(r); break;
         case SUB_FILTER: sub_filter(r); break;

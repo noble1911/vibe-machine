@@ -11,6 +11,7 @@
 
 static float s_detail = 1.0f;
 void sh_detail(float pixels_per_unit) { s_detail = pixels_per_unit; }
+bool sh_big(void) { return s_detail > 3.0f; }
 
 void sh_rect(float x, float y, float w, float h, u32 c) { C2D_DrawRectSolid(x, y, Z, w, h, c); }
 

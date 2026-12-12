@@ -43,8 +43,10 @@ void page_songs(R r);
 // The row of track stickers: in the top bar when there's room (landscape),
 // else off the top of *r.
 void track_row(R *r);
-// One row of pads in the key (or the drums), to hear what you're doing.
-void pads_strip(R r);
+// One row of pads in the key (or the drums), to hear what you're doing: off
+// the bottom of *r, before anything else takes a side of it, so it's the same
+// on every page.
+void pads_strip(R *r);
 const char *sound_name(void);  // the current part's sound: "Juno A11 Brass Set 1", "PLUCK"
 void key_name(char *out, size_t len);
 
