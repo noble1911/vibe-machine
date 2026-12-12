@@ -217,7 +217,7 @@ static void bounce_sheet(R r) {
         const int s = k < MIX_STRIPS ? k : TAPE_SRC_ALL;
         const R c = k < PARTS ? col(row(what, 2, 0, 4), PARTS, k, 4) : col(row(what, 2, 1, 4), 2, k - PARTS, 4);
         const uint32_t rgb = s < 0 ? hue(4) : track_rgb(s);
-        if (button(ID(k), c, rgb, src == s, bounce_name(s))) g_app.bounce_src = s;
+        if (s < 0 ? button(ID(k), c, rgb, src == s, bounce_name(s)) : creature_button(ID(k), c, rgb, src == s, 0, s, bounce_name(s))) g_app.bounce_src = s;
         if (bounce_empty(s)) text(c.x + c.w / 2, c.y + c.h - 10, 8.5f, rgba(ink_on(t, src == s ? rgb : t->card), 0xB0), CENTER, c.w - 8, "EMPTY");
     }
     label_at(cut_top(&r, 14, 4), "2. ONTO");

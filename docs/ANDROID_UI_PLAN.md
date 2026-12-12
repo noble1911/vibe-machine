@@ -138,7 +138,8 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 - 2026-12-12: the charm, finished: creatures on FX, the mixer's faders, the tape's
   playhead, the songs, HOME, the kit and the full-screen stage; shapes on the
   drum rows; tags and a line in place of the panels' boxes, so the confetti
-  shows; pages slide in; a bundled round font (Fredoka).
+  shows; pages slide in; a bundled round font (Fredoka). The picked track looks
+  over the top of every sheet.
 
 - 2026-12-12: the 3DS's charm, first half, after comparing the two side by side:
   the scene runs behind the whole top bar (`show()`), taller on PLAY and SOUND,

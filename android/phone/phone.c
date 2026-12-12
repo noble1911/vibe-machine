@@ -400,6 +400,7 @@ static void sheet_draw(void) {
     sh_rect(0, 0, s_w, s_h, rgba(0x000000, (uint8_t)(0x90 * in)));
     const float w = fminf(s_sheet_w, s_w - 16), h = fminf(s_sheet_h + 44, s_h - 16 - g_phone.bottom);
     R r = {(s_w - w) / 2, (s_h - g_phone.bottom - h) / 2 + slide, w, h};
+    track_creature(g_phone.track, r.x + r.w * 0.8f, r.y - 13 * in, 26, track_rgb(g_phone.track));  // (looking over the top)
     sh_card(r.x, r.y, r.w, r.h, opaque(rgb_lerp(t->bg_a, t->bg_b, 0.5f)), opaque(t->ink), 6);
     const R whole = r;
     R c = inset(r, 10);

@@ -107,6 +107,7 @@ static void arrange_edit(R edit) {
     const SeqArrangement *a = &g_app.arr;
     if (g_app.arr_sel < 0 || g_app.arr_sel >= a->count) {
         static const char *const kHelp[3] = {"A SONG IS A LIST OF PATTERNS.", "+ ADDS THE PATTERN YOU'RE ON TO IT.", "WITHOUT ANY, IT GOES THROUGH THEM ALL."};
+        if (edit.h > 130) band(edit.x, edit.w, edit.y + edit.h * 0.5f + 50, 26);
         if (a->count) text(edit.x + 2, edit.y + 12, 13, on_bg, LEFT, edit.w, "TAP A ROW TO CHANGE IT, + TO ADD ONE.");
         for (int i = 0; i < 3 && !a->count; i++) text(edit.x + 2, edit.y + 12 + i * 20, 13, on_bg, LEFT, edit.w, kHelp[i]);
         return;
@@ -322,7 +323,7 @@ static void groove_sheet(R r) {
     for (int k = 0; k < PARTS; k++) {
         char name[24];
         snprintf(name, sizeof(name), "PART %d", k + 1);
-        if (button_now(ID(k), col(parts, PARTS, k, 4), track_rgb(k), g_app.part == k, name)) pick_track(k);
+        if (creature_button(ID(k), col(parts, PARTS, k, 4), track_rgb(k), g_app.part == k, 0, k, name)) pick_track(k);
     }
     for (int kind = GROOVE_BASS; kind < GROOVE_KINDS; kind++) groove_row(cut_top(&r, lh, 4), kind, g_app.part);
 }
