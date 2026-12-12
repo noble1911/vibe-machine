@@ -32,7 +32,7 @@ build/fx_probe: fx_probe.c ../source/fx.c ../source/punch.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
-build/logic_probe: logic_probe.c ../source/dice.c ../source/storage.c ../source/music.c ../source/sampler.c ../source/wav.c ../source/synthedit.c ../source/drawwave.c ../source/presets.c ../source/drums.c
+build/logic_probe: logic_probe.c ../source/grooves.c ../source/dice.c ../source/storage.c ../source/music.c ../source/sampler.c ../source/wav.c ../source/synthedit.c ../source/drawwave.c ../source/presets.c ../source/drums.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
@@ -79,7 +79,7 @@ build/dual_probe: dual_probe.c probe_platform.c ../source/amy_split.c ../source/
 
 # core.c, the app's state and actions, with everything it stands on but the
 # screens, the audio output and the mic. Its <3ds.h> is the Android shim's.
-CORE_SRC := core engine amy_split mixer sounds tables synthedit sampler music drums drawwave seq fx punch tape dice \
+CORE_SRC := core engine amy_split mixer sounds tables synthedit sampler music drums drawwave seq fx punch tape dice grooves \
 	storage songs samples presets wav
 SHIM := ../android/shim
 build/core_probe: core_probe.c probe_platform.c $(SHIM)/sys.c $(addprefix ../source/,$(addsuffix .c,$(CORE_SRC))) $(AMY_DUAL_OBJ)

@@ -412,7 +412,7 @@ static void press_button(SeqButton b) {
         case SEQ_BTN_BPM_DOWN: seq_set_bpm(g_app.seq.bpm - 1); break;
         case SEQ_BTN_BPM_UP: seq_set_bpm(g_app.seq.bpm + 1); break;
         case SEQ_BTN_CLEAR: break;  // on release (a hold is undo)
-        case SEQ_BTN_DICE: dice_pattern(); break;
+        case SEQ_BTN_DICE: g_app.dice_hold = 0; break;  // on release (a hold is the pattern library)
         default: break;
     }
 }
@@ -799,8 +799,8 @@ static void touch_begin(int x, int y) {
             g_app.bar_hold = 0;
             s_touch = TOUCH_BAR_BTN;
         } else if (slot == SEQ_HIT_ROLL) {
-            g_app.roll_view = g_app.arr_view ? true : !g_app.roll_view;
-            g_app.arr_view = false;
+            g_app.roll_view = g_app.arr_view || g_app.groove_view ? true : !g_app.roll_view;
+            g_app.arr_view = g_app.groove_view = false;
             s_touch = TOUCH_IGNORE;
         } else if (slot == SEQ_HIT_SONG) {  // tap: SONG on/off; hold: the SONG sheet
             g_app.song_btn_hold = 0;
@@ -821,6 +821,15 @@ static void touch_begin(int x, int y) {
         s_button = b;
         s_button_frames = 0;
         s_touch = TOUCH_BUTTON;
+        return;
+    }
+    if (g_app.groove_view) {
+        const int hit = ui_hit_groove(x, y);
+        if (hit == GRV_HIT_CLOSE) g_app.groove_view = false;
+        else if (hit == GRV_HIT_SOUND) g_app.groove_sounds = !g_app.groove_sounds;
+        else if (hit >= GRV_HIT_ROW) groove_pick(g_app.groove_kind, hit - GRV_HIT_ROW);
+        else if (hit >= GRV_HIT_TAB) g_app.groove_kind = hit - GRV_HIT_TAB;
+        s_touch = TOUCH_IGNORE;
         return;
     }
     if (g_app.arr_view) {
@@ -871,6 +880,8 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         if (s_touch == TOUCH_SLOT && s_slot_frames < SLOT_COPY_FRAMES) pattern_slot(g_app.slot_hold);
         if (s_touch == TOUCH_BUTTON && s_button == SEQ_BTN_CLEAR && s_button_frames < UNDO_HOLD_FRAMES) clear_pattern();
         g_app.clear_hold_t = 0.0f;
+        if (s_touch == TOUCH_BUTTON && s_button == SEQ_BTN_DICE && g_app.dice_hold >= 0) dice_pattern();
+        g_app.dice_hold = -1;
         if (s_touch == TOUCH_SONG_BTN && g_app.song_btn_hold >= 0) song_toggle();
         g_app.song_btn_hold = -1;
         if (s_touch == TOUCH_BAR_BTN && g_app.bar_hold >= 0)
@@ -989,6 +1000,7 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         case TOUCH_SONG_BTN:
             if (g_app.song_btn_hold >= 0 && ++g_app.song_btn_hold >= SONG_SHEET_FRAMES) {
                 g_app.arr_view = !g_app.arr_view;
+                g_app.groove_view = false;
                 if (g_app.arr_view) seq_set_song(true);  // you're arranging a song
                 g_app.song_btn_hold = -1;  // done: the release does nothing
             }
@@ -1034,6 +1046,10 @@ static void handle_touch(u32 down, u32 held, u32 up) {
             if (s_button == SEQ_BTN_CLEAR) {  // hold ✕: undo
                 g_app.clear_hold_t = s_button_frames / (float)UNDO_HOLD_FRAMES;
                 if (s_button_frames == UNDO_HOLD_FRAMES) undo_step((s_keys_held & KEY_L) != 0);
+            }
+            if (s_button == SEQ_BTN_DICE && g_app.dice_hold >= 0 && ++g_app.dice_hold >= SONG_SHEET_FRAMES) {
+                g_app.groove_view = !g_app.groove_view;
+                g_app.dice_hold = -1;  // done: the release does nothing
             }
             if ((s_button == SEQ_BTN_BPM_DOWN || s_button == SEQ_BTN_BPM_UP) && s_button_frames > REPEAT_DELAY &&
                 s_button_frames % REPEAT_EVERY == 0)

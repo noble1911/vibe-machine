@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "grooves.h"
 #include "phone.h"
 #include "shapes.h"
 #include "ui.h"
@@ -158,16 +159,53 @@ static void song_button(R r) {
     if (button(ID(0), r, hue(g_app.seq.song ? 0 : 1), g_app.seq.song ? ON : ACT, "SONG...")) sheet_open(arrange_sheet, 430, 400, "SONG");
 }
 
+// ------------------------------------------------------- ready-made patterns
+
+// Tap one and it's in the pattern, so you can go through them as it plays.
+static void groove_sheet(R r) {
+    const bool wide = r.w > 500;
+    const R tabs = cut_top(&r, 40, GAP);
+    for (int k = 0; k < GROOVE_KINDS; k++)
+        if (button_now(ID(k), col(tabs, GROOVE_KINDS, k, 4), hue(k), g_app.groove_kind == k, groove_kind_name(k))) g_app.groove_kind = k;
+    R foot = cut_bottom(&r, 44, GAP);
+    const int kind = g_app.groove_kind;
+    const bool playing = g_app.seq.playing;
+    if (icon_button_now(ID(0), cut_left(&foot, 60, GAP), hue(1), playing ? ON : ACT, playing ? IC_STOP : IC_PLAY)) start_pressed();
+    if (icon_button(ID(1), cut_left(&foot, 60, GAP), hue(3), undo_any(false) ? ACT : OFF, IC_UNDO) && undo_any(false)) undo_step(false);
+    if (kind != GROOVE_DRUMS) {
+        if (button(ID(2), foot, hue(4), g_app.groove_sounds, g_app.groove_sounds ? "AND ITS SOUND" : "KEEP MY SOUND")) g_app.groove_sounds = !g_app.groove_sounds;
+        R parts = cut_top(&r, 34, GAP);  // whose notes
+        for (int k = 0; k < PARTS; k++) {
+            char name[24];
+            snprintf(name, sizeof(name), "%d %s", k + 1, sound_get(k == g_app.part ? g_app.sound : g_app.parts[k].sound)->name);
+            if (button_now(ID(k), col(parts, PARTS, k, 4), track_rgb(k), g_app.part == k, name)) pick_track(k);
+        }
+    }
+    const int cols = wide ? 4 : 2, rows = GROOVES_PER_KIND / cols;
+    for (int i = 0; i < GROOVES_PER_KIND; i++)
+        if (button(ID(i), col(row(r, rows, i / cols, 4), cols, i % cols, 4), hue(i + kind), g_app.groove_sel[kind] == i, groove_name(kind, i))) {
+            if (kind == GROOVE_DRUMS) g_phone.track = DRUMS;
+            else if (g_phone.track == DRUMS) g_phone.track = g_app.part;
+            groove_pick(kind, i);
+        }
+}
+static void groove_open(void) {
+    if (g_phone.track == DRUMS) g_app.groove_kind = GROOVE_DRUMS;
+    else if (g_app.groove_kind == GROOVE_DRUMS) g_app.groove_kind = GROOVE_BASS;
+    sheet_open(groove_sheet, 620, 400, "READY-MADE PATTERNS");
+}
+
 static void edit_buttons(R r) {
     const Theme *t = ui_theme();
-    if (icon_button(ID(0), col(r, 5, 0, 4), hue(3), ACT, IC_UNDO) && undo_any(false)) undo_step(false);
-    if (icon_button(ID(1), col(r, 5, 1, 4), hue(3), ACT, IC_REDO) && undo_any(true)) undo_step(true);
-    if (icon_button(ID(2), col(r, 5, 2, 4), hue(2), ACT, IC_DICE)) dice_track(g_phone.track);
-    if (icon_button(ID(3), col(r, 5, 3, 4), hue(0), ACT, IC_CLEAR)) {
+    if (icon_button(ID(0), col(r, 6, 0, 4), hue(3), ACT, IC_UNDO) && undo_any(false)) undo_step(false);
+    if (icon_button(ID(1), col(r, 6, 1, 4), hue(3), ACT, IC_REDO) && undo_any(true)) undo_step(true);
+    if (button(ID(5), col(r, 6, 2, 4), hue(1), ACT, "RIFFS")) groove_open();
+    if (icon_button(ID(2), col(r, 6, 3, 4), hue(2), ACT, IC_DICE)) dice_track(g_phone.track);
+    if (icon_button(ID(3), col(r, 6, 4, 4), hue(0), ACT, IC_CLEAR)) {
         clear_track(g_phone.track);
         notice("CLEARED (UNDO BRINGS IT BACK)");
     }
-    if (button(ID(4), col(r, 5, 4, 4), hue(4), s_zoom, "ZOOM")) s_zoom = !s_zoom;
+    if (button(ID(4), col(r, 6, 5, 4), hue(4), s_zoom, "ZOOM")) s_zoom = !s_zoom;
 }
 
 static void swing(R r) {

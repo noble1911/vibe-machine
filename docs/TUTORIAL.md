@@ -169,7 +169,8 @@ glide from note to note.
   MINOR PENTA, BLUES**. The 8 keys then play that scale from its root
   (shorter scales carry on into the next octave), chords are built from it
   (the keys show their names: Am, Bdim, F…), the piano roll's scale view
-  shows only its notes, and the dice stay in it. Notes you've already
+  shows only its notes, and the dice and the
+  [ready-made patterns](#ready-made-patterns) stay in it. Notes you've already
   written stay as they are, except a chopped MIC part's: those pick
   slices, so they move to the same steps of the new scale and a break you
   programmed keeps playing the same slices.
@@ -217,7 +218,7 @@ The grid is one bar of 16 steps. From the top:
 | ● | Arm live recording (blinks when armed) |
 | − 112 + | Tempo, 40–240 BPM. Hold − or + to scroll |
 | ✕ | **Tap**: clear the current pattern (in the piano roll, only the current part's notes). **Hold**: **undo** the last pattern edit: a painted stroke, a piano-roll note, a live take, a bar-length change, a clear, a dice roll or a slot copy. Hold again to go further back (up to 8 edits); hold with **L** to redo |
-| Dice | Roll a fresh groove into the current pattern |
+| Dice | **Tap**: roll a fresh groove into the current pattern. **Hold**: open the [ready-made patterns](#ready-made-patterns); hold again to close them |
 
 ### Recording live
 
@@ -322,6 +323,31 @@ The dice don't roll pure noise. Kicks favour the downbeats, snares land on 2
 and 4, hats fill in, accents fall on the beat, and the synth line plays a
 short motif in a pentatonic scale. Roll until something grabs you, then
 edit it.
+
+### Ready-made patterns
+
+**Hold the dice** on SEQ for about half a second and a library of 48 patterns
+opens over the grid, 12 on each tab. Leave the sequencer playing and tap
+through them: each one goes straight into the pattern.
+
+- **DRUMS**: HOUSE, TECHNO, DISCO, BOOM BAP, TRAP, BREAKS, DRUM+BASS, ELECTRO,
+  REGGAETON, FUNK, 2-STEP and BOSSA. These replace the drums and leave the
+  notes alone.
+- **BASS**, **KEYS** and **SYNTH**: basslines, piano and organ chords, and
+  arps, pads, stabs and leads. These replace the notes of the **part you're
+  on**; the drums and the other parts stay. So: a bass on part 1, keys on
+  part 2, a lead on part 3.
+- **The key**: they're written into the key and scale you've set on the SOUND
+  page. If you change the key afterwards, pick the pattern again (notes that
+  are already written don't move).
+- **+ SOUND**: when it's on, picking a pattern also picks the sound named
+  beside it. Off, it plays with the sound you have.
+- A pattern longer than yours makes yours longer, and what was there repeats;
+  a shorter one repeats to fill it.
+- Hold **✕** to undo, as with any other edit: the notes come back, but a
+  sound picked by **+ SOUND** stays. **X** closes the library.
+
+They're ordinary notes and hits once they're in, so edit them as you like.
 
 ## 6. Parts: three instruments at once
 
@@ -926,6 +952,9 @@ play / stop and close for a moment. Back closes it too.
   it. **A** to **H** are the patterns: hold one to copy the pattern you're on
   into it. **1 BAR** goes to 2 and 4 bars. The arrows undo and redo, the die
   writes something new for this track and ✕ empties it (both can be undone).
+  **RIFFS** opens the [ready-made patterns](#ready-made-patterns): pick the
+  part they're for, press play and tap through them. **KEEP MY SOUND** changes
+  to **AND ITS SOUND** to take each one's sound too.
   **SONG...** arranges the patterns into a song.
 - **SOUND**: pick a sound and drag on its pad (or scroll its patches, or
   draw its wave), with a row of keys under it to hear what you're doing.

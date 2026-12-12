@@ -69,6 +69,11 @@ typedef struct {
     SeqArrangement arr;         // snapshot of the arrangement, taken each frame
     int arr_sel;                // SONG sheet: the picked row, or -1
     float clear_hold_t;         // 0..1 progress of holding ✕ (undo)
+    bool groove_view;           // SEQ: the library of ready-made patterns (hold the dice), over the rest
+    int groove_kind;            // ...its tab (a GrooveKind)
+    int groove_sel[4];          // ...the last one picked in each tab, or -1
+    bool groove_sounds;         // ...picking one also picks the sound it was written for
+    int dice_hold;              // frames the dice has been held (hold: that library), or -1
     int song_btn_hold;          // frames SONG has been held (hold: open the sheet), or -1
     bool roll_chromatic;        // roll rows: every semitone, or only the scale
     int roll_scroll;            // roll row shown at the bottom

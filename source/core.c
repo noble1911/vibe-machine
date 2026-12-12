@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 
 #include "dice.h"
+#include "grooves.h"
 #include "engine.h"
 #include "mic.h"
 #include "music.h"
@@ -1333,8 +1334,9 @@ void new_song(void) {
         tape_mute(t, false);
     }
     g_app.arr_sel = -1;
-    g_app.arr_view = false;
+    g_app.arr_view = g_app.groove_view = false;
     g_app.octave = 0;
+    for (int k = 0; k < GROOVE_KINDS; k++) g_app.groove_sel[k] = -1;
     for (int k = 0; k < FX_COUNT; k++) g_app.fx_x[k] = g_app.fx_y[k] = 0.5f;
     g_app.punch_latched = 0;
     g_app.song_name[0] = '\0';
@@ -2045,6 +2047,60 @@ void dice_track(int track) {
     seq_set_pattern(&p);
 }
 
+// A ready-made pattern, in the song's key, in place of the drums or of this
+// part's notes. One longer than the pattern makes it longer (what's there
+// repeats); a shorter one repeats.
+void groove_pick(int kind, int i) {
+    SeqPattern g, p;
+    groove_make(kind, i, &g);
+    g_app.groove_kind = kind;
+    g_app.groove_sel[kind] = i;
+    undo_before_edit();
+    seq_snapshot(&p);
+    if (seq_len(&p) < g.len) {
+        seq_set_bars(seq_bars(&g));
+        seq_snapshot(&p);
+    }
+    const int len = seq_len(&p);
+    bool full = false;
+    if (kind == GROOVE_DRUMS) {
+        p.accents = 0;
+        for (int s = 0; s < len; s++) {
+            p.drums[s] = g.drums[s % g.len];
+            if ((g.accents >> (s % g.len)) & 1ull) p.accents |= 1ull << s;
+        }
+        seq_set_pattern(&p);
+    } else {
+        int others = 0;
+        for (int k = 0; k < p.count; k++) others += p.notes[k].part != g_app.part;
+        p.count = 0;
+        for (int start = 0; start < len; start += g.len)
+            for (int k = 0; k < g.count; k++) {
+                if (others + p.count >= SEQ_NOTES) {
+                    full = true;
+                    break;
+                }
+                p.notes[p.count] = g.notes[k];
+                p.notes[p.count++].step = (uint8_t)(g.notes[k].step + start);
+            }
+        seq_set_part_pattern(g_app.part, &p);
+        int lo = ROLL_HIGH, hi = ROLL_LOW;  // bring its notes into the roll's view
+        for (int k = 0; k < g.count; k++) {
+            if (g.notes[k].pitch < lo) lo = g.notes[k].pitch;
+            if (g.notes[k].pitch > hi) hi = g.notes[k].pitch;
+        }
+        roll_scroll_by(music_roll_row((lo + hi) / 2, g_app.roll_chromatic) - g_app.roll_rows / 2 - g_app.roll_scroll);
+        if (g_app.groove_sounds)
+            for (int k = 0; k < sound_count(); k++)
+                if (!strcmp(sound_get(k)->name, groove_sound(kind, i)) && k != g_app.sound) {
+                    select_sound(k);
+                    break;
+                }
+    }
+    if (full) notice("PATTERN FULL: SOME NOTES LEFT OUT");
+    for (int k = 0; k < MUSIC_KEYS; k += 2) ui_seq_struck(k, kind == GROOVE_DRUMS);
+}
+
 void record_toggle(void) { seq_set_recording(!g_app.seq.recording); }
 
 void pattern_length_next(void) {
@@ -2085,7 +2141,7 @@ static void follow_sequencer(void) {
     // The keys light up for what they would play: the drums only on the
     // grid (whose drum lanes are the keys) or while R makes them drums;
     // elsewhere -- the piano roll, SYNTH... -- just the current part's notes.
-    const bool keys_are_drums = g_app.mode == PLAY_DRUM || (g_app.page == PAGE_SEQ && !g_app.roll_view && !g_app.arr_view);
+    const bool keys_are_drums = g_app.mode == PLAY_DRUM || (g_app.page == PAGE_SEQ && !g_app.roll_view && !g_app.arr_view && !g_app.groove_view);
     const bool drums_muted = (g_app.seq.muted >> PARTS) & 1u;
     for (int lane = 0; lane < SEQ_LANES && !drums_muted; lane++)
         if ((g_app.pattern.drums[step] >> lane) & 1u) {
@@ -2379,6 +2435,8 @@ void core_init(void) {
     mix_default();
     g_app.arr_sel = -1;
     g_app.song_btn_hold = -1;
+    g_app.dice_hold = -1;
+    for (int k = 0; k < GROOVE_KINDS; k++) g_app.groove_sel[k] = -1;
     g_app.bar_hold = -1;
     set_key(0, 0);
     set_arp(&(SeqArp){false, ARP_UP, ARP_16TH, 1});

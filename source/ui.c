@@ -342,6 +342,17 @@ float ui_tape_speed_at(int x) {
     return s;
 }
 
+int ui_hit_groove(int x, int y) {
+    if (y >= GRV_HEAD_Y - 2 && y < GRV_HEAD_Y + GRV_HEAD_H + 2) {
+        if (x >= GRV_CLOSE_X - 3) return GRV_HIT_CLOSE;
+        if (x >= GRV_SND_X - 2) return x < GRV_SND_X + GRV_SND_W + 1 ? GRV_HIT_SOUND : GRV_HIT_NONE;
+        const int k = (x - GRV_TAB_X0 + 1) / GRV_TAB_PITCH;
+        return k < 4 ? GRV_HIT_TAB + k : GRV_HIT_NONE;
+    }
+    if (y < GRV_Y0 - 1 || y >= GRV_Y0 + 6 * GRV_PITCH_Y) return GRV_HIT_NONE;
+    return GRV_HIT_ROW + (y - GRV_Y0 + 1) / GRV_PITCH_Y * 2 + (x >= GRV_X0 + GRV_PITCH_X - 2);
+}
+
 int ui_hit_arr(int x, int y) {
     if (y >= ARR_HEAD_Y - 2 && y < ARR_HEAD_Y + ARR_HEAD_H + 2) {
         if (in_box(x, y, ARR_END_X - 2, ARR_HEAD_Y - 2, ARR_END_W + 4, ARR_HEAD_H + 4)) return ARR_HIT_END;

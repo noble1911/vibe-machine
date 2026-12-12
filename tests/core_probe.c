@@ -10,6 +10,7 @@
 
 #include "core.h"
 #include "engine.h"
+#include "grooves.h"
 #include "mic.h"
 #include "ui.h"
 
@@ -193,6 +194,19 @@ int main(void) {
     CHECK(same && g_app.pattern.count == before.count, "the drums cleared, the notes kept");
     undo_step(false);
     run(1);
+
+    // A ready-made bassline for part 2: two bars, so the drums repeat.
+    undo_before_edit();
+    switch_part(1);
+    g_app.groove_sounds = true;
+    groove_pick(GROOVE_BASS, 2);
+    run(1);
+    CHECK(seq_len(&g_app.pattern) == 32 && part_notes(1) > 10, "a two-bar bassline makes it two bars");
+    CHECK(g_app.pattern.drums[16] == g_app.pattern.drums[0] && part_notes(0) == 2 * count_notes(&before, 0), "...and the rest repeats");
+    CHECK(!strcmp(sound_get(g_app.sound)->name, "SQUELCH"), "...with its sound");
+    undo_step(false);
+    run(1);
+    CHECK(seq_len(&g_app.pattern) == 16, "...undone, it's one bar again");
 
     // The song's rows.
     SeqArrangement arr = {.count = 2, .rows = {{0, 1, 0}, {1, 2, 0}}}, got;
