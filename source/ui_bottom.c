@@ -549,6 +549,14 @@ static void draw_grid(const AppState *app) {
         motif_draw(&m, 0, 1.0f, 0xFF, t->ink, 0);
     }
 
+    // The cells you can tap: a dot in each (the hits cover theirs).
+    const int cells = grid_cells();
+    const float cw = (float)(SEQ_STEPS * SEQ_CELL_W) / cells, dot = cells > SEQ_STEPS ? 2 : 3;
+    for (int lane = 0; lane < SEQ_LANES; lane++)
+        for (int c = 0; c < cells; c++)
+            sh_rect(SEQ_GRID_X + (c + 0.5f) * cw - dot / 2, SEQ_DRUM_Y + lane * SEQ_DRUM_PITCH + SEQ_DRUM_H / 2.0f - dot / 2, dot, dot,
+                    rgba(t->ink, 0x40));
+
     for (int c = 0; c < SEQ_STEPS; c++) {
         const int s = off + c;  // the pattern's step in this column
         const float x = SEQ_GRID_X + c * SEQ_CELL_W;
@@ -579,13 +587,11 @@ static void draw_grid(const AppState *app) {
 
         for (int lane = 0; lane < SEQ_LANES; lane++) {
             float y = SEQ_DRUM_Y + lane * SEQ_DRUM_PITCH;
-            if (p->drums[s] & (1u << lane)) {
-                uint32_t face = t->pal[lane % THEME_PALETTE];
-                const float late = seq_drum_late(p, s, lane) / 16.0f * (SEQ_CELL_W - 6);  // not quite on the step
-                sh_card(x + 1 + pop + late, y + pop, SEQ_CELL_W - 2 - late, SEQ_DRUM_H, rgba(face, 0xFF), ink, head ? 3 : 1.5f);
-            } else {
-                sh_rect(x + SEQ_CELL_W / 2.0f - 1.5f, y + SEQ_DRUM_H / 2.0f - 1.5f, 3, 3, rgba(t->ink, 0x40));
-            }
+            int at[2], width[2];
+            const int hits = drum_marks(s, lane, at, width);
+            for (int k = 0; k < hits; k++)
+                sh_card(x + 1 + pop + at[k] * SEQ_CELL_W / 16.0f, y + pop, width[k] * SEQ_CELL_W / 16.0f - 2, SEQ_DRUM_H,
+                        rgba(t->pal[lane % THEME_PALETTE], 0xFF), ink, head ? 3 : 1.5f);
         }
     }
 }
@@ -683,9 +689,10 @@ static void draw_roll(const AppState *app) {
     for (int s2 = 0; s2 < SEQ_STEPS; s2++) {
         float x = gx + s2 * ROLL_CELL_W;
         if ((s2 / 4) & 1) sh_rect(x, gy, ROLL_CELL_W, gh, rgba(t->ink, 0x0E));
-        sh_rect(x, gy, 1, gh, rgba(t->ink, s2 % 4 == 0 ? 0x40 : 0x14));
         if (st->playing && off + s2 == st->step) sh_rect(x, gy, ROLL_CELL_W, gh, rgba(t->pal[0], 0x40));
     }
+    const int cells = grid_cells();  // (QUANTIZE's)
+    for (int c = 0; c < cells; c++) sh_rect(gx + c * gw / cells, gy, 1, gh, rgba(t->ink, c % (cells / 4) == 0 ? 0x40 : 0x14));
     // Other parts' notes, faintly, to write against.
     for (int i = 0; i < p->count; i++) {
         const SeqRollNote *n = &p->notes[i];
@@ -694,11 +701,9 @@ static void draw_roll(const AppState *app) {
         if (r < 0 || r >= ROLL_ROWS) continue;
         if (n->step + n->len <= off || n->step >= off + SEQ_STEPS) continue;  // not in this bar
         float x = gx + (n->step - off) * ROLL_CELL_W + 1, y = gy + (ROLL_ROWS - 1 - r) * ROLL_ROW_H;
-        float w = n->len * ROLL_CELL_W - 2;
-        {   // starts part way into its step
-            const float late = seq_note_late(n->flags) / 16.0f * ROLL_CELL_W;
-            x += late, w -= late;
-        }
+        const int late = seq_note_late(n->flags);  // starts part way into its step
+        x += late * ROLL_CELL_W / 16.0f;
+        float w = (roll_note_end(n) - n->step * SEQ_SUB - late) * ROLL_CELL_W / 16.0f - 2;
         if (x < gx) {
             w -= gx - x;
             x = gx;
@@ -714,11 +719,9 @@ static void draw_roll(const AppState *app) {
         if (r < 0 || r >= ROLL_ROWS) continue;
         if (n->step + n->len <= off || n->step >= off + SEQ_STEPS) continue;  // not in this bar
         float x = gx + (n->step - off) * ROLL_CELL_W + 1, y = gy + (ROLL_ROWS - 1 - r) * ROLL_ROW_H;
-        float w = n->len * ROLL_CELL_W - 2;
-        {   // starts part way into its step
-            const float late = seq_note_late(n->flags) / 16.0f * ROLL_CELL_W;
-            x += late, w -= late;
-        }
+        const int late = seq_note_late(n->flags);  // starts part way into its step
+        x += late * ROLL_CELL_W / 16.0f;
+        float w = (roll_note_end(n) - n->step * SEQ_SUB - late) * ROLL_CELL_W / 16.0f - 2;
         if (x < gx) {  // started in an earlier bar
             w -= gx - x;
             x = gx;
@@ -840,7 +843,7 @@ static void draw_quant(const AppState *app) {
                                                    "16th notes: a step of the grid", "8th triplets: a swung feel", "8th notes", "on the beat"};
     const int q = seq_quantize();
     const u32 on_bg = rgba(t->on_bg, 0xFF);
-    ui_text(QNT_X0 + 2, GRV_HEAD_Y - 1, 0.5f, on_bg, 0, "QUANTIZE: WHAT YOU RECORD LANDS ON");
+    ui_text(QNT_X0 + 2, GRV_HEAD_Y, 0.42f, on_bg, 0, "QUANTIZE: THE GRID FOR WHAT YOU PLAY AND DRAW");
     sticker(GRV_CLOSE_X, GRV_HEAD_Y, GRV_CLOSE_W, GRV_HEAD_H, t->pal[0], false, "X");
     for (int k = 0; k < SEQ_Q_COUNT; k++)
         sticker(QNT_X0 + k * QNT_PITCH, QNT_Y, QNT_W, QNT_H, k == q ? colourful(t, 1) : t->card, k == q, quantize_name(k));

@@ -88,7 +88,7 @@ int main(void) {
     a.bpm = 137;
     for (int i = 0; i < SEQ_SLOTS; i++) dice_groove(&a.slots[i], 12345u + i, 0);
     int lates = 0;  // hits that aren't quite on their step
-    for (int s = 0; s < SEQ_STEPS_MAX; s += 5, lates++) a.slots[s % SEQ_SLOTS].late[s] = 0x10203040u + (uint32_t)s;
+    for (int s = 0; s < SEQ_STEPS_MAX; s += 5, lates++) a.slots[s % SEQ_SLOTS].late[s] = a.slots[(s + 1) % SEQ_SLOTS].again[s] = 0x10203040u + (uint32_t)s;
     a.slots[3].len = 32;  // a two-bar pattern
     a.slots[3].drums[20] = 0x5;
     a.slots[3].accents |= 1ull << 40;
@@ -111,12 +111,12 @@ int main(void) {
 
     {   // A version-17 song (before PUNCH: no punch-ins at the end) still loads.
         FILE *v18 = fopen(path, "rb");
-        static uint8_t file[16384];
+        static uint8_t file[24576];
         const size_t got = fread(file, 1, sizeof(file), v18);
         fclose(v18);
         uint16_t head[2];
         memcpy(head, file + 4, 4);
-        const size_t tape_bytes = 2 + TAPE_TRACKS + 1 + SEQ_SLOTS * 8 + (size_t)lates * 4, punch_bytes = SEQ_SLOTS * SEQ_STEPS_MAX * 2;
+        const size_t tape_bytes = 2 + TAPE_TRACKS + 1 + 2 * (SEQ_SLOTS * 8 + (size_t)lates * 4), punch_bytes = SEQ_SLOTS * SEQ_STEPS_MAX * 2;
         {   // A version-18 song from before the tape had a tempo: just shorter.
             const size_t pay18 = head[1] - tape_bytes;
             uint16_t h18[2] = {18, (uint16_t)pay18};
@@ -131,7 +131,7 @@ int main(void) {
             SaveState old, want = a;
             want.tape_bpm = 0;
             want.quantize = SEQ_Q_16TH;
-            for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].late, 0, sizeof(want.slots[i].late));
+            for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].late, 0, sizeof(want.slots[i].late)), memset(want.slots[i].again, 0, sizeof(want.slots[i].again));
             memset(want.tape_loop, 0, sizeof(want.tape_loop));
             memset(&old, 0, sizeof(old));
             check(storage_load("build/v18.vms", &old) && memcmp(&old, &want, sizeof(old)) == 0,
@@ -150,7 +150,7 @@ int main(void) {
         SaveState old, want = a;
         want.tape_bpm = 0;
         want.quantize = SEQ_Q_16TH;
-        for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].late, 0, sizeof(want.slots[i].late));
+        for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].late, 0, sizeof(want.slots[i].late)), memset(want.slots[i].again, 0, sizeof(want.slots[i].again));
         memset(want.tape_loop, 0, sizeof(want.tape_loop));
         for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].punch, 0, sizeof(want.slots[i].punch));
         memset(&old, 0, sizeof(old));
@@ -210,6 +210,7 @@ int main(void) {
                 big.slots[i].fx_x[st] = big.slots[i].fx_y[st] = (uint8_t)(st * 16);
                 big.slots[i].punch[st] = 0xFFFF;
                 big.slots[i].late[st] = 0x77777777u;
+                big.slots[i].again[st] = 0xBBBBBBBBu;
             }
         }
         big.arr.count = SEQ_ARR_ROWS;

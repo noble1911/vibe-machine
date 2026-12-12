@@ -533,7 +533,8 @@ int ui_hit_sound_rows(int x, int y);  // the SOUND page's KEY / ARP rows: a Soun
 int ui_hit_tab(int x, int y);  // a Page, or -1
 SeqButton ui_hit_seq_button(int x, int y);
 // row 0 is the synth row, rows 1..8 are drum lanes 0..7, SEQ_ROW_ACCENT accents.
-bool ui_hit_seq_cell(int x, int y, int *step, int *row);
+// cells: how many the bar is drawn with (the synth and accent rows: always the steps)
+bool ui_hit_seq_cell(int x, int y, int cells, int *cell, int *row);
 int ui_hit_seq_slot(int x, int y);  // 0..7, SEQ_HIT_SONG, SEQ_HIT_SWING or -1
 float ui_swing_at(int x);           // swing strip position -> 0..SEQ_SWING_MAX
 bool ui_hit_roll_toggle(int x, int y);
@@ -546,8 +547,8 @@ int ui_hit_quant(int x, int y);   // a QuantHit (the grids offset by index)
 int ui_hit_arr(int x, int y);  // SONG sheet: an ArrHit
 // Roll cell under (x, y): step 0..15 and row 0..ROLL_ROWS-1 counted up from
 // the bottom. The clamped form always answers (for drags off the edge).
-bool ui_roll_cell(int x, int y, int *step, int *row);
-void ui_roll_cell_clamped(int x, int y, int *step, int *row);
+bool ui_roll_cell(int x, int y, int cells, int *cell, int *row);
+void ui_roll_cell_clamped(int x, int y, int cells, int *cell, int *row);
 int ui_hit_sound_tile(int x, int y, int page);  // the sound tapped on that page, or -1
 int ui_hit_synth_extra(int x, int y);   // PRESETS / EDIT tiles: a SynHit
 int ui_hit_edit(int x, int y);          // the EDIT view's header: an EditHit

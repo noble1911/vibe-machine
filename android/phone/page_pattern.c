@@ -208,11 +208,14 @@ static void quantize_sheet(R r) {
         "8TH NOTE TRIPLETS: A SWUNG, ROLLING FEEL.",      "8TH NOTES: TWO STEPS APART.", "ON THE BEAT."};
     const u32 on_bg = opaque(ui_theme()->on_bg);
     const int q = seq_quantize();
-    text(r.x, cut_top(&r, 14, 8).y + 7, 13, on_bg, LEFT, r.w, "WHAT YOU RECORD LANDS ON:");
+    text(r.x, cut_top(&r, 14, 8).y + 7, 13, on_bg, LEFT, r.w, "THE GRID: WHAT YOU PLAY AND DRAW LANDS ON IT");
     const R grids = cut_top(&r, 42 * 2 + 4, 10);
     if (button(ID(0), row(grids, 2, 0, 4), hue(3), q == SEQ_Q_OFF, "OFF: AS PLAYED")) seq_set_quantize(SEQ_Q_OFF);
     for (int k = 1; k < SEQ_Q_COUNT; k++)
-        if (button(ID(k), col(row(grids, 2, 1, 4), SEQ_Q_COUNT - 1, k - 1, 4), hue(1), q == k, quantize_name(k))) seq_set_quantize(k);
+        if (button(ID(k), col(row(grids, 2, 1, 4), SEQ_Q_COUNT - 1, k - 1, 4), hue(1), q == k, quantize_name(k))) {
+            seq_set_quantize(k);
+            if (seq_grid_cells(k) > SEQ_STEPS && !g_phone.wide) s_zoom = true;  // (else the cells are thinner than a finger)
+        }
     text(r.x, cut_top(&r, 14, 18).y + 7, 13, on_bg, LEFT, r.w, kWhat[q]);
     char label[48];
     if (g_phone.track == DRUMS) snprintf(label, sizeof(label), "MOVE THE DRUMS ONTO %s", q ? quantize_name(q) : "IT");
@@ -273,6 +276,7 @@ static void drum_grid(R r) {
     static bool editing;
     const Theme *t = ui_theme();
     const int n = view_steps(), first = view_first();
+    const int cells = grid_cells() * n / SEQ_STEPS;  // on screen, in the drums' rows (the accents go by the step)
     const R names = cut_left(&r, g_phone.wide ? 64 : 50, 0);
     const float cw = r.w / n, ch = r.h / LANES;
     // Each finger paints along the lane it went down on: what the first cell
@@ -280,13 +284,13 @@ static void drum_grid(R r) {
     const int id = ID(0);
     Finger *f;
     while ((f = claim(id, r))) {
-        const int s = first + (int)((f->x - r.x) / cw), lane = (int)((f->y - r.y) / ch);
+        const int lane = (int)((f->y - r.y) / ch), in = lane < DRUM_LANES ? cells : n;
         undo_touch();
         editing = true;
         f->i = lane < DRUM_LANES ? 1 + lane : SEQ_ROW_ACCENT;
-        f->v = s;
-        f->v2 = !cell_on(s, f->i);
-        paint_cell(s, f->i, f->v2 > 0);
+        f->v = first * in / n + (int)((f->x - r.x) * in / r.w);
+        f->v2 = !cell_on((int)f->v, f->i);
+        paint_cell((int)f->v, f->i, f->v2 > 0);
         if (f->v2 > 0 && !g_app.seq.playing && lane < DRUM_LANES) kit_hear(lane);
     }
     bool any = false;
@@ -294,8 +298,9 @@ static void drum_grid(R r) {
         f = &g_fingers[k];
         if (!f->on || f->owner != id) continue;
         any |= !f->up;
-        int s = first + (int)floorf((f->x - r.x) / cw);
-        s = s < first ? first : s >= first + n ? first + n - 1 : s;
+        const int in = f->i == SEQ_ROW_ACCENT ? n : cells, from = first * in / n;
+        int s = from + (int)floorf((f->x - r.x) * in / r.w);
+        s = s < from ? from : s >= from + in ? from + in - 1 : s;
         while ((int)f->v != s) {
             f->v += s > f->v ? 1 : -1;
             paint_cell((int)f->v, f->i, f->v2 > 0);
@@ -320,19 +325,20 @@ static void drum_grid(R r) {
         if (lit) sh_rect(names.x + 2, y + 2, names.w - 2, ch - 3, opaque(pal));
         text(names.x + 7, y + ch / 2 - 1, fminf(12, ch * 0.5f), opaque(ink_on(t, lit ? pal : t->card)), LEFT, names.w - 10,
              acc ? "ACCENT" : drum_lane_name(l));
+        const float w = acc ? cw : r.w / cells, gap = w > 14 ? 1 : 0.5f;
+        for (int k = 0; k < (acc ? n : cells); k++)  // where you can tap
+            sh_rect(r.x + k * w + gap, y + 2, w - 2 * gap, ch - 4, rgba(t->ink, ((int)(k * w / cw + 0.01f) / 4) & 1 ? 0x26 : 0x12));
         for (int k = 0; k < n; k++) {
             const int s = first + k;
-            const bool on = cell_on(s, acc ? SEQ_ROW_ACCENT : 1 + l), here = g_app.seq.playing && g_app.seq.step == s;
-            R c = {r.x + k * cw + 1, y + 2, cw - 2, ch - 4};
-            if (on) {
-                const float late = acc ? 0 : seq_drum_late(&g_app.pattern, s, l) / 16.0f * (c.w - 5);  // not quite on the step
-                c.x += late, c.w -= late;
+            const bool here = g_app.seq.playing && g_app.seq.step == s, loud = cell_on(s, SEQ_ROW_ACCENT);
+            int at[2] = {0}, width[2] = {SEQ_SUB};
+            const int hits = acc ? loud : drum_marks(s, l, at, width);
+            if (here) sh_rect(r.x + k * cw + 1, y + 2, cw - 2, ch - 4, rgba(hue(0), 0x70));
+            for (int h = 0; h < hits; h++) {
                 const uint32_t face = here ? rgb_lerp(pal, 0xFFFFFF, 0.55f) : pal;
-                const bool loud = !acc && cell_on(s, SEQ_ROW_ACCENT);
+                const R c = {r.x + k * cw + at[h] * cw / SEQ_SUB + gap, y + 2, width[h] * cw / SEQ_SUB - 2 * gap, ch - 4};
                 flat(c, face, t->ink);
-                if (loud) sh_rect(c.x + 4, c.y + 4, c.w - 8, 2, rgba(ink_on(t, face), 0xC0));
-            } else {
-                sh_rect(c.x, c.y, c.w, c.h, rgba(here ? hue(0) : t->ink, here ? 0x70 : (s / 4) & 1 ? 0x26 : 0x12));
+                if (loud && !acc && c.w > 10) sh_rect(c.x + 4, c.y + 4, c.w - 8, 2, rgba(ink_on(t, face), 0xC0));
             }
         }
     }
@@ -376,17 +382,18 @@ static void roll(R r) {
 
     // The notes: one finger at a time.
     const int id = ID(1);
+    const int cells = grid_cells() * n / SEQ_STEPS, cell0 = first * cells / n;  // on screen
     f = held(id) ? NULL : claim(id, r);
     if (f) {
-        const float fx = (f->x - r.x) / cw;
-        roll_press(first + (int)fx, rows - 1 - (int)((f->y - r.y) / ch), fx - floorf(fx) > 0.5f, s_tool);
+        const float fx = (f->x - r.x) * cells / r.w;
+        roll_press(cell0 + (int)fx, rows - 1 - (int)((f->y - r.y) / ch), fx - floorf(fx) > 0.5f, s_tool);
     }
     f = held(id);
     if (f && !f->down) {
-        int k = (int)floorf((f->x - r.x) / cw), up = rows - 1 - (int)floorf((f->y - r.y) / ch);
-        k = k < 0 ? 0 : k >= n ? n - 1 : k;
+        int k = (int)floorf((f->x - r.x) * cells / r.w), up = rows - 1 - (int)floorf((f->y - r.y) / ch);
+        k = k < 0 ? 0 : k >= cells ? cells - 1 : k;
         up = up < 0 ? 0 : up >= rows ? rows - 1 : up;
-        if (f->moved) roll_move(first + k, up);
+        if (f->moved) roll_move(cell0 + k, up);
         if (f->up) {
             roll_lift(s_tool);
             undo_touch_end();
@@ -411,9 +418,9 @@ static void roll(R r) {
         const int s = first + k;
         const float x = r.x + k * cw;
         if ((s / 4) & 1) sh_rect(x, r.y, cw, r.h, rgba(t->ink, 0x12));
-        sh_rect(x, r.y, 1, r.h, rgba(t->ink, s % 4 == 0 ? 0x60 : 0x20));
         if (g_app.seq.playing && g_app.seq.step == s) sh_rect(x, r.y, cw, r.h, rgba(hue(0), 0x50));
     }
+    for (int k = 0; k < cells; k++) sh_rect(r.x + k * r.w / cells, r.y, 1, r.h, rgba(t->ink, k % (cells * 4 / n) == 0 ? 0x60 : 0x20));
     clip(r);
     for (int pass = 0; pass < 2; pass++)  // the other parts' faintly, then this one's
         for (int i = 0; i < p->count; i++) {
@@ -421,8 +428,8 @@ static void roll(R r) {
             if ((q->part == g_app.part) != (pass == 1)) continue;
             const int up = music_roll_row(q->pitch, chrom) - g_app.roll_scroll;
             if (up < 0 || up >= rows || q->step + q->len <= first || q->step >= first + n) continue;
-            const float half = seq_note_late(q->flags) / 16.0f * cw;  // starts part way into its step
-            const R c = {r.x + (q->step - first) * cw + half + 1, r.y + (rows - 1 - up) * ch + 1, q->len * cw - half - 2, ch - 2};
+            const int late = seq_note_late(q->flags);  // starts part way into its step
+            const R c = {r.x + (q->step - first) * cw + late * cw / SEQ_SUB + 1, r.y + (rows - 1 - up) * ch + 1, (roll_note_end(q) - q->step * SEQ_SUB - late) * cw / SEQ_SUB - 2, ch - 2};
             if (!pass) {
                 sh_rect(c.x, c.y + ch * 0.25f, c.w, ch * 0.4f, rgba(track_rgb(q->part), 0x70));
                 continue;

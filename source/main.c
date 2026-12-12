@@ -376,33 +376,35 @@ static void roll_begin(int x, int y) {
     }
     if (ui_hit_roll_keys(x, y)) {
         int step, row;
-        ui_roll_cell_clamped(ROLL_X0, y, &step, &row);
+        ui_roll_cell_clamped(ROLL_X0, y, SEQ_STEPS, &step, &row);
         audition(roll_pitch(row));
         s_keys_last_y = y;
         s_touch = TOUCH_ROLL_KEYS;
         return;
     }
-    int step, row;
-    if (!ui_roll_cell(x, y, &step, &row)) {
+    const int cells = grid_cells();
+    int cell, row;
+    if (!ui_roll_cell(x, y, cells, &cell, &row)) {
         s_touch = TOUCH_IGNORE;
         return;
     }
     // R + tap a note: SLIDE on / off.
-    const bool right_half = (x - ROLL_X0) % ROLL_CELL_W >= ROLL_CELL_W / 2;
-    roll_press(page_step(step), row, right_half, g_app.mode == PLAY_DRUM ? ROLL_TOOL_SLIDE : ROLL_TOOL_DRAW);
+    const int bar_w = SEQ_STEPS * ROLL_CELL_W;
+    const bool right_half = (x - ROLL_X0) * cells % bar_w >= bar_w / 2;
+    roll_press(page_cell(cell, cells), row, right_half, g_app.mode == PLAY_DRUM ? ROLL_TOOL_SLIDE : ROLL_TOOL_DRAW);
     s_touch = TOUCH_ROLL_NOTE;
 }
 
 static void roll_drag(int x, int y) {
-    int step, row;
-    ui_roll_cell_clamped(x, y, &step, &row);
-    roll_move(page_step(step), row);
+    int cell, row;
+    ui_roll_cell_clamped(x, y, grid_cells(), &cell, &row);
+    roll_move(page_cell(cell, grid_cells()), row);
 }
 
 // --------------------------------------------------------------- input ----
 
 static void paint_strip_cell(int column, int row) {
-    paint_cell(page_step(column), row, s_paint_on);
+    paint_cell(page_cell(column, row_cells(row)), row, s_paint_on);
     s_paint_step = column;
 }
 
@@ -866,11 +868,11 @@ static void touch_begin(int x, int y) {
         return;
     }
     int step, row;
-    if (ui_hit_seq_cell(x, y, &step, &row)) {
+    if (ui_hit_seq_cell(x, y, grid_cells(), &step, &row)) {
         // The first cell decides: paint "on" over empty cells, "off" over
         // full ones, for the rest of the drag along this row.
         s_paint_row = row;
-        s_paint_on = !cell_on(page_step(step), row);
+        s_paint_on = !cell_on(page_cell(step, row_cells(row)), row);
         undo_touch();  // the whole stroke is one undo
         paint_strip_cell(step, row);
         s_touch = TOUCH_CELLS;
@@ -947,7 +949,7 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         }
         case TOUCH_CELLS: {
             int step, row;
-            if (ui_hit_seq_cell(tp.px, tp.py, &step, &row) && row == s_paint_row && step != s_paint_step)
+            if (ui_hit_seq_cell(tp.px, tp.py, grid_cells(), &step, &row) && row == s_paint_row && step != s_paint_step)
                 paint_strip_cell(step, row);
             break;
         }

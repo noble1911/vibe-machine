@@ -237,10 +237,10 @@ Hold **R** and they show the drums again.
 ### Quantize
 
 **Hold ●** for about half a second and the QUANTIZE sheet opens over the
-grid. The seven stickers are what live playing lands on, and the song
+grid. The seven stickers are the grid that live playing lands on, and the song
 remembers which one you picked:
 
-| | What you play lands on |
+| | What you play and draw lands on |
 |---|---|
 | **OFF** | Nothing: it plays back exactly as you played it, early and late notes and all |
 | **1/32** | 32nd notes, for fast rolls |
@@ -250,8 +250,11 @@ remembers which one you picked:
 | **1/8** | 8th notes |
 | **1/4** | The beat |
 
-Hits between the steps are drawn where they fall: part way into their cell on
-the grid, or their step on the roll.
+The same grid is there when you draw. On **1/32** the drum lanes and the piano
+roll have 32 cells to a bar, on **1/16T** 24, and on **1/8T** 12, so you can tap
+in rolls and triplets as well as record them. The other settings show the usual
+16 steps. (The grid's synth row and its accents always go by the step: use the
+roll for faster notes.) Hits between the cells are drawn where they fall.
 
 **TIDY PART 1 NOW** and **TIDY THE DRUMS NOW** move what's in the pattern
 already onto the grid you've picked. So you can record with it OFF, hear it
@@ -1051,8 +1054,8 @@ play / stop and close for a moment. Back closes it too.
   genre and the part the notes are for, press play and tap through them.
   **140 BPM** takes the genre's tempo and swing, and **KEEP MY SOUND** changes
   to **AND ITS SOUND** to take each one's sound (or kit) too. **GRID 1/16** is
-  [QUANTIZE](#quantize): what your playing lands on when you record, and a
-  button to tidy what's there already.
+  [QUANTIZE](#quantize): the grid that what you record and draw lands on, down
+  to 1/32 and triplets, and a button to tidy what's there already.
   **SONG...** arranges the patterns into a song.
 - **SOUND**: pick a sound and drag on its pad (or scroll its patches, or
   draw its wave), with a row of keys under it to hear what you're doing.

@@ -156,7 +156,7 @@ SeqButton ui_hit_seq_button(int x, int y) {
     return SEQ_BTN_NONE;
 }
 
-bool ui_hit_seq_cell(int x, int y, int *step, int *row) {
+bool ui_hit_seq_cell(int x, int y, int cells, int *step, int *row) {
     if (x < SEQ_GRID_X || x >= SEQ_GRID_X + SEQ_STEPS * SEQ_CELL_W) return false;
     int s = (x - SEQ_GRID_X) / SEQ_CELL_W;
     if (y >= SEQ_SYNTH_Y - 2 && y < SEQ_SYNTH_Y + SEQ_SYNTH_H + 1) {
@@ -170,7 +170,7 @@ bool ui_hit_seq_cell(int x, int y, int *step, int *row) {
         return true;
     }
     if (y >= SEQ_DRUM_Y && y < SEQ_DRUM_Y + SEQ_LANES * SEQ_DRUM_PITCH) {
-        *step = s;
+        *step = (x - SEQ_GRID_X) * cells / (SEQ_STEPS * SEQ_CELL_W);
         *row = 1 + (y - SEQ_DRUM_Y) / SEQ_DRUM_PITCH;
         return true;
     }
@@ -505,17 +505,17 @@ bool ui_hit_roll_keys(int x, int y) {
     return in_box(x, y, ROLL_KEYS_X - 3, ROLL_Y0, ROLL_KEYS_W + 4, ROLL_ROWS * ROLL_ROW_H);
 }
 
-bool ui_roll_cell(int x, int y, int *step, int *row) {
+bool ui_roll_cell(int x, int y, int cells, int *cell, int *row) {
     if (!in_box(x, y, ROLL_X0, ROLL_Y0, SEQ_STEPS * ROLL_CELL_W, ROLL_ROWS * ROLL_ROW_H)) return false;
-    ui_roll_cell_clamped(x, y, step, row);
+    ui_roll_cell_clamped(x, y, cells, cell, row);
     return true;
 }
 
-void ui_roll_cell_clamped(int x, int y, int *step, int *row) {
-    int s = (x - ROLL_X0) / ROLL_CELL_W, r = ROLL_ROWS - 1 - (y - ROLL_Y0) / ROLL_ROW_H;
+void ui_roll_cell_clamped(int x, int y, int cells, int *cell, int *row) {
+    int s = (x - ROLL_X0) * cells / (SEQ_STEPS * ROLL_CELL_W), r = ROLL_ROWS - 1 - (y - ROLL_Y0) / ROLL_ROW_H;
     if (x < ROLL_X0) s = 0;
     if (y < ROLL_Y0) r = ROLL_ROWS - 1;
-    *step = s < 0 ? 0 : s >= SEQ_STEPS ? SEQ_STEPS - 1 : s;
+    *cell = s < 0 ? 0 : s >= cells ? cells - 1 : s;
     *row = r < 0 ? 0 : r >= ROLL_ROWS ? ROLL_ROWS - 1 : r;
 }
 

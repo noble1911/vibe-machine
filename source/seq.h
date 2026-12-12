@@ -77,8 +77,26 @@ typedef struct {
     // How far into the step each drum lane's hit comes: four bits a lane
     // (lane 0 lowest), in sixteenths of the step.
     uint32_t late[SEQ_STEPS_MAX];
+    // A lane can hit twice in a step (a 1/32 roll, triplets): where the second
+    // one comes, the same way; 0 is none (it's after the first).
+    uint32_t again[SEQ_STEPS_MAX];
 } SeqPattern;
 static inline int seq_drum_late(const SeqPattern *p, int step, int lane) { return (int)((p->late[step] >> (4 * lane)) & 15u); }
+static inline int seq_drum_again(const SeqPattern *p, int step, int lane) { return (int)((p->again[step] >> (4 * lane)) & 15u); }
+// The lane's hits on that step, in sixteenths of it: how many (0..2).
+static inline int seq_drum_hits(const SeqPattern *p, int step, int lane, int at[2]) {
+    if (!((p->drums[step] >> lane) & 1u)) return 0;
+    at[0] = seq_drum_late(p, step, lane);
+    at[1] = seq_drum_again(p, step, lane);
+    return at[1] ? 2 : 1;
+}
+
+// Places in a pattern, counted in sixteenths of a step: SEQ_SUB to a step.
+#define SEQ_SUB 16
+// The grid to write on that goes with a QUANTIZE: cells in a bar. (Wider than
+// a step, or OFF: the steps.) And where a cell starts.
+static inline int seq_grid_cells(int q) { return q == SEQ_Q_32ND ? 32 : q == SEQ_Q_16T ? 24 : q == SEQ_Q_8T ? 12 : SEQ_STEPS; }
+static inline int seq_cell_pos(int cell, int cells) { return (cell * SEQ_STEPS * SEQ_SUB + cells / 2) / cells; }
 
 static inline int seq_len(const SeqPattern *p) { return p->len ? p->len : SEQ_STEPS; }
 static inline int seq_bars(const SeqPattern *p) { return seq_len(p) / SEQ_STEPS; }
@@ -185,6 +203,9 @@ void seq_select_slot(int slot);
 void seq_copy_to_slot(int slot);
 
 void seq_set_drum(int step, int lane, bool on);
+// The same anywhere: a hit at `pos` (in SEQ_SUBs), and none from `from` up to `to`.
+void seq_put_drum(int pos, int lane);
+void seq_take_drums(int from, int to, int lane);
 void seq_set_accent(int step, bool on);
 // The grid's synth row for one part: replace whatever that part starts on
 // `step` with `note` (one step long), or clear it (note NULL or count 0).
@@ -194,6 +215,9 @@ void seq_set_synth(int part, int step, const SeqNote *note);
 // stay valid until a note is removed.
 int seq_roll_add(int part, int step, int pitch, int len, int vel);  // index, or -1 if full
 void seq_roll_set(int index, int step, int pitch, int len);
+// The same at `pos`, which may be part way into a step (in SEQ_SUBs).
+int seq_roll_add_at(int part, int pos, int pitch, int len, int vel);
+void seq_roll_set_at(int index, int pos, int pitch, int len);
 void seq_roll_remove(int index);
 void seq_roll_set_vel(int index, int vel);  // 1..255
 void seq_roll_set_flags(int index, int flags);

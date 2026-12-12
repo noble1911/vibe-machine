@@ -263,6 +263,41 @@ int main(void) {
             ok &= good;
         }
         check(ok, "live hits land on the QUANTIZE grid, or (off) where they were played");
+        // A roll faster than the steps, on the drums and on one note: every
+        // hit is kept, and played back.
+        for (int q = SEQ_Q_32ND; q <= SEQ_Q_16T; q++) {
+            const double every = q == SEQ_Q_32ND ? 0.5 : 2.0 / 3;
+            seq_set_quantize(q);
+            seq_clear();
+            seq_set_recording(true);
+            s_clock = 0;
+            seq_toggle_play();
+            run(step * every / RATE);  // (the first one on the second place)
+            for (int k = 1; k <= 11; k++) {
+                SeqNote n = {2, 1, {64}};
+                seq_record_drum(1);
+                seq_record_synth(1, &n);
+                run(step * every * 0.4 / RATE);
+                seq_record_release(1, &n);
+                run(step * every * 0.6 / RATE);
+            }
+            seq_toggle_play();
+            seq_set_recording(false);
+            seq_snapshot(&got);
+            int hits = 0;
+            for (int s = 0; s < 16; s++) {
+                int at[2];
+                hits += seq_drum_hits(&got, s, 1, at);
+            }
+            s_nhits = 0;
+            s_clock = 0;
+            seq_toggle_play();
+            run(step * 15.5 / RATE);
+            seq_toggle_play();
+            check(hits == 11 && got.count == 11 && s_nhits == 22, q == SEQ_Q_32ND ? "a roll of 1/32s keeps every hit" : "...and one of triplets");
+            if (hits != 11 || got.count != 11 || s_nhits != 22) printf("  %d hits, %d notes, %d heard\n", hits, got.count, s_nhits);
+        }
+        seq_set_quantize(SEQ_Q_16TH);
         // Played back where they are: a drum 5/16 late, a note 11/16 late.
         SeqPattern lp;
         memset(&lp, 0, sizeof(lp));

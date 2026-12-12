@@ -2051,7 +2051,7 @@ static int s_touch_level = -1;  // the level the touch in progress saved, or -1
 static bool same_pattern(const SeqPattern *a, const SeqPattern *b) {
     if (seq_len(a) != seq_len(b) || a->count != b->count || a->accents != b->accents) return false;
     if (memcmp(a->drums, b->drums, sizeof(a->drums)) || memcmp(a->fx, b->fx, sizeof(a->fx)) ||
-        memcmp(a->punch, b->punch, sizeof(a->punch)) || memcmp(a->late, b->late, sizeof(a->late)) ||
+        memcmp(a->punch, b->punch, sizeof(a->punch)) || memcmp(a->late, b->late, sizeof(a->late)) || memcmp(a->again, b->again, sizeof(a->again)) ||
         memcmp(a->fx_x, b->fx_x, sizeof(a->fx_x)) || memcmp(a->fx_y, b->fx_y, sizeof(a->fx_y)))
         return false;
     for (int i = 0; i < a->count; i++) {
@@ -2161,16 +2161,45 @@ void roll_scroll_by(int rows) {
 typedef enum { ROLL_MOVE, ROLL_STRETCH } RollDrag;
 static RollDrag s_roll_mode;
 static SeqRollNote s_roll_orig;  // the note as it was when the drag began
-static int s_roll_anchor_step, s_roll_anchor_row, s_roll_last_step, s_roll_last_row;
+static int s_roll_anchor_cell, s_roll_anchor_row, s_roll_last_cell, s_roll_last_row;
 static bool s_roll_moved, s_roll_created;
 static int s_roll_len = 1;  // length new notes get (the last one you set)
 
-void roll_press(int step, int row, bool right_half, RollTool tool) {
-    const int pitch = roll_pitch(row);
+// Where a note ends, in SEQ_SUBs: its last step does; but a short one fills
+// just its cell on a grid that isn't the steps.
+static int note_pos(const SeqRollNote *n) { return n->step * SEQ_SUB + seq_note_late(n->flags); }
+int roll_note_end(const SeqRollNote *n) {
+    const int cells = grid_cells();
+    if (n->len <= 1 && cells != SEQ_STEPS) return note_pos(n) + SEQ_STEPS * SEQ_SUB / cells;
+    return (n->step + n->len) * SEQ_SUB;
+}
+static int cell_of(int pos) {
+    const int cells = grid_cells(), c = pos * cells / (SEQ_STEPS * SEQ_SUB);
+    return seq_cell_pos(c + 1, cells) <= pos ? c + 1 : c;
+}
+
+// This part's note in a cell: one that starts there, else one that sounds there.
+static int note_in_cell(int cell, int pitch) {
+    const int a = seq_cell_pos(cell, grid_cells()), b = seq_cell_pos(cell + 1, grid_cells());
+    static SeqPattern p;
+    seq_snapshot(&p);
+    int found = -1;
+    for (int i = 0; i < p.count; i++) {
+        const SeqRollNote *n = &p.notes[i];
+        if (n->part != g_app.part || n->pitch != pitch) continue;
+        const int at = note_pos(n);
+        if (at >= a && at < b) return i;
+        if (at < a && roll_note_end(n) > a + 1) found = i;  // (+ 1: thirds of a beat don't divide evenly)
+    }
+    return found;
+}
+
+void roll_press(int cell, int row, bool right_half, RollTool tool) {
+    const int pitch = roll_pitch(row), pos = seq_cell_pos(cell, grid_cells());
     g_app.roll_active = -1;
-    if (step >= seq_len(&g_app.pattern)) return;
+    if (pos >= seq_len(&g_app.pattern) * SEQ_SUB) return;
     undo_touch();  // whatever this touch does to the note, it can be undone
-    int idx = seq_roll_find(g_app.part, step, pitch);
+    int idx = note_in_cell(cell, pitch);
     if (idx >= 0 && tool == ROLL_TOOL_SLIDE) {
         SeqPattern pat;
         seq_snapshot(&pat);
@@ -2181,7 +2210,8 @@ void roll_press(int step, int row, bool right_half, RollTool tool) {
     }
     s_roll_moved = s_roll_created = false;
     if (idx < 0) {  // empty: a new note, which a drag to the right stretches
-        idx = seq_roll_add(g_app.part, step, pitch, s_roll_len, (int)(SEQ_VEL_SYNTH * 255));
+        const int len = grid_cells() > SEQ_STEPS ? 1 : s_roll_len;  // (on a fine grid: a short one)
+        idx = seq_roll_add_at(g_app.part, pos, pitch, len, (int)(SEQ_VEL_SYNTH * 255));
         if (idx < 0) return;  // pattern full
         s_roll_created = true;
         s_roll_mode = ROLL_STRETCH;
@@ -2192,29 +2222,35 @@ void roll_press(int step, int row, bool right_half, RollTool tool) {
     s_roll_orig = pat.notes[idx];
     if (!s_roll_created) {
         // Grab the last cell of a note to stretch it, anywhere else to move it.
-        const int last = s_roll_orig.step + s_roll_orig.len - 1;
-        s_roll_mode = (step == last && (s_roll_orig.len > 1 || right_half)) ? ROLL_STRETCH : ROLL_MOVE;
+        const int first = cell_of(note_pos(&s_roll_orig)), last = cell_of(roll_note_end(&s_roll_orig) - 2);
+        s_roll_mode = (cell >= last && (last > first || right_half)) ? ROLL_STRETCH : ROLL_MOVE;
     }
     g_app.roll_active = idx;
-    s_roll_anchor_step = s_roll_last_step = step;
+    s_roll_anchor_cell = s_roll_last_cell = cell;
     s_roll_anchor_row = s_roll_last_row = row;
 }
 
-void roll_move(int step, int row) {
+void roll_move(int cell, int row) {
     const int idx = g_app.roll_active;
-    if (idx < 0 || (step == s_roll_last_step && row == s_roll_last_row)) return;
-    s_roll_last_step = step;
+    if (idx < 0 || (cell == s_roll_last_cell && row == s_roll_last_row)) return;
+    s_roll_last_cell = cell;
     s_roll_last_row = row;
     s_roll_moved = true;
+    const int cells = grid_cells(), was = note_pos(&s_roll_orig), from = cell_of(was);
     if (s_roll_mode == ROLL_STRETCH) {
-        int len = step - s_roll_orig.step + 1;
-        seq_roll_set(idx, s_roll_orig.step, s_roll_orig.pitch, len < 1 ? 1 : len);
-        s_roll_len = len < 1 ? 1 : len;
+        // To the end of the cell: that many steps, or (within its own) the shortest.
+        const int end = seq_cell_pos(cell + 1, cells);
+        int len = (end - s_roll_orig.step * SEQ_SUB + SEQ_SUB / 2) / SEQ_SUB;
+        if (len < 1 || cell <= from) len = 1;
+        seq_roll_set_at(idx, was, s_roll_orig.pitch, len);
+        s_roll_len = len;
         return;
     }
-    int new_step = s_roll_orig.step + (step - s_roll_anchor_step);
-    const int last = seq_len(&g_app.pattern) - 1;
-    new_step = new_step < 0 ? 0 : new_step > last ? last : new_step;
+    // As many cells along as the finger; what it was off the grid by, it stays.
+    const int count = seq_bars(&g_app.pattern) * cells;
+    int to = from + cell - s_roll_anchor_cell;
+    to = to < 0 ? 0 : to >= count ? count - 1 : to;
+    const int pos = seq_cell_pos(to, cells) + was - seq_cell_pos(from, cells);
     int rows = music_roll_rows(g_app.roll_chromatic);
     int abs_row = music_roll_row(s_roll_orig.pitch, g_app.roll_chromatic) + (row - s_roll_anchor_row);
     abs_row = abs_row < 0 ? 0 : abs_row >= rows ? rows - 1 : abs_row;
@@ -2222,7 +2258,7 @@ void roll_move(int step, int row) {
     SeqPattern pat;
     seq_snapshot(&pat);
     if (idx < pat.count && pat.notes[idx].pitch != pitch) audition(pitch);
-    seq_roll_set(idx, new_step, pitch, s_roll_orig.len);
+    seq_roll_set_at(idx, pos, pitch, s_roll_orig.len);
 }
 
 void roll_lift(RollTool tool) {
@@ -2237,20 +2273,43 @@ void roll_lift(RollTool tool) {
     g_app.roll_active = -1;
 }
 
-bool cell_on(int step, int row) {
+int grid_cells(void) { return seq_grid_cells(seq_quantize()); }
+int row_cells(int row) { return row == 0 || row == SEQ_ROW_ACCENT ? SEQ_STEPS : grid_cells(); }
+
+bool cell_on(int cell, int row) {
     int tmp[4];
-    if (row == 0) return seq_notes_at(&g_app.pattern, g_app.part, step, tmp, 4) > 0;
-    if (row == SEQ_ROW_ACCENT) return (g_app.pattern.accents >> step) & 1ull;
-    return (g_app.pattern.drums[step] >> (row - 1)) & 1u;
+    if (row == 0) return seq_notes_at(&g_app.pattern, g_app.part, cell, tmp, 4) > 0;
+    if (row == SEQ_ROW_ACCENT) return (g_app.pattern.accents >> cell) & 1ull;
+    const int from = seq_cell_pos(cell, grid_cells()), to = seq_cell_pos(cell + 1, grid_cells());
+    for (int step = from / SEQ_SUB; step * SEQ_SUB < to && step < SEQ_STEPS_MAX; step++) {
+        int at[2];
+        const int count = seq_drum_hits(&g_app.pattern, step, row - 1, at);
+        for (int k = 0; k < count; k++)
+            if (step * SEQ_SUB + at[k] >= from && step * SEQ_SUB + at[k] < to) return true;
+    }
+    return false;
 }
 
-void paint_cell(int step, int row, bool on) {
+void paint_cell(int cell, int row, bool on) {
+    const int from = seq_cell_pos(cell, grid_cells());
     if (row == 0)
-        seq_set_synth(g_app.part, step, on ? &s_last_note : NULL);
+        seq_set_synth(g_app.part, cell, on ? &s_last_note : NULL);
     else if (row == SEQ_ROW_ACCENT)
-        seq_set_accent(step, on);
-    else
-        seq_set_drum(step, row - 1, on);
+        seq_set_accent(cell, on);
+    else if (!on)
+        seq_take_drums(from, seq_cell_pos(cell + 1, grid_cells()), row - 1);
+    else if (!cell_on(cell, row))
+        seq_put_drum(from, row - 1);
+}
+
+int drum_marks(int step, int lane, int at[2], int width[2]) {
+    const int count = seq_drum_hits(&g_app.pattern, step, lane, at), cells = grid_cells();
+    for (int k = 0; k < count; k++) {
+        width[k] = cells == SEQ_STEPS ? SEQ_SUB - at[k] : SEQ_STEPS * SEQ_SUB / cells;
+        if (k + 1 < count && at[k] + width[k] > at[k + 1]) width[k] = at[k + 1] - at[k];
+        if (width[k] < 4) width[k] = 4;
+    }
+    return count;
 }
 
 // ✕: in the piano roll, only the current part's notes; on the grid, the
@@ -2273,6 +2332,7 @@ static void repeat_bar(SeqPattern *p, int len) {
     for (int s = SEQ_STEPS; s < len; s++) {
         p->drums[s] = p->drums[s % SEQ_STEPS];
         p->late[s] = p->late[s % SEQ_STEPS];
+        p->again[s] = p->again[s % SEQ_STEPS];
         if ((p->accents >> (s % SEQ_STEPS)) & 1ull) p->accents |= 1ull << s;
     }
     for (int start = SEQ_STEPS; start < len; start += SEQ_STEPS)
@@ -2303,6 +2363,7 @@ void clear_track(int track) {
     }
     memset(p.drums, 0, sizeof(p.drums));
     memset(p.late, 0, sizeof(p.late));
+    memset(p.again, 0, sizeof(p.again));
     p.accents = 0;
     seq_set_pattern(&p);
 }
@@ -2315,12 +2376,14 @@ void dice_track(int track) {
     if (track < PARTS) {
         memcpy(d.drums, p.drums, sizeof(d.drums));
         memcpy(d.late, p.late, sizeof(d.late));
+        memcpy(d.again, p.again, sizeof(d.again));
         d.accents = p.accents;
         seq_set_part_pattern(track, &d);
         return;
     }
     memcpy(p.drums, d.drums, sizeof(p.drums));
     memcpy(p.late, d.late, sizeof(p.late));
+    memcpy(p.again, d.again, sizeof(p.again));
     p.accents = d.accents;
     seq_set_pattern(&p);
 }
@@ -2347,6 +2410,7 @@ void groove_pick(int genre, int i) {
         for (int s = 0; s < len; s++) {
             p.drums[s] = g.drums[s % g.len];
             p.late[s] = g.late[s % g.len];
+            p.again[s] = g.again[s % g.len];
             if ((g.accents >> (s % g.len)) & 1ull) p.accents |= 1ull << s;
         }
         seq_set_pattern(&p);

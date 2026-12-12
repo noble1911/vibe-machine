@@ -14,7 +14,7 @@
                    // 12: FX automation; 13: patterns of 1-4 bars, 128 notes; 14: key, arp;
                    // 15: mixer ECHO / VERB sends; 16: note flags (slide), synth EDIT, DRAW waves;
                    // 17: CHOP cut points; 18: PUNCH-ins per step
-#define MAX_PAYLOAD 16384
+#define MAX_PAYLOAD 20480
 
 typedef struct {
     uint8_t buf[MAX_PAYLOAD];
@@ -118,6 +118,16 @@ static void get_pattern(Reader *r, SeqPattern *p, int version) {
     }
 }
 
+// A value for each step, mostly nothing: which steps have one, and those.
+static void put_some(Writer *w, const uint32_t v[SEQ_STEPS_MAX]) {
+    uint64_t some = 0;
+    for (int s = 0; s < SEQ_STEPS_MAX; s++)
+        if (v[s]) some |= 1ull << s;
+    put(w, &some, 8);
+    for (int s = 0; s < SEQ_STEPS_MAX; s++)
+        if (v[s]) put(w, &v[s], 4);
+}
+
 static void put_edit(Writer *w, const SynthEdit *e) {
     put(w, e->p, sizeof(e->p));
     put(w, &e->set, sizeof(e->set));
@@ -209,15 +219,15 @@ static void encode(Writer *w, const SaveState *st) {
     // which steps have some, and those.
     const uint8_t q = (uint8_t)st->quantize;
     put(w, &q, 1);
-    for (int i = 0; i < SEQ_SLOTS; i++) {
-        const SeqPattern *p = &st->slots[i];
-        uint64_t some = 0;
-        for (int s = 0; s < SEQ_STEPS_MAX; s++)
-            if (p->late[s]) some |= 1ull << s;
-        put(w, &some, 8);
-        for (int s = 0; s < SEQ_STEPS_MAX; s++)
-            if (p->late[s]) put(w, &p->late[s], 4);
-    }
+    for (int i = 0; i < SEQ_SLOTS; i++) put_some(w, st->slots[i].late);
+    for (int i = 0; i < SEQ_SLOTS; i++) put_some(w, st->slots[i].again);  // ...and a lane's second hit on a step
+}
+
+static void get_some(Reader *r, uint32_t v[SEQ_STEPS_MAX]) {
+    uint64_t some = 0;
+    get(r, &some, 8);
+    for (int s = 0; s < SEQ_STEPS_MAX; s++)
+        if ((some >> s) & 1ull) get(r, &v[s], 4);
 }
 
 static void get_edit(Reader *r, SynthEdit *e) {
@@ -414,12 +424,9 @@ static void decode(Reader *r, SaveState *st, int version) {
         uint8_t q;
         get(r, &q, 1);
         if (q < SEQ_Q_COUNT) st->quantize = q;
-        for (int i = 0; i < SEQ_SLOTS; i++) {
-            uint64_t some;
-            get(r, &some, 8);
-            for (int s = 0; s < SEQ_STEPS_MAX; s++)
-                if ((some >> s) & 1ull) get(r, &st->slots[i].late[s], 4);
-        }
+        for (int i = 0; i < SEQ_SLOTS; i++) get_some(r, st->slots[i].late);
+        if (r->ok && r->pos < r->n)
+            for (int i = 0; i < SEQ_SLOTS; i++) get_some(r, st->slots[i].again);
     }
 }
 

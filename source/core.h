@@ -112,10 +112,20 @@ bool tape_bar_to_sample(void);  // the bar under it on the picked track -> the S
 void tape_bar_use(int part);    // ...and from there onto a part's SAMPLE sound
 
 // --------------------------------------------------------------- the pattern
-// The grid and the roll show one bar: column c is step page_step(c).
-static inline int page_step(int column) { return g_app.bar_page * SEQ_STEPS + column; }
-bool cell_on(int step, int row);              // row: 0 the part, 1.. the drum lanes, SEQ_ROW_ACCENT
-void paint_cell(int step, int row, bool on);  // (the part's row gets the last note you played)
+// The grid and the roll are written on at the QUANTIZE grid: the steps, or
+// 1/32s (32 cells to a bar), or triplets (24 or 12). The grid's synth and
+// accent rows always go by the step.
+int grid_cells(void);      // in a bar
+int row_cells(int row);    // ...in this row of the grid
+// They show one bar: column c of `cells` is the pattern's cell...
+static inline int page_cell(int column, int cells) { return g_app.bar_page * cells + column; }
+static inline int page_step(int column) { return page_cell(column, SEQ_STEPS); }
+bool cell_on(int cell, int row);              // row: 0 the part, 1.. the drum lanes, SEQ_ROW_ACCENT
+void paint_cell(int cell, int row, bool on);  // (the part's row gets the last note you played)
+// To draw them: a lane's hits on a step, where each starts and how wide it is,
+// in SEQ_SUBs. Returns how many. And where a note ends.
+int drum_marks(int step, int lane, int at[2], int width[2]);
+int roll_note_end(const SeqRollNote *n);
 void clear_pattern(void);                     // the roll: this part's notes; the grid: everything
 void dice_pattern(void);
 void clear_track(int track);  // a part's notes, or (PARTS) the drums and accents
@@ -136,14 +146,14 @@ void arr_move(int dir);       // ...and its place in the song
 int roll_pitch(int row);      // the pitch of a row on screen
 void roll_scroll_by(int rows);
 
-// One touch on the current part's roll, as the cells it goes through (step
-// in the pattern, row on screen). An empty cell: a new note, stretched by
+// One touch on the current part's roll, as the cells it goes through (of the
+// pattern's grid_cells(), and the row on screen). An empty cell: a new note, stretched by
 // dragging; a note's last cell: stretches it; elsewhere on it: moves it. A
 // tap that moved nothing removes the note -- or, with the VEL tool, makes
 // it louder / softer, or with SLIDE switches its glide.
 typedef enum { ROLL_TOOL_DRAW, ROLL_TOOL_VEL, ROLL_TOOL_SLIDE } RollTool;
-void roll_press(int step, int row, bool right_half, RollTool tool);
-void roll_move(int step, int row);
+void roll_press(int cell, int row, bool right_half, RollTool tool);
+void roll_move(int cell, int row);
 void roll_lift(RollTool tool);
 
 // Undo. An edit saves the slot first; a touch that may edit several times

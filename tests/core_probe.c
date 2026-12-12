@@ -159,6 +159,33 @@ int main(void) {
     run(1);
     CHECK(cell_on(5, 3) == !was, "...and redone");
 
+    // The grid and the roll at 1/32: two places to a step.
+    seq_set_quantize(SEQ_Q_32ND);
+    run(1);
+    const int n32 = g_app.pattern.count;
+    for (int c = 20; c < 24; c++) paint_cell(c, 4, true), run(1);
+    bool four = true;
+    for (int c = 20; c < 24; c++) four &= cell_on(c, 4);
+    CHECK(four && !cell_on(24, 4), "1/32 cells painted on the grid");
+    paint_cell(21, 4, false);
+    run(1);
+    CHECK(cell_on(20, 4) && !cell_on(21, 4) && cell_on(22, 4), "...and one taken away");
+    for (int c = 20; c < 24; c++) paint_cell(c, 4, false), run(1);
+    for (int c = 8; c < 12; c++) roll_press(c, 5, false, ROLL_TOOL_DRAW), roll_lift(ROLL_TOOL_DRAW), undo_touch_end(), run(1);
+    CHECK(g_app.pattern.count == n32 + 4, "1/32 notes drawn side by side on the roll");
+    roll_press(9, 5, false, ROLL_TOOL_DRAW);
+    roll_move(15, 5);
+    roll_lift(ROLL_TOOL_DRAW);
+    undo_touch_end();
+    run(1);
+    const SeqRollNote *moved = &g_app.pattern.notes[g_app.pattern.count - 3];
+    CHECK(moved->step == 7 && seq_note_late(moved->flags) == 8, "...and one moved to another half step");
+    for (int c = 8; c < 16; c++)
+        if (c == 8 || c == 10 || c == 11 || c == 15) roll_press(c, 5, false, ROLL_TOOL_DRAW), roll_lift(ROLL_TOOL_DRAW), undo_touch_end(), run(1);
+    CHECK(g_app.pattern.count == n32, "...and taken away");
+    seq_set_quantize(SEQ_Q_16TH);
+    run(1);
+
     // The roll: draw a note, stretch it, tap it away.
     const int had = g_app.pattern.count;
     int at = 0;
