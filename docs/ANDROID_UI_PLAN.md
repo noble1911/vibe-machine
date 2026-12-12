@@ -143,5 +143,8 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 
 ## Log
 
+- 2026-12-12: the 3DS UI's note keys take several fingers at once (fast
+  playing dropped every other note). `adb emu event send` injects
+  multi-finger touches on the emulator (`sendevent` is refused there).
 - 2026-12-10: plan written. v0.2.2 released (landscape, ANR report). Phone
   UI to be C on the GLES shim, built on a `core.c` split out of `main.c`.
