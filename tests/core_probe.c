@@ -85,6 +85,13 @@ static float run(int frames) {
     return rms;
 }
 
+static int count_notes(const SeqPattern *p, int part) {
+    int n = 0;
+    for (int i = 0; i < p->count; i++) n += p->notes[i].part == part;
+    return n;
+}
+static int part_notes(int part) { return count_notes(&g_app.pattern, part); }
+
 int main(void) {
     if (system("rm -rf build/core && mkdir -p build/core")) return 1;
     core_init();
@@ -159,6 +166,58 @@ int main(void) {
     undo_touch_end();
     run(1);
     CHECK(g_app.pattern.count == had, "...and tapped away");
+
+    // One track's dice and clear leave the others alone.
+    SeqPattern before = g_app.pattern;
+    dice_track(1);
+    undo_touch_end();
+    run(1);
+    bool same = memcmp(before.drums, g_app.pattern.drums, sizeof(before.drums)) == 0;
+    CHECK(same && part_notes(1) > 0 && part_notes(0) == count_notes(&before, 0), "dice for part 2 only");
+    clear_track(1);
+    undo_touch_end();
+    run(1);
+    same = memcmp(before.drums, g_app.pattern.drums, sizeof(before.drums)) == 0;
+    CHECK(same && part_notes(1) == 0 && part_notes(0) == count_notes(&before, 0), "...and cleared");
+    undo_step(false);
+    run(1);
+    CHECK(part_notes(1) > 0, "...and undone");
+    undo_step(false);
+    run(1);
+    before = g_app.pattern;
+    clear_track(PARTS);
+    undo_touch_end();
+    run(1);
+    same = true;
+    for (int i = 0; i < SEQ_STEPS; i++) same = same && g_app.pattern.drums[i] == 0;
+    CHECK(same && g_app.pattern.count == before.count, "the drums cleared, the notes kept");
+    undo_step(false);
+    run(1);
+
+    // The song's rows.
+    SeqArrangement arr = {.count = 2, .rows = {{0, 1, 0}, {1, 2, 0}}}, got;
+    seq_set_arrangement(&arr);
+    g_app.arr_sel = 0;
+    arr_set_slot(4);
+    arr_set_reps(99);
+    arr_move(1);
+    arr_move(1);  // already last
+    seq_get_arrangement(&got);
+    CHECK(g_app.arr_sel == 1 && got.rows[1].slot == 4 && got.rows[1].reps == SEQ_ARR_REPS_MAX && got.rows[0].slot == 1,
+          "a row of the song changed and moved");
+    arr.count = 0;
+    seq_set_arrangement(&arr);
+
+    // PUNCH with fingers: HOLD latches, a second press lets go.
+    punch_hold_toggle();
+    punch_press(2);
+    punch_press(5);
+    punch_lift(PUNCH_BIT(2) | PUNCH_BIT(5));
+    CHECK(g_app.punch_latched == (PUNCH_BIT(2) | PUNCH_BIT(5)), "HOLD keeps two punch pads on");
+    punch_press(2);
+    CHECK(g_app.punch_latched == PUNCH_BIT(5), "...a second press lets one go");
+    punch_hold_toggle();
+    CHECK(g_app.punch_latched == 0, "...HOLD off, all");
 
     start_pressed();
     run(60);
