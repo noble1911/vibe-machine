@@ -185,7 +185,11 @@ static bool status(char *out, size_t len) {
     int bar, beat;
     tape_where(&bar, &beat);
     if (g_app.mixdown) snprintf(out, len, "%s %d:%02d", g_app.mixdown == 2 ? "TAIL" : "MIXDOWN", secs / 60, secs % 60);
-    else if (bounce_state(NULL) != BOUNCE_OFF) snprintf(out, len, "%s > TAPE %d", bounce_name(g_app.bounce_src), g_app.bounce_track + 1);
+    else if (bounce_state(NULL) != BOUNCE_OFF) {
+        char what[24];
+        bounce_name(g_app.bounce_src, what, sizeof(what));
+        snprintf(out, len, "%s > TAPE %d", what, g_app.bounce_track + 1);
+    }
     else if (g_app.tape_armed) snprintf(out, len, "TAPE %d %s", tp->track + 1, tp->recording ? "REC" : "ARMED");
     else if (song_pos(&pos)) snprintf(out, len, "SONG %d:%02d / %d:%02d", (int)pos.secs / 60, (int)pos.secs % 60, (int)(pos.total + 0.5f) / 60, (int)(pos.total + 0.5f) % 60);
     else if (st->song) snprintf(out, len, "SONG MODE");

@@ -121,18 +121,20 @@ void tape_slot_toggle(int track);  // plays with the pattern it came from <-> wi
 void tape_label(int track, char *out, size_t len);  // what's on it: "EMPTY", "DRUMS + PART 2"...
 void tape_loop_next(int track);  // whole tape -> the pattern's length -> twice that... -> whole tape
 // BOUNCE: the pattern once, from the top, recorded with what rings on after
-// it: just the part g_app.bounce_src (you hear only that), or everything.
+// it: just the parts in g_app.bounce_src (you hear only those), or everything.
 // Then it stops, and tape track g_app.bounce_track loops it: instead of what
 // was there, or (g_app.bounce_merge) with it. From then on that plays in the
-// pattern, not the live part. The tape is as it was until it's done.
+// pattern, not the live parts. The tape is as it was until it's done.
 void bounce_start(void);
 void bounce_cancel(void);
 // What it's doing; `at` (may be NULL) 0..1 how far through the pattern.
 typedef enum { BOUNCE_OFF, BOUNCE_READY, BOUNCE_REC, BOUNCE_TAIL } BounceState;
 BounceState bounce_state(float *at);
-bool bounce_empty(int src);       // there's nothing of it in this pattern
+void bounce_pick(int k);          // the sheet: part k or MIX_DRUMS in or out of it; MIX_STRIPS: everything
+bool bounce_empty(int src);       // there's nothing of it (bits, like bounce_src) in this pattern
 void bounce_defaults(void);       // opening the sheet: the current part, onto the first free track
-const char *bounce_name(int src);  // "PART 1".. "DRUMS", "EVERYTHING"
+void bounce_name(int src, char *out, size_t len);  // "DRUMS + PARTS 1+2", "EVERYTHING"
+const char *strip_name(int k);    // "PART 1".. "DRUMS"
 // The tape track that plays part `k` (or MIX_DRUMS) in this pattern, or -1.
 int part_on_tape(int k);
 void tape_where(int *bar, int *beat);     // the playhead, both from 1

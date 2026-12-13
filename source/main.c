@@ -711,7 +711,7 @@ static void touch_begin(int x, int y) {
             const bool on = g_app.tape.used[g_app.bounce_track];
             if (bounce_state(NULL) != BOUNCE_OFF) bounce_cancel();
             else if (b >= BNC_HIT_ONTO) g_app.bounce_track = b - BNC_HIT_ONTO;
-            else if (b >= BNC_HIT_WHAT) g_app.bounce_src = b - BNC_HIT_WHAT < MIX_STRIPS ? b - BNC_HIT_WHAT : TAPE_SRC_ALL;
+            else if (b >= BNC_HIT_WHAT) bounce_pick(b - BNC_HIT_WHAT);
             else if (b == BNC_HIT_GO || (b >= 0 && !on)) bounce_start();
             else if (b >= 0) g_app.bounce_merge = b == BNC_HIT_MERGE;
             return;

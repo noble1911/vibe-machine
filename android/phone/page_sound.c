@@ -116,6 +116,19 @@ static void patch_list(R r) {
     }
 }
 
+// MIC and DRAW are editors: they get the whole page, and the sounds to pick
+// from are on a sheet.
+static bool editor(void) { return g_app.sound == sound_draw_index() || g_app.sound == sound_mic_index(); }
+static void sound_tiles(R r, int cols);
+static void sounds_sheet(R r) {
+    const int was = g_app.sound;
+    sound_tiles(r, g_phone.wide ? 6 : 4);
+    if (g_app.sound != was) sheet_close();
+}
+static void sounds_button(int id, R r) {
+    if (button(id, r, hue(4), ACT, "SOUNDS")) sheet_open(sounds_sheet, 640, g_phone.wide ? 4 * 48 : 6 * 48, "ALL THE SOUNDS");
+}
+
 // DRAW: one cycle of the wave, drawn with a finger.
 static void draw_pad(R r) {
     const Theme *t = ui_theme();
@@ -123,10 +136,11 @@ static void draw_pad(R r) {
     DrawWave *w = &g_app.parts[g_app.part].wave;
     const R chips = cut_top(&r, 38, GAP);
     for (int k = 0; k < 4; k++)
-        if (button(ID(k), col(chips, 4, k, GAP), hue(2), ACT, kShape[k])) {
+        if (button(ID(k), col(chips, 5, k + 1, 4), hue(2), ACT, kShape[k])) {
             draw_preset(w, k);
             upload_wave(g_app.part);
         }
+    sounds_button(ID(0), col(chips, 5, 0, 4));
     macro_sliders(cut_bottom(&r, 38, GAP));
     card(r, rgb_lerp(t->card, face_of_part(), 0.18f), false);
     const R in = {r.x + 4, r.y + 4, r.w - 11, r.h - 11};
@@ -160,13 +174,15 @@ static float take_bound(int b) {
 static void take_editor(R r) {
     const Theme *t = ui_theme();
     const SampleEdit *e = &g_app.sample_edit;
-    const R top = cut_top(&r, 40, GAP);
+    R top = cut_top(&r, 40, GAP);
+    const R kit = !e->slices ? (R){0} : g_phone.wide ? cut_right(&top, top.w * 0.28f, GAP) : cut_bottom(&r, 38, GAP);
+    sounds_button(ID(5), col(top, 4, 0, GAP));
     char rec[24];
     static float peak;
     if (g_app.mic_rec) peak = fmaxf(peak, g_app.mic_level);
     if (g_app.mic_rec) snprintf(rec, sizeof(rec), "STOP %.1fs", g_app.mic_secs);
     else snprintf(rec, sizeof(rec), "RECORD");
-    if (button(ID(0), col(top, 3, 0, GAP), hue(0), g_app.mic_rec ? ON : ACT, rec)) {
+    if (button(ID(0), col(top, 4, 1, GAP), hue(0), g_app.mic_rec ? ON : ACT, rec)) {
         if (g_app.mic_rec) {
             mic_end();
             if (peak < 0.005f) notice("HEARD NOTHING: KEPT THE OLD ONE");
@@ -176,12 +192,12 @@ static void take_editor(R r) {
             if (!g_app.mic_rec) notice("ALLOW THE MICROPHONE, THEN TRY AGAIN");
         }
     }
-    if (button(ID(1), col(top, 3, 1, GAP), hue(3), ACT, "SAMPLES")) library_open(LIB_SAMPLES, -1);
+    if (button(ID(1), col(top, 4, 2, GAP), hue(3), ACT, "SAMPLES")) library_open(LIB_SAMPLES, -1);
     char chop[16];
     snprintf(chop, sizeof(chop), e->slices ? "CHOP: %d" : "CHOP", e->slices);
-    if (button(ID(2), col(top, 3, 2, GAP), hue(1), e->slices > 0 ? ON : ACT, chop)) chop_cycle();
+    if (button(ID(2), col(top, 4, 3, GAP), hue(1), e->slices > 0 ? ON : ACT, chop)) chop_cycle();
     if (e->slices) {
-        if (button(ID(3), cut_bottom(&r, 38, GAP), hue(2), ACT, "PUT THE SLICES ON THE DRUMS")) {
+        if (button(ID(3), kit, hue(2), ACT, g_phone.wide ? "SLICES TO DRUMS" : "PUT THE SLICES ON THE DRUMS")) {
             slices_to_kit();
             pick_track(DRUMS);
         }
@@ -228,7 +244,7 @@ static void take_editor(R r) {
         const u32 c = opaque(end ? t->ink : rgb_lerp(hue(0), t->ink, 0.3f));
         sh_rect(x - 1.25f, in.y, 2.5f, in.h, c);
         sh_circle(x, end ? in.y + in.h - 10 : in.y + 10, end ? 9 : 7, c);
-        if (b < e->slices) textf(x + 6, in.y + in.h - 10, 11, rgba(t->ink, 0xC0), LEFT, 0, "%d", b + 1);
+        if (b < e->slices) textf(x + (b ? 6 : 13), in.y + in.h - 10, 11, rgba(t->ink, 0xC0), LEFT, 0, "%d", b + 1);
     }
 #undef AT
     if (g_app.mic_rec) {
@@ -258,7 +274,9 @@ static void sound_tiles(R r, int cols) {
 }
 
 static void sub_sound(R r) {
-    if (g_phone.wide) {
+    if (editor()) {
+        // (the page is theirs)
+    } else if (g_phone.wide) {
         sound_tiles(panel(cut_left(&r, r.w * 0.58f, 12), NULL), 5);
     } else {
         sound_tiles(section(&r, fminf(6 * 36, r.h * 0.52f), "ALL THE SOUNDS"), 4);

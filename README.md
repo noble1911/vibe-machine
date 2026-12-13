@@ -63,7 +63,7 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 | ![PUNCH-ins on steps](docs/images/punch-steps.png) | Put punch-ins on steps with the strip under the pads (or record them live): the pattern plays them, exactly on their 16ths, and they're saved with the song. |
 | ![FX automation playing a recorded sweep](docs/images/fx-auto.png) | Record your FX moves into a pattern and it plays them back: the strip along the pad shows which steps have one. |
 | ![FX page, CRUSH with the top screen pixelating](docs/images/fx-crush.png) | The top screen reacts to the effects: it pixelates, freezes, glitches and slows down with the tape. |
-| ![TAPE page](docs/images/tape.png) | **TAPE**: four 60-second tracks. Bounce a part, the drums or everything: the pattern plays once, its tail rings out, and it loops from the tape in its place, on its own track or merged with what's there. Or record yourself playing. A song's rows pick which tracks play. Scratch the tape, play it in reverse, vary its speed; it follows the song's tempo, like a record. |
+| ![TAPE page](docs/images/tape.png) | **TAPE**: four 60-second tracks. Bounce any mix of parts and drums, or everything: the pattern plays once, its tail rings out, and it loops from the tape in its place, on its own track or merged with what's there. Or record yourself playing. A song's rows pick which tracks play. Scratch the tape, play it in reverse, vary its speed; it follows the song's tempo, like a record. |
 | ![SONGS page](docs/images/songs.png) | **SONGS**: save, load and manage named songs, with tapes and MIC takes included. |
 
 ## Quick start
