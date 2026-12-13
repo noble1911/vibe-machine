@@ -28,7 +28,7 @@ play.
 
 ## From nothing to a finished song
 
-[![Vibe Machine making a song from nothing: drums, bass, chords, lead, mix, variation, a recorded filter sweep, arrangement, save and mixdown](docs/media/zero-to-song.gif)](docs/media/zero-to-song.mp4)
+[![Vibe Machine making a song from nothing: drums, bass, chords, a second bar, mix, variation, a recorded filter sweep, arrangement, save and mixdown](docs/media/zero-to-song.gif)](docs/media/zero-to-song.mp4)
 
 **[▶ Watch the full video, with sound](docs/media/zero-to-song.mp4)** (2½
 minutes). That's the app playing itself: the story build (`make STORY=1`)
@@ -59,7 +59,7 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 | ![SONG sheet](docs/images/song-sheet.png) | **SONG sheet**: arrange patterns into a song: rows of slots, repeated ×1–8, with the parts, shots and tape tracks that play in each, for intros and breakdowns, and an ending. |
 | ![MIX page](docs/images/mix.png) | **MIX**: a channel strip for each part, the drums and the shots: fader, LED meter, DRIVE, CRUSH, ECHO and VERB sends, TONE and PAN knobs, MUTE and SOLO. **MIXDOWN** records the finished song to a stereo WAV. |
 | ![FX page, STUTTER](docs/images/fx-stutter.png) | **FX → PLAY**: CRUSH, SWEEP, STUTTER and TAPE (a tape stop), played on an XY pad. HOLD lets them stack. |
-| ![FX page, PUNCH: SHUFFLE held](docs/images/punch.png) | **FX → PUNCH**: sixteen punch-in effects, each with its own little mascot. Hold a pad and it comes in on the next 16th: LOOP 1/4 to 1/32, TRIPLET, SHUFFLE (the last bar's 16ths in a new order), REVERSE, SCRATCH, OCTAVE UP / DOWN, RISER, LO-FI, GATE, KILL LO / HI, and DUB, an echo throw that rings on after you let go. Slide across them for rolls; HOLD stacks them. |
+| ![FX page, PUNCH: LOOP 1/8 held](docs/images/punch.png) | **FX → PUNCH**: sixteen punch-in effects, each with its own little mascot. Hold a pad and it comes in on the next 16th: LOOP 1/4 to 1/32, TRIPLET, SHUFFLE (the last bar's 16ths in a new order), REVERSE, SCRATCH, OCTAVE UP / DOWN, RISER, LO-FI, GATE, KILL LO / HI, and DUB, an echo throw that rings on after you let go. Slide across them for rolls; HOLD stacks them. |
 | ![PUNCH-ins on steps](docs/images/punch-steps.png) | Put punch-ins on steps with the strip under the pads (or record them live): the pattern plays them, exactly on their 16ths, and they're saved with the song. |
 | ![FX automation playing a recorded sweep](docs/images/fx-auto.png) | Record your FX moves into a pattern and it plays them back: the strip along the pad shows which steps have one. |
 | ![FX page, CRUSH with the top screen pixelating](docs/images/fx-crush.png) | The top screen reacts to the effects: it pixelates, freezes, glitches and slows down with the tape. |

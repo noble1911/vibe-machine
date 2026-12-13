@@ -2,13 +2,17 @@
    Sticker cards with thick ink outlines and hard offset shadows, confetti
    shapes, and the palette of the "Lime Rave" / "Grape Soda" themes. */
 
+@font-face {  /* the phone app's font (OFL: fredoka-OFL.txt); ASCII only */
+  font-family: "Fredoka VM"; src: url(fredoka.ttf) format("truetype"); font-weight: 400 900; font-display: swap;
+}
+
 :root {
-  --ink: #1b1029;
+  --ink: #140a33;
   --paper: #fffaf0;
-  --pink: #ff3d8b;
-  --teal: #19c3c3;
+  --pink: #ff2e93;
+  --teal: #19b9d6;
   --yellow: #ffd23f;
-  --purple: #7b3fe4;
+  --purple: #8a2fd6;
   --lime: #b6f03a;
   --sky: #5ad1ff;
   --shadow: 6px 6px 0 var(--ink);
@@ -61,6 +65,7 @@ img, video { max-width: 100%; display: block; }
 
 /* ---- the wordmark: each letter its own sticker, like the app's title.
    Letters are grouped by word, so it only ever wraps between the words. */
+.brand, .wordmark, .manual h1, .manual h2, .manual h3, .manual h4 { font-family: "Fredoka VM", var(--font); }
 .wordmark { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 0; }
 .wordmark .word { display: inline-flex; gap: 4px; }
 .wordmark b {

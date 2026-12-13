@@ -3,130 +3,199 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vibe Machine: a pocket synth &amp; groovebox for the 3DS</title>
-<meta name="description" content="Vibe Machine is a loud, 90s-Memphis synth, drum machine, sampler and groovebox for the original Nintendo 3DS (homebrew). Free and open source.">
+<title>Vibe Machine: a pocket synth &amp; groovebox for the 3DS and Android</title>
+<meta name="description" content="Vibe Machine is a loud, 90s-Memphis synth, drum machine, sampler and groovebox for the original Nintendo 3DS (homebrew) and Android. Free and open source.">
 <meta property="og:title" content="Vibe Machine">
-<meta property="og:description" content="A loud, 90s-Memphis pocket synth & groovebox for the 3DS (homebrew).">
-<meta property="og:image" content="images/cartridge.jpg">
+<meta property="og:description" content="A loud, 90s-Memphis pocket synth &amp; groovebox for the 3DS (homebrew) and Android.">
+<meta property="og:image" content="https://noble1911.github.io/vibe-machine/images/cartridge.jpg">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/home.css">
+<script>document.documentElement.classList.add('js')</script>
 </head>
-<body>
+<body class="home">
 
 <header class="topbar">
   <div class="wrap">
-    <a class="brand" href="./">VIBE MACHINE</a>
+    <a class="brand" href="#top">VIBE MACHINE</a>
     <nav>
-      <a href="#watch">Watch</a>
-      <a href="#features">Features</a>
+      <a class="opt" href="#band">The band</a>
+      <a class="opt" href="#features">Features</a>
+      <a class="opt" href="#watch">Watch</a>
       <a href="#get-it">Get it</a>
       <a href="manual.html">Manual</a>
-      <a href="https://github.com/noble1911/vibe-machine/discussions">Community</a>
-      <a href="https://github.com/noble1911/vibe-machine">GitHub</a>
+      <a class="opt" href="https://github.com/noble1911/vibe-machine/discussions">Community</a>
+      <a class="opt" href="https://github.com/noble1911/vibe-machine">GitHub</a>
     </nav>
   </div>
 </header>
+<div id="roller" aria-hidden="true"><svg></svg></div>
 
-<section class="hero">
-  <div class="wrap">
-    <div>
-      <h1 class="wordmark" aria-label="Vibe Machine">
-        <span class="word"><b>V</b><b>I</b><b>B</b><b>E</b></span>
-        <span class="word"><b>M</b><b>A</b><b>C</b><b>H</b><b>I</b><b>N</b><b>E</b></span>
-      </h1>
-      <p class="tag">A loud, 90s-Memphis pocket synth &amp; groovebox for your 3DS.</p>
-      <p class="sub">Synths with googly-eyed mascots, seven drum kits, a sampler that chops your voice into beats,
-        a piano roll, a mixer, sixteen punch-in effects and a 4-track tape. All on an <em>original</em>
-        3DS, in stereoscopic 3D, dancing to what you play.</p>
-      <div class="buttons">
-        <a class="btn pink" href="https://github.com/noble1911/vibe-machine/releases/latest">Download (.cia / .3dsx)</a>
-        <a class="btn teal" href="#watch">Watch the tour</a>
-        <a class="btn white" href="manual.html">Read the manual</a>
+<section class="sky hero2" id="top">
+  <div class="tris" aria-hidden="true"></div>
+  <div class="mid">
+    <div class="title"><svg class="wave" viewBox="0 0 1000 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 45H1000" transform="translate(0 7)"/><path d="M0 45H1000"/></svg>
+    <h1 class="wordmark" aria-label="Vibe Machine">
+      <span class="word" aria-hidden="true"><b style="--i:0">V</b><b style="--i:1">I</b><b style="--i:2">B</b><b style="--i:3">E</b></span>
+      <span class="word" aria-hidden="true"><b style="--i:4">M</b><b style="--i:5">A</b><b style="--i:6">C</b><b style="--i:7">H</b><b style="--i:8">I</b><b style="--i:9">N</b><b style="--i:10">E</b></span>
+    </h1></div>
+    <p class="tag">A loud little synth, drum machine and sampler for your 3DS and your phone.</p>
+    <p class="sub">Everybody in it has googly eyes. Free and open source.</p>
+    <div class="buttons">
+      <a class="btn b" href="#get-it">Get it for 3DS</a>
+      <a class="btn d" href="#get-it">Get it for Android</a>
+    </div>
+    <p class="hint">Scroll to wake the band<span aria-hidden="true">&darr;</span></p>
+  </div>
+  <div class="floor">
+    <button type="button" class="cr" data-k="juno"></button><button type="button" class="cr" data-k="pluck"></button><button type="button" class="cr" data-k="bell"></button><button type="button" class="cr" data-k="drums"></button><button type="button" class="cr" data-k="shots"></button>
+  </div>
+</section>
+
+<section class="scene paper" data-steps="7" id="band">
+  <div class="sticky"><div class="wrap two">
+    <div class="words">
+      <p class="tagbar">MEET THE BAND</p>
+      <div class="pips" aria-hidden="true"></div>
+      <div class="caps">
+        <div class="cap" data-at="0"><h2>Start with nothing.</h2><p>An empty pattern, two bars long, and five friends who are fast asleep. Keep scrolling: somebody should wake them up.</p></div>
+        <div class="cap" data-at="1"><h2>DRUMS is up first.</h2><p>Tap a kick on every beat and a clap on two and four, then drag to paint the hats. Slide SWING up until your head nods.</p></div>
+        <div class="cap" data-at="2"><h2>JUNO brings the bass.</h2><p>One of 128 vintage patches, a brassy one, playing a low C. Always just off the beat: that's the bounce.</p></div>
+        <div class="cap" data-at="3"><h2>PLUCK knows the chords.</h2><p>Four notes stacked on a step is a chord. Copy the bar, move a few notes, and now it's going somewhere.</p></div>
+        <div class="cap" data-at="4"><h2>BELL has the tune.</h2><p>Pick a key and every note you play is in it. There are no wrong ones, only braver ones.</p></div>
+        <div class="cap" data-at="5"><h2>SHOTS does the singing.</h2><p>Drop a vocal, a shout or a riser onto a step. Record it, load it, chop it into pieces.</p></div>
+        <div class="cap" data-at="6"><h2>And that's a song.</h2><p>Drums, a bass line, chords, a tune and a choir. Make a few more patterns, put them in order, and mix it down to a WAV.</p></div>
       </div>
     </div>
-    <div class="art">
-      <img src="images/cartridge.jpg" alt="A Vibe Machine game card and its box, covered in Memphis squiggles and a googly-eyed triangle">
+    <div class="stage" id="stage">
+      <div class="floor">
+        <button type="button" class="cr" data-k="drums"></button><button type="button" class="cr" data-k="juno"></button><button type="button" class="cr" data-k="pluck"></button><button type="button" class="cr" data-k="bell"></button><button type="button" class="cr" data-k="shots"></button>
+      </div>
+      <div class="grid"><div id="grid" aria-hidden="true"></div>
+        <div class="transport"><button type="button" class="btn a" id="sound" aria-pressed="false">Hear it</button><span>Real sound from the app, 112 BPM</span></div>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<section class="scene sky flip" data-steps="6" id="features">
+  <div class="sticky">
+    <div class="tris" aria-hidden="true"></div>
+    <div class="wrap two">
+      <div class="words">
+        <p class="tagbar">INSIDE THE MACHINE</p>
+        <div class="pips" aria-hidden="true"></div>
+        <div class="caps">
+        <div class="cap" data-at="0"><h2>Twenty sounds, each with a face.</h2><p>Plucked strings, acid bass, FM bells, an 808 boom, a vowel choir. Drag a sound's creature around the pad to bend it. The Juno-6 and DX7 banks are in there too: 256 patches.</p></div>
+        <div class="cap" data-at="1"><h2>Draw your own.</h2><p>Scribble one cycle of a wave with the stylus and play it on the keys. It changes while the note is still sounding.</p></div>
+        <div class="cap" data-at="2"><h2>Sample anything.</h2><p>Your voice, the tape, any WAV. CHOP cuts it at the hits, and every key plays a slice. Each part has a sampler of its own.</p></div>
+        <div class="cap" data-at="3"><h2>Sixteen ways to wreck the beat.</h2><p>Hold a pad and it loops, reverses, scratches, gates or throws everything into a dub echo, always in time.</p></div>
+        <div class="cap" data-at="4"><h2>Now mix it.</h2><p>A strip for each part, the drums and the shots: drive, crush, tone, pan, echo and reverb. Or bounce any of them onto the 4-track tape.</p></div>
+        <div class="cap" data-at="5"><h2>Then arrange it.</h2><p>Intro, drop, breakdown, drop. Choose who plays in each row, press play, and MIXDOWN records the whole thing.</p></div>
+        </div>
+      </div>
+      <div class="ds-room"><div class="ds" role="img" aria-label="Vibe Machine on a 3DS, one page at a time">
+        <div class="perch"><span class="cr" data-k="bell" data-at="0" style="--x:-90px"></span><span class="cr" data-k="cross" data-at="1" style="--x:70px"></span><span class="cr" data-k="shots" data-at="2" style="--x:-30px"></span><span class="cr" data-k="dots" data-at="3" style="--x:100px"></span><span class="cr" data-k="drums" data-at="4" style="--x:-110px"></span><span class="cr" data-k="juno" data-at="5" style="--x:40px"></span></div>
+        <div class="half up"><div class="scr top"><i data-at="0" style="background-image:url(images/synth-creature.png)"></i><i data-at="1" style="background-image:url(images/synth-draw.png)"></i><i data-at="2" style="background-image:url(images/sampler-chop.png)"></i><i data-at="3" style="background-image:url(images/punch.png)"></i><i data-at="4" style="background-image:url(images/mix.png)"></i><i data-at="5" style="background-image:url(images/song-sheet.png)"></i></div></div>
+        <div class="hinge"></div>
+        <div class="half dn"><div class="scr bot"><i data-at="0" style="background-image:url(images/synth-creature.png)"></i><i data-at="1" style="background-image:url(images/synth-draw.png)"></i><i data-at="2" style="background-image:url(images/sampler-chop.png)"></i><i data-at="3" style="background-image:url(images/punch.png)"></i><i data-at="4" style="background-image:url(images/mix.png)"></i><i data-at="5" style="background-image:url(images/song-sheet.png)"></i></div></div>
+      </div></div>
     </div>
   </div>
 </section>
 
-<section>
-  <div class="wrap">
-    <div class="stats">
-      <div class="card stat"><b>21</b>sounds, 2 classic banks</div>
-      <div class="card stat"><b>7</b>drum kits &amp; your own</div>
-      <div class="card stat"><b>16</b>punch-in effects</div>
-      <div class="card stat"><b>8</b>patterns, a whole song</div>
-      <div class="card stat"><b>4</b>tape tracks</div>
-      <div class="card stat"><b>1</b>original 3DS</div>
+<section class="scene paper" data-steps="5" id="phone">
+  <div class="sticky"><div class="wrap two">
+    <div class="words">
+      <p class="tagbar">NOW ON ANDROID</p>
+      <div class="pips" aria-hidden="true"></div>
+      <div class="caps">
+        <div class="cap" data-at="0"><h2>Same band, bigger stage.</h2><p>Vibe Machine runs on Android too: the same sounds, the same sequencer, the same songs. Sixteen pads, and as many fingers as you have.</p></div>
+        <div class="cap" data-at="1"><h2>A whole drum machine under your thumb.</h2><p>Tap and drag to paint a beat, or open RIFFS and start from one of 144 ready-made patterns, always in your key.</p></div>
+        <div class="cap" data-at="2"><h2>Every sound, one page.</h2><p>Pick a creature, drag it about, then go in deeper: shape, filter, LFO, voices.</p></div>
+        <div class="cap" data-at="3"><h2>Wreck it with one finger.</h2><p>The same effects, with more room to slide around. Everything you do can be recorded into the pattern.</p></div>
+        <div class="cap" data-at="4"><h2>Vocals, in pieces.</h2><p>SHOTS has eight pads. Split a verse across them and drop each line where you want it.</p></div>
+      </div>
     </div>
-  </div>
+    <div class="phone-room">
+      <button type="button" class="cr" data-k="pluck" style="left:2%;bottom:6%"></button><button type="button" class="cr" data-k="drums" style="right:2%;top:12%"></button>
+      <div class="phone">
+        <img data-at="0" src="images/phone-play.png" width="540" height="1200" alt="The PLAY page: sixteen coloured pads">
+        <img data-at="1" src="images/phone-pattern.png" width="540" height="1200" alt="The PATTERN page: a drum grid" loading=lazy>
+        <img data-at="2" src="images/phone-sound.png" width="540" height="1200" alt="The SOUND page: twenty sounds and BELL on its pad" loading=lazy>
+        <img data-at="3" src="images/phone-fx.png" width="540" height="1200" alt="The FX page: the CRUSH creature on its pad" loading=lazy>
+        <img data-at="4" src="images/phone-shots-tall.png" width="540" height="1200" alt="The SHOTS track: a vocal in pieces" loading=lazy>
+      </div>
+    </div>
+  </div></div>
 </section>
 
-<section class="band" id="watch">
-  <div class="wrap">
-    <h2 class="sticker">Watch it play</h2>
-    <div class="videos">
-      <div class="card video">
-        <video controls preload="none" poster="images/tour-poster.jpg">
-          <source src="media/feature-tour.mp4" type="video/mp4">
-        </video>
-        <h3>The feature tour</h3>
-        <p>Every feature, one at a time: the keys, the sequencer, all the sounds, EDIT, the drum kits, the sampler, PUNCH, the mixer, the tape, a mixdown. About 5 minutes, with sound.</p>
-      </div>
-      <div class="card video" style="background: var(--purple)">
-        <video controls preload="none" poster="images/song-poster.jpg">
-          <source src="media/zero-to-song.mp4" type="video/mp4">
-        </video>
+<section class="sky pad" id="watch">
+  <div class="tris" aria-hidden="true"></div>
+  <div class="wrap" style="position:relative">
+    <p class="tagbar">WATCH IT PLAY</p>
+    <h2>It can do the whole thing itself.</h2>
+    <p style="max-width:38em;margin:0 0 34px">In both films a script taps through the real app on a 3DS, and the app records its own screens and sound.</p>
+    <div class="films">
+      <div class="film rise">
+        <video controls preload="none" poster="images/song-poster.jpg"><source src="media/zero-to-song.mp4" type="video/mp4"></video>
         <h3>From nothing to a song</h3>
-        <p>Drums, bass, chords, a lead, a mix, a variation, an arrangement, saved and mixed down to a WAV, in 2&frac12; minutes.</p>
+        <p>Drums, bass, chords, a second bar, a mix, a variation, an arrangement, saved and mixed down to a WAV. 2&frac12; minutes, with sound.</p>
+      </div>
+      <div class="film rise">
+        <video controls preload="none" poster="images/tour-poster.jpg"><source src="media/feature-tour.mp4" type="video/mp4"></video>
+        <h3>The feature tour</h3>
+        <p>One feature at a time: the keys, the sequencer, the sounds, the drum kits, the sampler, PUNCH, the mixer and the tape. 5 minutes, with sound.</p>
       </div>
     </div>
-    <p style="margin-top:22px">Both videos are the app playing itself: a scripted build taps through the real touchscreen code and records its own screens and sound.</p>
   </div>
 </section>
 
-<section id="features">
+<section class="paper pad">
   <div class="wrap">
-    <h2 class="sticker">What's inside</h2>
-    <div class="features">
-      <div class="card feature"><img src="images/synth-creature.png" alt="The SYNTH page">
-        <div class="txt"><h3>Synths with mascots</h3><p>Nineteen of its own: plucked strings, acid bass, FM bells, a supersaw, an 808 boom, a drawbar organ, a vowel choir, chiptune and more, plus 128 Juno-6 and 128 DX7 patches to slide across. Drag a sound's mascot around the pad to play its two macros.</p></div></div>
-      <div class="card feature"><img src="images/synth-edit.png" alt="The EDIT view">
-        <div class="txt"><h3>EDIT anything</h3><p>Draw a sound's envelope, play its filter and LFO on XY pads, make it mono with glide, stack unison, brighten a DX7, MUTATE it, store A and B and MORPH between them. Keep what you make as presets.</p></div></div>
-      <div class="card feature"><img src="images/synth-draw.png" alt="Drawing a wave">
-        <div class="txt"><h3>Draw your own wave</h3><p>Drag the stylus across the pad and play the shape you drew on the keys. It changes while the note is still sounding.</p></div></div>
-      <div class="card feature"><img src="images/kit.png" alt="The drum kit">
-        <div class="txt"><h3>Seven drum kits</h3><p>TR-808, TR-909, Linn 9000, MR-12, Tokyo Synthetics, Power and Percussion. Or build your own from any of 155 samples, or your own recordings, tuned and levelled.</p></div></div>
-      <div class="card feature"><img src="images/sampler-chop.png" alt="The sampler, chopped">
-        <div class="txt"><h3>Sample, chop, play</h3><p>Record your voice, grab a bar from the tape or load any WAV from the SD card. CHOP cuts it at the hits, each key plays a slice, and one tap puts the slices on the drum lanes.</p></div></div>
-      <div class="card feature"><img src="images/seq.png" alt="The sequencer">
-        <div class="txt"><h3>Sequencer &amp; piano roll</h3><p>Sixteen steps, eight drum lanes, accents and swing, a piano roll for melodies and chords, eight patterns of 1, 2 or 4 bars, live recording, undo, an arpeggiator and a song sheet to arrange it all.</p></div></div>
-      <div class="card feature"><img src="images/punch.png" alt="PUNCH effects">
-        <div class="txt"><h3>Sixteen punch-ins</h3><p>Hold a pad and the beat loops, reverses, shuffles, gates, drops an octave or throws into a dub echo, always on the next 16th. Sequence them on steps.</p></div></div>
-      <div class="card feature"><img src="images/fx-crush.png" alt="The XY effects">
-        <div class="txt"><h3>Play the effects</h3><p>CRUSH, SWEEP, STUTTER and TAPE (a tape stop) on an XY pad, recorded into your patterns. The top screen pixelates, freezes and slows down with them.</p></div></div>
-      <div class="card feature"><img src="images/mix.png" alt="The mixer">
-        <div class="txt"><h3>A real mixer</h3><p>A strip for each part and the drums: fader, meter, drive, crush, tone, pan, echo and reverb sends, mute and solo. MIXDOWN records the whole song to a WAV.</p></div></div>
-      <div class="card feature"><img src="images/tape.png" alt="The tape">
-        <div class="txt"><h3>4-track tape</h3><p>Record the jam or one part at a time, scratch it like a record, play it backwards, vary its speed.</p></div></div>
-      <div class="card feature"><img src="images/song-sheet.png" alt="The song sheet">
-        <div class="txt"><h3>Whole songs</h3><p>Arrange patterns into intros, drops and breakdowns, save named songs with their tapes and samples, and pick up where you left off.</p></div></div>
-      <div class="card feature"><img src="images/sound.png" alt="The SOUND page">
-        <div class="txt"><h3>Any key, nine themes</h3><p>Major, minor, modes, pentatonics, blues: every key stays in scale. Nine colour themes, and real stereoscopic 3D on the top screen.</p></div></div>
+    <div class="nums">
+      <div class="num rise" style="--bg:var(--c1);--fg:var(--t1)"><b>20</b>sounds</div>
+      <div class="num rise" style="--bg:var(--c2);--fg:var(--t2)"><b>256</b>classic patches</div>
+      <div class="num rise" style="--bg:var(--c3);--fg:var(--t3)"><b>7</b>drum kits</div>
+      <div class="num rise" style="--bg:var(--c4);--fg:var(--t4)"><b>144</b>ready-made patterns</div>
+      <div class="num rise" style="--bg:var(--c5);--fg:var(--t5)"><b>16</b>punch-in effects</div>
+      <div class="num rise" style="--bg:var(--c1);--fg:var(--t1)"><b>4</b>tape tracks</div>
+    </div>
+    <div class="more">
+      <div class="bit" style="--rc: var(--c2)"><span class="cr" data-k="juno"></span><div class="in"><h3>Go inside any sound</h3><p>Draw the envelope, play the filter and LFO on XY pads, stack it in unison, MUTATE it, MORPH between two versions and keep what you make.</p></div></div>
+      <div class="bit" style="--rc: var(--c3)"><span class="cr" data-k="drums"></span><div class="in"><h3>Seven drum kits</h3><p>TR-808, TR-909, Linn 9000, MR-12 and more. Or build your own from any of 155 samples, or from your own recordings.</p></div></div>
+      <div class="bit" style="--rc: var(--c4)"><span class="cr" data-k="pluck"></span><div class="in"><h3>Play it loose, or don't</h3><p>Record live on the keys, then QUANTIZE it as tight as you like: 16ths, 32nds or triplets.</p></div></div>
+      <div class="bit" style="--rc: var(--c1)"><span class="cr" data-k="bell"></span><div class="in"><h3>The screen plays along</h3><p>Every note throws shapes about, in real stereoscopic 3D on a 3DS. Crush the sound and the picture crushes with it.</p></div></div>
+      <div class="bit" style="--rc: var(--c5)"><span class="cr" data-k="shots"></span><div class="in"><h3>A tape you can scratch</h3><p>Four tracks. Record the jam, loop it, play it backwards, slow it down, scratch it like a record.</p></div></div>
+      <div class="bit" style="--rc: var(--c2)"><span class="cr" data-k="dots"></span><div class="in"><h3>It saves as you go</h3><p>Songs keep their tapes and samples with them. Put it in your pocket mid-idea and carry on where you were.</p></div></div>
+    </div>
+    <div id="themes" style="margin-top:80px">
+      <h2>Nine themes. Try one on this page.</h2>
+      <p style="margin:0">They're the app's own. The band dresses to match.</p>
+      <div class="themes" id="theme-list"></div>
     </div>
   </div>
 </section>
 
-<section class="band" id="get-it">
-  <div class="wrap">
-    <h2 class="sticker">Get it</h2>
-    <div class="steps">
-      <div class="card step"><h3>Download</h3><p>From the <a href="https://github.com/noble1911/vibe-machine/releases/latest" style="color:var(--purple)">latest release</a>: <code>vibe-machine.cia</code> to install it on the HOME Menu, or <code>vibe-machine.3dsx</code> for the Homebrew Launcher. Free and open source (MIT).</p></div>
-      <div class="card step"><h3>Install it</h3><p>On a 3DS with custom firmware (Luma3DS): install the <code>.cia</code> with <b>FBI</b>, or copy the <code>.3dsx</code> to <code>sdmc:/3ds/</code>. Run the <b>DSP1</b> homebrew once so the 3DS can make sound.</p></div>
-      <div class="card step"><h3>Play</h3><p>Start it from the HOME Menu (or the Homebrew Launcher), press <b>START</b> and the starter beat plays. The D-pad and <b>Y B A X</b> are eight keys in the song's scale; hold <b>L</b> for chords, <b>R</b> for drums. Then open the <a href="manual.html" style="color:var(--purple)">manual</a>.</p></div>
-      <div class="card step"><h3>No 3DS handy?</h3><p>It runs in the <b>Azahar</b> emulator too: File &rarr; Load File. The <a href="https://github.com/noble1911/vibe-machine#quick-start" style="color:var(--purple)">README</a> has the one-time setup.</p></div>
-    </div>
-    <div class="card remote" id="fbi">
+<section class="sky pad" id="get-it">
+  <div class="tris" aria-hidden="true"></div>
+  <div class="wrap" style="position:relative">
+    <p class="tagbar">GET IT</p>
+    <h2>Free. Take it home.</h2>
+    <p style="max-width:40em;margin:0 0 34px">There's a <b>stable</b> release and a newer <b>beta</b>. The phone screens, SHOTS and a sampler for each part are in the beta for now. Open source (MIT).</p>
+    <div class="gets">
+      <div class="get rise">
+        <h3>On a 3DS</h3>
+        <ol>
+          <li>You need custom firmware (Luma3DS). Run the <b>DSP1</b> homebrew once so the 3DS can make sound.</li>
+          <li>Install <code>vibe-machine.cia</code> with <b>FBI</b>, or copy <code>vibe-machine.3dsx</code> to <code>sdmc:/3ds/</code>.</li>
+          <li>Start it and press <b>START</b>. The D-pad and <b>Y B A X</b> are the keys; hold <b>L</b> for chords, <b>R</b> for drums.</li>
+        </ol>
+        <div class="buttons">
+          <a class="btn b" href="https://github.com/noble1911/vibe-machine/releases">Newest beta</a>
+          <a class="btn" href="https://github.com/noble1911/vibe-machine/releases/latest">Stable</a>
+        </div>
+    <div class="remote" id="fbi">
       <img src="images/install-cia.svg" width="180" height="180" alt="QR code that installs the latest Vibe Machine CIA with FBI">
       <div>
         <h3>Or install it straight from here</h3>
@@ -135,13 +204,38 @@
           <li>Choose <b>Remote Install</b>, then <b>Scan QR Code</b>.</li>
           <li>Point the camera at this code and confirm.</li>
         </ol>
-        <p>It always fetches the latest <a href="https://github.com/noble1911/vibe-machine/releases/latest/download/vibe-machine.cia" style="color:var(--purple)"><code>vibe-machine.cia</code></a>. The 3DS needs Wi-Fi; run <b>DSP1</b> once if you haven't.</p>
+        <p>It fetches the latest stable <a href="https://github.com/noble1911/vibe-machine/releases/latest/download/vibe-machine.cia"><code>vibe-machine.cia</code></a>. The 3DS needs Wi-Fi; run <b>DSP1</b> once if you haven't.</p>
+      </div>
+    </div>
+      </div>
+      <div class="get rise">
+        <h3>On Android</h3>
+        <ol>
+          <li>You need Android 8.0 or newer.</li>
+          <li>Download <code>vibe-machine.apk</code> on the phone and open it. Android will ask you to allow installs from your browser: that's normal for an app from outside the Play Store.</li>
+          <li>Press play. Then hit things.</li>
+        </ol>
+        <div class="buttons">
+          <a class="btn d" href="https://github.com/noble1911/vibe-machine/releases">Newest beta</a>
+          <a class="btn" href="https://github.com/noble1911/vibe-machine/releases/latest">Stable</a>
+        </div>
+        <div class="remote"><div>
+          <h3>Neither?</h3>
+          <p>It runs in the <b>Azahar</b> emulator on a computer too: File &rarr; Load File. The <a href="https://github.com/noble1911/vibe-machine#quick-start">README</a> has the one-time setup.</p>
+        </div></div>
+        <div class="remote"><div>
+          <h3>Then what?</h3>
+          <p>The <a href="manual.html">manual</a> goes from your first sound to a finished song.</p>
+        </div></div>
       </div>
     </div>
   </div>
 </section>
 
-<footer>
+<footer class="paper">
+  <div class="floor">
+    <button type="button" class="cr asleep" data-k="juno"></button><button type="button" class="cr asleep" data-k="pluck"></button><button type="button" class="cr asleep" data-k="bell"></button><button type="button" class="cr asleep" data-k="drums"></button><button type="button" class="cr asleep" data-k="shots"></button>
+  </div>
   <div class="wrap">
     <p><b>Vibe Machine</b> is free, open-source homebrew (MIT): <a href="https://github.com/noble1911/vibe-machine">source on GitHub</a>.
       Its sound comes from <a href="https://github.com/shorepine/amy">AMY</a> by Brian Whitman and contributors.</p>
@@ -151,5 +245,6 @@
   </div>
 </footer>
 
+<script src="assets/home.js"></script>
 </body>
 </html>

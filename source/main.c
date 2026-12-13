@@ -172,7 +172,7 @@ static float s_scrub_v;
 static unsigned s_tape_hold_frames;
 // Ask for a name with the 3DS keyboard, offering a random one.
 #ifdef VM_STORY
-static const char *s_story_name = "MY FIRST SONG";  // what the script "types" when asked for a name
+static const char *s_story_name = "TURBO PALM";  // what the script "types" when asked for a name
 #endif
 static bool ask_name(char *out, const char *hint) {
     char suggestion[SONG_NAME_MAX + 1], buf[48];
@@ -1405,6 +1405,8 @@ typedef struct {
 #define SLX(i) (SEQ_SLOT_X0 + (i) * SEQ_SLOT_PITCH + SEQ_SLOT_W / 2)
 #define SLY (SEQ_SLOT_Y + SEQ_SLOT_H / 2)
 #define SONGX (SEQ_SONG_X + SEQ_SONG_W / 2)
+#define BARX (SEQ_BAR_X + SEQ_BAR_W / 2)
+#define SWINGX(f) ((int)(SEQ_SWING_X + 3 + (f) * (SEQ_SWING_W - 6)))
 #define ROLLX (SEQ_ROLL_X + SEQ_ROLL_W / 2)
 #define PLAYX (SEQ_PLAY_X + SEQ_BTN_W / 2)
 #define RECX (SEQ_REC_X + SEQ_BTN_W / 2)
@@ -1414,7 +1416,11 @@ typedef struct {
 #define PICKY (ROLL_TOGGLE_Y + ROLL_TOGGLE_H / 2)
 #define KEYX(k) ((k) * KEY_W + KEY_W / 2)
 #define KEYY (KEYS_Y0 + 30)
+#define DOTX(c) (BANK_X0 + (c) * BANK_CELL_W + BANK_CELL_W / 2)
+#define DOTY(r) (BANK_Y0 + (r) * BANK_CELL_H + BANK_CELL_H / 2)
 #define STRIPX(k) (MIX_X0 + (k) * MIX_PITCH)
+#define SOLOX(k) (STRIPX(k) + MIX_SOLO_DX + MIX_BTN_W / 2)
+#define SOLOY (MIX_BTN_Y + MIX_BTN_H / 2)
 #define KNOBX(k, i) (STRIPX(k) + MIX_KNOB_X(i))
 #define KNOBY(i) MIX_KNOB_Y(i)
 #define CAPY(level) ((int)(MIX_FADER_Y + MIX_FADER_H - 5 - (level) * (MIX_FADER_H - 10)))
@@ -1431,13 +1437,10 @@ typedef struct {
 #define ARPX(i) (ROW_X0 + (i) * ARP_PITCH + ARP_W / 2)
 #define ARPROWY (ARPROW_Y + ROW_H / 2)
 
-enum { SND_JUNO = 0, SND_SQUELCH = 3, SND_BELL = 4 };
-
 static void story_blank(void) {  // a new song, really empty
-    song_delete(SONGS_ROOT, "MY FIRST SONG");  // from a previous run: SAVE AS would ask to replace it
-    new_song();
+    song_delete(SONGS_ROOT, "TURBO PALM");  // from a previous run: SAVE AS would ask to replace it
+    new_song();  // (C major, 112 BPM, a JUNO, a PLUCK and a BELL)
     seq_clear();
-    seq_set_bpm(108);
     switch_part(0);
     g_app.page = PAGE_SOUND;
     g_app.roll_view = g_app.lanes_view = g_app.shots_view = false;
@@ -1492,7 +1495,7 @@ static void rec_stop(void) {}
 
 #ifndef VM_TOUR
 static void story_scroll_bass(void) { g_app.roll_scroll = music_roll_row(36, false); }    // C2 at the bottom
-static void story_scroll_chords(void) { g_app.roll_scroll = music_roll_row(57, false); }  // A3 at the bottom
+static void story_scroll_chords(void) { g_app.roll_scroll = music_roll_row(53, false); }  // F3 at the bottom
 #endif
 
 #ifdef VM_TOUR
@@ -1520,13 +1523,9 @@ static void next_theme(void) { theme_next(); }
 #define ETGTX(i) (ED_BODY_X + (i) * 48 + 23)
 #define PADX(f) ((int)(SYN_PAD_X + 8 + (f) * (SYN_PAD_W - 16)))
 #define PADY(f) ((int)(SYN_PAD_Y + 20 + (1.0f - (f)) * (SYN_PAD_H - 28)))
-#define DOTX(c) (BANK_X0 + (c) * BANK_CELL_W + BANK_CELL_W / 2)
-#define DOTY(r) (BANK_Y0 + (r) * BANK_CELL_H + BANK_CELL_H / 2)
 #define SHAPEX(i) (DRAW_CHIP_X + (i) * DRAW_CHIP_PITCH + DRAW_CHIP_W / 2)
 #define SHAPEY (DRAW_CHIP_Y + DRAW_CHIP_H / 2)
 #define ACCY (SEQ_ACC_Y + SEQ_ACC_H / 2)
-#define BARX (SEQ_BAR_X + SEQ_BAR_W / 2)
-#define SWINGX(f) ((int)(SEQ_SWING_X + 3 + (f) * (SEQ_SWING_W - 6)))
 #define CHOPX (SMP_CHOP_X + SMP_CHOP_W / 2)
 #define CHOPY (SYN_DICE_Y + SYN_DICE_W / 2)
 #define GRIPY (SMP_WAVE_Y + SMP_WAVE_H + SMP_GRIP_H / 2)
@@ -1894,90 +1893,85 @@ static const StoryEv kStory[] = {
     CALL(rec_start),
     WAIT(150),
 
-    CAP(0, "FIRST, A KEY: A MINOR (SOUND PAGE)"),
-    TAP(ROOTX(0), KEYROWY), TAP(ROOTX(0), KEYROWY), TAP(ROOTX(0), KEYROWY),
-    TAP(SCALEX(1), KEYROWY),
-    WAIT(60),
-
-    CAP(1, "DRUMS: TAP THE GRID, DRAG FOR HATS"),
+    CAP(1, "DRUMS: TAP THE GRID"),
     TAP(TABX(PAGE_SEQ), TABY),
-    TAP(GX(0), DY(0)), TAP(GX(4), DY(0)), TAP(GX(8), DY(0)), TAP(GX(10), DY(0)), TAP(GX(12), DY(0)),
-    TAP(GX(4), DY(1)), TAP(GX(12), DY(1)),
-    DRAG(GX(0), DY(2), GX(15), DY(2), 70),
+    TAP(GX(0), DY(0)), TAP(GX(4), DY(0)), TAP(GX(8), DY(0)), TAP(GX(12), DY(0)),
     TAP(PLAYX, TABY),
-    WAIT(120),
+    TAP(GX(4), DY(4)), TAP(GX(12), DY(4)),
+    CAP(1, "DRUMS: DRAG TO PAINT THE HATS"),
+    DRAG(GX(2), DY(2), GX(3), DY(2), 10), DRAG(GX(6), DY(2), GX(7), DY(2), 10),
+    DRAG(GX(10), DY(2), GX(11), DY(2), 10), DRAG(GX(14), DY(2), GX(15), DY(2), 10),
+    TAP(GX(2), DY(3)), TAP(GX(6), DY(3)), TAP(GX(10), DY(3)), TAP(GX(14), DY(3)),
+    TAP(GX(3), DY(5)), TAP(GX(6), DY(5)), TAP(GX(11), DY(5)), TAP(GX(14), DY(5)),
+    TAP(GX(0), SEQ_ACC_Y + SEQ_ACC_H / 2),
+    CAP(1, "...AND SOME SWING"),
+    DRAG(SWINGX(0.0f), SLY, SWINGX(0.68f), SLY, 30),
+    WAITSEC(3),
 
-    CAP(2, "BASS: PART 1 PLAYS SQUELCH"),
+    CAP(2, "BASS: PART 1, A JUNO BRASS SWELL"),
     TAP(TABX(PAGE_SYNTH), TABY),
-    TAP(TILEX(SND_SQUELCH), TILEY(SND_SQUELCH)),
-    TAP(KEYX(5), KEYY), TAP(KEYX(4), KEYY),
-    CAP(2, "...ITS NOTES GO ON THE PIANO ROLL"),
+    TAP(DOTX(1), DOTY(0)),  // (A12)
+    HOLD(KEYX(0), KEYY, 20), HOLD(KEYX(0), KEYY, 20),
     TAP(TABX(PAGE_SEQ), TABY),
     TAP(ROLLX, SLY),
     CALL(story_scroll_bass),
-    ROLL(0, 45, 3), ROLL(3, 45, 1), ROLL(6, 48, 2), ROLL(8, 43, 3), ROLL(11, 43, 1), ROLL(12, 41, 2), ROLL(14, 40, 2),
-    WAIT(90),
+    CAP(2, "BASS: LOW NOTES, OFF THE BEAT"),
+    ROLLTAP(2, 36), ROLLTAP(6, 36), ROLLTAP(10, 36), ROLLTAP(14, 36),
+    WAITSEC(4),
 
-    CAP(3, "CHORDS: PART 2, A JUNO PAD"),
+    CAP(3, "CHORDS: PART 2, A PLUCK"),
     TAP(PICKX(1), PICKY),
-    TAP(TABX(PAGE_SYNTH), TABY),
-    TAP(TILEX(SND_JUNO), TILEY(SND_JUNO)),
-    TAP(TABX(PAGE_SEQ), TABY),
     CALL(story_scroll_chords),
-    ROLL(0, 57, 8), ROLL(0, 60, 8), ROLL(0, 64, 8),
-    ROLL(8, 57, 4), ROLL(8, 60, 4), ROLL(8, 65, 4),
-    ROLL(12, 59, 4), ROLL(12, 62, 4), ROLL(12, 67, 4),
-    WAIT(90),
+    ROLLTAP(0, 55), ROLLTAP(0, 59), ROLLTAP(0, 60), ROLLTAP(0, 64),
+    ROLLTAP(3, 55), ROLLTAP(3, 59), ROLLTAP(3, 60), ROLLTAP(3, 64),
+    ROLLTAP(9, 55), ROLLTAP(9, 59), ROLLTAP(9, 60), ROLLTAP(9, 64),
+    ROLLTAP(12, 55), ROLLTAP(12, 59), ROLLTAP(12, 60), ROLLTAP(12, 64),
+    WAITSEC(3),
 
-    CAP(4, "LEAD: PART 3, A BELL, ARPEGGIATED"),
-    TAP(PICKX(2), PICKY),
-    TAP(TABX(PAGE_SOUND), TABY),
-    TAP(ARPX(0), ARPROWY),               // ARP on (UP, 1/16)
-    TAP(TABX(PAGE_SEQ), TABY),
-    TAP(RECX, TABY),                     // record...
-    KEYS(KEY_L),                         // ...an Am chord held for a bar
-    HOLDMS(KEYX(0), KEYY, 2150),  // one bar at 108 BPM: the arpeggio fills it once
-    KEYS(0),
-    TAP(RECX, TABY),
-    TAP(TABX(PAGE_SOUND), TABY),
-    TAP(ARPX(0), ARPROWY),               // ARP off again
-    TAP(TABX(PAGE_SEQ), TABY),
-    WAIT(90),
+    CAP(4, "A SECOND BAR: HOLD BAR, IT COPIES THE FIRST"),
+    HOLD(BARX, SLY, 40),
+    TAP(BARX, SLY),  // bar 2 on screen
+    CAP(4, "...MOVE ITS CHORDS: C TO F, THEN G"),
+    ROLLTAP(0, 55), ROLLTAP(0, 59), ROLLTAP(0, 57), ROLLTAP(0, 65),
+    ROLLTAP(3, 55), ROLLTAP(3, 59), ROLLTAP(3, 57), ROLLTAP(3, 65),
+    ROLLTAP(9, 55), ROLLTAP(9, 59), ROLLTAP(9, 57), ROLLTAP(9, 65),
+    ROLLTAP(12, 60), ROLLTAP(12, 64), ROLLTAP(12, 62), ROLLTAP(12, 65),
+    CAP(4, "...AND AN EXTRA KICK TO TURN IT ROUND"),
+    TAP(ROLLX, SLY), TAP(ROLLX, SLY),  // past the SHOTS, back to the grid
+    TAP(GX(15), DY(0)), TAP(GX(14), DY(5)), TAP(GX(13), DY(5)),
+    WAITSEC(6),
 
-    CAP(5, "MIX: CRUSH DRUMS, DRIVE BASS, PAN CHORDS"),
+    CAP(5, "MIX: SOLO EACH PART TO CHECK IT"),
     TAP(TABX(PAGE_MIX), TABY),
-    DRAG(KNOBX(MIX_DRUMS, MIX_CRUSH), KNOBY(MIX_CRUSH), KNOBX(MIX_DRUMS, MIX_CRUSH), KNOBY(MIX_CRUSH) - 28, 30),
-    DRAG(KNOBX(0, MIX_DRIVE), KNOBY(MIX_DRIVE), KNOBX(0, MIX_DRIVE), KNOBY(MIX_DRIVE) - 45, 35),
-    DRAG(KNOBX(1, MIX_PAN), KNOBY(MIX_PAN), KNOBX(1, MIX_PAN), KNOBY(MIX_PAN) + 16, 25),
-    DRAG(FADERX(1), CAPY(0.75f), FADERX(1), CAPY(0.62f), 25),
-    DRAG(KNOBX(2, MIX_TONE), KNOBY(MIX_TONE), KNOBX(2, MIX_TONE), KNOBY(MIX_TONE) - 20, 25),
-    WAIT(120),
+    TAP(SOLOX(0), SOLOY), WAITSEC(3), TAP(SOLOX(0), SOLOY),
+    TAP(SOLOX(1), SOLOY), WAITSEC(4), TAP(SOLOX(1), SOLOY),
+    WAITSEC(3),
 
     CAP(6, "VARIATION: HOLD B TO COPY, THEN CHANGE IT"),
     TAP(TABX(PAGE_SEQ), TABY),
-    TAP(ROLLX, SLY), TAP(ROLLX, SLY),  // past the SHOTS, back to the grid
     HOLD(SLX(1), SLY, 50),
-    WAITSEC(3),  // playing, the switch to B waits for the bar line
-    TAP(GX(14), DY(0)), TAP(GX(15), DY(1)), TAP(GX(7), DY(1)),
-    TAP(GX(14), DY(3)),
-    WAIT(90),
+    WAITSEC(5),  // playing, the switch to B waits for the pattern's end
+    TAP(GX(13), DY(6)), TAP(GX(14), DY(1)), TAP(GX(15), DY(6)),  // a fill, in bar 2
+    TAP(BARX, SLY),
+    TAP(GX(0), DY(7)),
+    WAITSEC(4),
 
     CAP(7, "RECORD A FILTER SWEEP INTO PATTERN B"),
     TAP(RECX, TABY),
     TAP(TABX(PAGE_FX), TABY),
     TAP(FXSX, FXSY(FX_SWEEP)),
-    DRAG(FX_PAD_X + 30, FX_PAD_Y + 100, FX_PAD_X + FX_PAD_W - 20, FX_PAD_Y + 20, 250),
+    DRAG(FX_PAD_X + 30, FX_PAD_Y + 112, FX_PAD_X + FX_PAD_W - 20, FX_PAD_Y + 88, 250),
     TAP(TABX(PAGE_SEQ), TABY),
     TAP(RECX, TABY),
-    WAIT(60),
+    WAITSEC(4),
 
     CAP(8, "ARRANGE: HOLD SONG, ADD ROWS"),
     HOLD(SONGX, SLY, 40),
-    TAP(CELLX(0), CELLY(0)), TAP(SLX(0), SLY), TAP(CELLX(0), CELLY(0)), TAP(CHIPX(MIX_DRUMS), CHIPY),
-    TAP(CELLX(1), CELLY(1)), TAP(SLX(0), SLY), TAP(CELLX(1), CELLY(1)),
-    TAP(CELLX(2), CELLY(2)), TAP(SLX(1), SLY), TAP(CELLX(2), CELLY(2)), TAP(CELLX(2), CELLY(2)),
-    TAP(CELLX(3), CELLY(3)), TAP(SLX(0), SLY), TAP(CELLX(3), CELLY(3)),
-    TAP(CELLX(4), CELLY(4)), TAP(SLX(1), SLY), TAP(CELLX(4), CELLY(4)),
+    TAP(CELLX(0), CELLY(0)), TAP(SLX(0), SLY), TAP(CHIPX(MIX_DRUMS), CHIPY),
+    TAP(CELLX(1), CELLY(1)), TAP(SLX(0), SLY),
+    TAP(CELLX(2), CELLY(2)), TAP(SLX(1), SLY), TAP(CELLX(2), CELLY(2)),
+    TAP(CELLX(3), CELLY(3)), TAP(SLX(0), SLY),
+    TAP(CELLX(4), CELLY(4)), TAP(SLX(1), SLY),
     WAIT(150),
 
     CAP(9, "SAVE IT: SONGS, SAVE AS"),
@@ -1995,7 +1989,7 @@ static const StoryEv kStory[] = {
     TAP(TABX(PAGE_FX), TABY),   // ...and the filter sweep play itself in B
     WAITSEC(14),
 
-    CAP(0, "DONE: mixes/MY FIRST SONG.wav"),
+    CAP(0, "DONE: mixes/TURBO PALM.wav"),
     WAIT(240),
     CALL(rec_stop),
     WAIT(100000),
