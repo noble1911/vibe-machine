@@ -183,7 +183,8 @@ int ui_hit_synth_extra(int x, int y) {
     const int py = SYN_TILE_Y0 + (SYN_PAGE_SLOT / SYN_TILE_COLS) * SYN_TILE_PITCH_Y;
     if (in_box(x, y, px - 1, py - 1, SYN_TILE_W + 2, SYN_TILE_H + 2)) return SYN_HIT_PAGE;
     if (in_box(x, y, SYN_TILE_X0 - 1, SYN_EDIT_Y - 1, SYN_EDIT_W + 1, SYN_TILE_H + 4)) return SYN_HIT_EDIT;
-    if (in_box(x, y, SYN_KIT_X - 1, SYN_EDIT_Y - 1, SYN_EDIT_W + 1, SYN_TILE_H + 4)) return SYN_HIT_KIT;
+    if (in_box(x, y, SYN_KIT_X - 1, SYN_EDIT_Y - 1, SYN_KIT_W + 1, SYN_TILE_H + 4)) return SYN_HIT_KIT;
+    if (in_box(x, y, SYN_SHOTS_X - 1, SYN_EDIT_Y - 1, SYN_SHOTS_W + 1, SYN_TILE_H + 4)) return SYN_HIT_SHOTS;
     if (in_box(x, y, SYN_PRESET_X - 1, SYN_EDIT_Y - 1, SYN_PRESET_W + 2, SYN_TILE_H + 4)) return SYN_HIT_PRESETS;
     return SYN_HIT_NONE;
 }
@@ -202,6 +203,31 @@ int ui_hit_kit(int x, int y) {
     if (in_box(x, y, KIT_TUNE_X - 2, KIT_SLIDER_Y - 2, KIT_SLIDER_W + 4, KIT_SLIDER_H + 6)) return KIT_HIT_TUNE;
     if (in_box(x, y, KIT_LEVEL_X - 2, KIT_SLIDER_Y - 2, KIT_SLIDER_W + 4, KIT_SLIDER_H + 6)) return KIT_HIT_LEVEL;
     return KIT_HIT_NONE;
+}
+
+int ui_hit_shots(int x, int y) {
+    if (y >= SHT_HEAD_Y - 3 && y < SHT_HEAD_Y + SHT_HEAD_H + 2) {
+        const int b = (x - SHT_BTN_X0 + 1) / SHT_BTN_PITCH;
+        return x >= SHT_BTN_X0 - 3 && b < 5 ? SHT_HIT_REC + b : SHT_HIT_NONE;
+    }
+    if (y >= SHT_PAD_Y0 - 2 && y < SHT_PAD_Y0 + 2 * SHT_PAD_PITCH_Y - 1) {
+        const int c = (x - SHT_PAD_X0 + 1) / SHT_PAD_PITCH_X;
+        return c < 4 ? SHT_HIT_PAD + (y - SHT_PAD_Y0 + 2) / SHT_PAD_PITCH_Y * 4 + c : SHT_HIT_NONE;
+    }
+    if (in_box(x, y, SHT_WAVE_X - 8, SHT_WAVE_Y - 3, SHT_WAVE_W + 16, SHT_WAVE_H + SHT_GRIP_H + 5)) return SHT_HIT_WAVE;
+    if (y < SHT_LOW_Y - 2) return SHT_HIT_NONE;
+    return x >= SHT_OVER_X - 2 ? SHT_HIT_OVER : x >= SHT_LEVEL_X - 2 ? SHT_HIT_LEVEL : SHT_HIT_TUNE;
+}
+
+static float unit(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
+
+float ui_shots_pos(int x) { return unit((float)(x - SHT_WAVE_X) / SHT_WAVE_W); }
+float ui_shots_slider(int x, int x0) { return unit((float)(x - x0 - 3) / (SHT_SLIDER_W - 6)); }
+
+int ui_hit_lane(int x, int y) {
+    if (y < LANE_Y - 2 || y >= LANE_Y + SHOT_PADS * LANE_PITCH + 1 || x >= SEQ_GRID_X + SEQ_STEPS * SEQ_CELL_W) return -1;
+    const int k = (y - LANE_Y) / LANE_PITCH;
+    return k < SHOT_PADS ? k : SHOT_PADS - 1;
 }
 
 float ui_kit_slider(int x, int x0) {
@@ -235,8 +261,6 @@ void ui_env_handles(const float *p, float hx[3], float hy[3]) {
     hx[2] = gx + gw * (ENV_ZA + ENV_ZD + ENV_ZS + ENV_ZR * p[ED_RELEASE]);
     hy[2] = gy + gh;
 }
-
-static float unit(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 
 void ui_env_drag(int h, int x, int y, float *p) {
     const float gx = ED_ENV_X, gy = ED_ENV_Y, gw = ED_ENV_W, gh = ED_ENV_H;
@@ -333,7 +357,10 @@ int ui_hit_tape_tools(int x, int y) {
 int ui_hit_bounce(int x, int y) {
     int k;
     const int row = tool_row(x, y, &k);
-    if (row == 0) return k <= MIX_STRIPS ? BNC_HIT_WHAT + k : BNC_HIT_NONE;
+    if (row == 0) {
+        k = (x - TAPE_TOOL_X + 1) / BNC_WHAT_PITCH;
+        return k <= MIX_STRIPS ? BNC_HIT_WHAT + k : BNC_HIT_NONE;
+    }
     if (row == 1) return k < TAPE_TRACKS ? BNC_HIT_ONTO + k : BNC_HIT_NONE;
     if (row != 2) return BNC_HIT_NONE;
     return x >= BNC_GO_X - 1 ? BNC_HIT_GO : x >= BNC_REPLACE_X - 1 ? BNC_HIT_REPLACE : BNC_HIT_MERGE;
@@ -370,7 +397,10 @@ int ui_hit_quant(int x, int y) {
         const int k = (x - QNT_X0 + 2) / QNT_PITCH;
         return k >= 0 && k < SEQ_Q_COUNT ? QNT_HIT_GRID + k : QNT_HIT_NONE;
     }
-    if (y >= QNT_TIDY_Y - 3 && y < QNT_TIDY_Y + QNT_TIDY_H + 4) return x < QNT_X0 + QNT_TIDY_PITCH ? QNT_HIT_PART : QNT_HIT_DRUMS;
+    if (y >= QNT_TIDY_Y - 3 && y < QNT_TIDY_Y + QNT_TIDY_H + 4) {
+        const int k = (x - QNT_X0 + 2) / QNT_TIDY_PITCH;
+        return k < 3 ? QNT_HIT_PART + k : QNT_HIT_SHOTS;
+    }
     return QNT_HIT_NONE;
 }
 
@@ -394,7 +424,7 @@ int ui_hit_arr(int x, int y) {
         if (in_box(x, y, ARR_DEL_X - 2, ARR_HEAD_Y - 2, ARR_DEL_W + 4, ARR_HEAD_H + 4)) return ARR_HIT_DEL;
         if (in_box(x, y, GRV_CLOSE_X - 2, ARR_HEAD_Y - 2, GRV_CLOSE_W + 4, ARR_HEAD_H + 4)) return ARR_HIT_CLOSE;
         for (int k = 0; k < ARR_WHO; k++)
-            if (in_box(x, y, ARR_MUTE_X0 + k * ARR_MUTE_PITCH - 1, ARR_HEAD_Y - 2, ARR_MUTE_PITCH, ARR_HEAD_H + 4))
+            if (in_box(x, y, (int)(ARR_MUTE_X0 + k * ARR_MUTE_PITCH) - 1, ARR_HEAD_Y - 2, (int)ARR_MUTE_PITCH + 1, ARR_HEAD_H + 4))
                 return ARR_HIT_MUTE + k;
         return ARR_HIT_NONE;
     }

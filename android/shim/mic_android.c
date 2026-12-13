@@ -15,8 +15,8 @@
 
 static AAudioStream *s_in;
 static int s_rate, s_channels;
-static int16_t s_take[SAMPLER_MAX_FRAMES];
-static int s_frames;
+static int16_t s_take[MIC_MAX_FRAMES];
+static int s_frames, s_max;
 static float s_level;
 static float s_sum;  // the output sample being averaged...
 static int s_n;      // ...from this many input ones
@@ -61,8 +61,9 @@ static void shut(void) {
 bool mic_init(void) { return true; }
 void mic_exit(void) { shut(); }
 
-void mic_start(void) {
+void mic_start(int max_frames) {
     if (s_in || !allowed()) return;
+    s_max = max_frames < MIC_MAX_FRAMES ? max_frames : MIC_MAX_FRAMES;
     s_frames = 0;
     s_level = s_sum = s_phase = 0.0f;
     s_n = 0;
@@ -92,14 +93,14 @@ bool mic_poll(void) {
     int16_t buf[2048];
     int peak = 0, got;
     const float step = (float)SAMPLER_RATE / s_rate;
-    while (s_frames < SAMPLER_MAX_FRAMES && (got = AAudioStream_read(s_in, buf, 2048 / s_channels, 0)) > 0) {
-        for (int i = 0; i < got && s_frames < SAMPLER_MAX_FRAMES; i++) {
+    while (s_frames < s_max && (got = AAudioStream_read(s_in, buf, 2048 / s_channels, 0)) > 0) {
+        for (int i = 0; i < got && s_frames < s_max; i++) {
             const int16_t v = buf[i * s_channels];
             if (abs(v) > peak) peak = abs(v);
             s_sum += v;
             s_n++;
             s_phase += step;
-            while (s_phase >= 1.0f && s_frames < SAMPLER_MAX_FRAMES) {  // the average of what went by since the last
+            while (s_phase >= 1.0f && s_frames < s_max) {  // the average of what went by since the last
                 s_take[s_frames++] = (int16_t)(s_sum / s_n);
                 s_phase -= 1.0f;
                 if (s_phase < 1.0f) s_sum = 0.0f, s_n = 0;
@@ -109,7 +110,7 @@ bool mic_poll(void) {
     const float lvl = peak / 32768.0f;
     s_level = lvl > s_level ? lvl : s_level * 0.85f;
     // (Full, or the stream's gone: the app was away, or something took the mic.)
-    return s_frames < SAMPLER_MAX_FRAMES && AAudioStream_getState(s_in) != AAUDIO_STREAM_STATE_DISCONNECTED;
+    return s_frames < s_max && AAudioStream_getState(s_in) != AAUDIO_STREAM_STATE_DISCONNECTED;
 }
 
 int16_t *mic_stop(int *frames) {

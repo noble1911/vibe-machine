@@ -251,9 +251,9 @@ static void draw_mix_page(const AppState *app) {
             const bool cur = k == app->part;
             if (cur) sh_tri(x + 6, MIX_HEAD_Y + MIX_HEAD_H / 2.0f, 4, 0, on_col);  // the part you're playing
             ui_text(tx + (cur ? 3 : 0), MIX_HEAD_Y + 1.5f, 0.36f, on_col, C2D_AlignCenter, "%d %s", k + 1,
-                    sound_get(mix_sound(app, k))->name);
+                    sound_get(mix_sound(app, k))->tag);
         } else {
-            ui_text(tx, MIX_HEAD_Y + 1.5f, 0.36f, on_col, C2D_AlignCenter, "DRUMS");
+            ui_text(tx, MIX_HEAD_Y + 1.5f, 0.36f, on_col, C2D_AlignCenter, "%s", strip_name(k));
         }
         if (on_tape) {  // this strip is on tape: a little cassette
             const float qx = x + MIX_W - 9, qy = MIX_HEAD_Y + MIX_HEAD_H / 2.0f;
@@ -268,8 +268,10 @@ static void draw_mix_page(const AppState *app) {
             sh_rect(x - 1, MIX_HEAD_Y + MIX_HEAD_H + 3, MIX_W + 2, MIX_BTN_Y - MIX_HEAD_Y - MIX_HEAD_H - 6,
                     rgba(t->bg_a, 0x90));
         const bool muted = (app->seq.muted >> k) & 1u, solo = (app->mix_solo >> k) & 1u;
-        sticker(x + MIX_MUTE_DX, MIX_BTN_Y, MIX_BTN_W, MIX_BTN_H, muted ? t->pal[0] : t->card, muted, "MUTE");
-        sticker(x + MIX_SOLO_DX, MIX_BTN_Y, MIX_BTN_W, MIX_BTN_H, solo ? colourful(t, 3) : t->card, solo, "SOLO");
+        sticker(x + MIX_MUTE_DX, MIX_BTN_Y, MIX_BTN_W, MIX_BTN_H, muted ? t->pal[0] : t->card, muted, 0);
+        sticker(x + MIX_SOLO_DX, MIX_BTN_Y, MIX_BTN_W, MIX_BTN_H, solo ? colourful(t, 3) : t->card, solo, 0);
+        ui_text(x + MIX_MUTE_DX + MIX_BTN_W / 2.0f + (muted ? 2 : 0), MIX_BTN_Y + (muted ? 4 : 2), 0.34f, rgba(ink_on(t, muted ? t->pal[0] : t->card), 0xFF), C2D_AlignCenter, "MUTE");
+        ui_text(x + MIX_SOLO_DX + MIX_BTN_W / 2.0f + (solo ? 2 : 0), MIX_BTN_Y + (solo ? 4 : 2), 0.34f, rgba(ink_on(t, solo ? colourful(t, 3) : t->card), 0xFF), C2D_AlignCenter, "SOLO");
     }
 }
 
@@ -373,7 +375,7 @@ static void draw_songs_page(const AppState *app) {
         ui_text(SONG_LIST_X + SONG_LIST_W / 2.0f, SONG_LIST_Y0 + 60, 0.45f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter,
                 app->lib_presets ? "no sounds saved yet" : smp ? "no samples yet" : "no songs yet");
         ui_text(SONG_LIST_X + SONG_LIST_W / 2.0f, SONG_LIST_Y0 + 78, 0.36f, rgba(ink_on(t, t->card), 0xA0), C2D_AlignCenter,
-                app->lib_presets ? "SAVE AS keeps this part's sound" : smp ? "SAVE AS keeps this part's sample"
+                app->lib_presets ? "SAVE AS keeps this part's sound" : app->lib_shot ? "SAVE AS keeps the pad's sample" : smp ? "SAVE AS keeps this part's sample"
                                                                            : "tap SAVE AS to keep this one");
         if (smp && !app->lib_presets)
             ui_text(SONG_LIST_X + SONG_LIST_W / 2.0f, SONG_LIST_Y0 + 94, 0.32f, rgba(ink_on(t, t->card), 0xA0),
@@ -425,6 +427,8 @@ static void draw_songs_page(const AppState *app) {
     if (smp)
         ui_text(SONG_BTN_X + SONG_BTN_W / 2.0f, SONG_BTN_Y0 + SONG_BTN_PITCH + 4, 0.4f, rgba(ink_on(t, t->bg_b), 0xFF),
                 C2D_AlignCenter, app->lib_presets ? "SOUNDS" : "SAMPLES");
+    if (app->lib_shot)  // (it goes onto a pad)
+        ui_text(SONG_BTN_X + SONG_BTN_W / 2.0f, SONG_BTN_Y0 + SONG_BTN_PITCH + 14, 0.32f, rgba(ink_on(t, t->bg_b), 0xFF), C2D_AlignCenter, "FOR PAD %d", app->shot_sel + 1);
     for (int b = 0; b < 5; b++) {
         const float y = SONG_BTN_Y0 + b * SONG_BTN_PITCH;
         if (smp && !smp_labels[b]) continue;
@@ -610,7 +614,13 @@ static void draw_slots(const AppState *app) {
     if (app->song_btn_hold > 0)  // hold: open / close the SONG sheet
         sh_rect(SEQ_SONG_X + 1, SEQ_SLOT_Y + SEQ_SLOT_H - 3, (SEQ_SONG_W - 2) * app->song_btn_hold / 30.0f, 3,
                 rgba(ink_on(t, st->song ? t->pal[3] : t->card), 0xFF));
-    sticker(SEQ_ROLL_X, SEQ_SLOT_Y, SEQ_ROLL_W, SEQ_SLOT_H, app->roll_view ? t->pal[1] : t->card, !app->roll_view, "ROLL");
+    {   // GRID, ROLL or SHOTS: the one that's up
+        const bool two = app->roll_view || app->lanes_view;
+        const uint32_t f = app->lanes_view ? t->pal[4] : two ? t->pal[1] : t->card;
+        const float o = two ? 0 : 2;
+        sticker(SEQ_ROLL_X, SEQ_SLOT_Y, SEQ_ROLL_W, SEQ_SLOT_H, f, !two, 0);
+        ui_text(SEQ_ROLL_X + SEQ_ROLL_W / 2.0f + o, SEQ_SLOT_Y + 1 + o, 0.36f, rgba(ink_on(t, f), 0xFF), C2D_AlignCenter, app->lanes_view ? "SHOT" : two ? "ROLL" : "GRID");
+    }
 
     {   // BAR: which bar is on screen, of how many (tap: next; hold: length)
         const int bars = seq_bars(&app->pattern), playing_bar = st->playing ? st->step / SEQ_STEPS : -1;
@@ -763,13 +773,13 @@ static void draw_arr(const AppState *app) {
     else if (sel_ok) ui_text(tx, ARR_HEAD_Y + 1, 0.36f, on_bg, 0, "%d:%02d", all / 60, all % 60);
     else if (a->count) ui_text(tx, ARR_HEAD_Y + 1, 0.36f, on_bg, 0, "%d BARS, %d:%02d. tap a row to change it", pos.bars, all / 60, all % 60);
     if (sel_ok) {
-        const uint8_t m = a->rows[app->arr_sel].mutes;
+        const uint16_t m = a->rows[app->arr_sel].mutes;
         for (int k = 0; k < ARR_WHO; k++) {
             const int tape = k - SEQ_ARR_TAPE;
             if (tape >= 0 && !app->tape.used[tape]) continue;
             const bool off = (m >> k) & 1u;
             const uint32_t f = off ? t->card : tape >= 0 ? t->pal[tape % THEME_PALETTE] : part_rgb(t, k);
-            const char part[2] = {k < PARTS ? (char)('1' + k) : 'D', 0}, track[3] = {'T', (char)('1' + tape), 0};
+            const char part[2] = {k < PARTS ? (char)('1' + k) : k == MIX_DRUMS ? 'D' : 'S', 0}, track[3] = {'T', (char)('1' + tape), 0};
             const float mx = ARR_MUTE_X0 + k * ARR_MUTE_PITCH;
             sticker(mx, ARR_HEAD_Y, ARR_MUTE_W, ARR_HEAD_H, f, off, 0);
             ui_text(mx + ARR_MUTE_W / 2.0f + (off ? 2 : 0), ARR_HEAD_Y + (off ? 3 : 1), tape >= 0 ? 0.33f : 0.4f, rgba(ink_on(t, f), 0xFF), C2D_AlignCenter, "%s",
@@ -802,7 +812,7 @@ static void draw_arr(const AppState *app) {
         ui_text(x + 4, y + 1, 0.5f, txt, 0, "%c", 'A' + r->slot);
         if (r->reps > 1) ui_text(x + ARR_CELL_W - 3, y + 3, 0.36f, txt, C2D_AlignRight, "x%d", r->reps);
         if (playing) sh_tri(x + 19, y + 7, 4, 0.0f, txt);
-        for (int k = 0; k <= PARTS && !playing; k++)  // tiny dots: the parts dropped out of this row
+        for (int k = 0; k < MIX_STRIPS && !playing; k++)  // tiny dots: the parts dropped out of this row
             if ((r->mutes >> k) & 1u) sh_rect(x + 4 + k * 5, y + ARR_CELL_H - 8, 3, 3, rgba(t->ink, 0xC0));
         for (int k = 0; k < TAPE_TRACKS && !playing; k++)  // ...and lines: the tape's tracks that play in it
             if (app->tape.used[k] && !((r->mutes >> (SEQ_ARR_TAPE + k)) & 1u)) sh_rect(x + 4 + k * 7, y + ARR_CELL_H - 4, 6, 1.5f, txt);
@@ -859,11 +869,173 @@ static void draw_quant(const AppState *app) {
     for (int k = 0; k < SEQ_Q_COUNT; k++)
         sticker(QNT_X0 + k * QNT_PITCH, QNT_Y, QNT_W, QNT_H, k == q ? colourful(t, 1) : t->card, k == q, quantize_name(k));
     ui_text(QNT_X0 + 2, QNT_Y + QNT_H + 5, 0.45f, on_bg, 0, "%s", kWhat[q]);
-    char label[24];
-    snprintf(label, sizeof(label), "TIDY PART %c NOW", (char)('1' + app->part));
-    ui_text(QNT_X0 + 2, QNT_TIDY_Y - 14, 0.4f, on_bg, 0, "What's there already:");
-    sticker(QNT_X0, QNT_TIDY_Y, QNT_TIDY_W, QNT_TIDY_H, q ? part_rgb(t, app->part) : t->card, false, label);
-    sticker(QNT_X0 + QNT_TIDY_PITCH, QNT_TIDY_Y, QNT_TIDY_W, QNT_TIDY_H, q ? colourful(t, 3) : t->card, false, "TIDY THE DRUMS NOW");
+    char label[16];
+    snprintf(label, sizeof(label), "TIDY PART %c", (char)('1' + app->part));
+    const char *const what[3] = {label, "TIDY DRUMS", "TIDY SHOTS"};
+    ui_text(QNT_X0 + 2, QNT_TIDY_Y - 14, 0.4f, on_bg, 0, "What's there already, onto the grid now:");
+    for (int k = 0; k < 3; k++)
+        sticker(QNT_X0 + k * QNT_TIDY_PITCH, QNT_TIDY_Y, QNT_TIDY_W, QNT_TIDY_H, q ? part_rgb(t, k ? PARTS + k - 1 : app->part) : t->card, false, what[k]);
+}
+
+// ----------------------------------------------------------- SHOTS ----
+
+static uint32_t shot_rgb(const Theme *t, int k) { return colourful(t, k + k / 2); }
+
+// Pad k's waveform, from a to b of its sample (0..1).
+static void draw_shot_wave(const AppState *app, int k, float a, float b, float x, float y, float w, float h, u32 c) {
+    for (float i = 0; i < w; i += 2) {
+        const float at = a + (b - a) * i / w, v = app->shot_wave[k][(int)(at * (SAMPLER_OVERVIEW - 0.01f))] * h;
+        sh_rect(x + i, y + (h - (v < 1 ? 1 : v)) / 2, 1, v < 1 ? 1 : v, c);
+    }
+}
+
+// The SHOTS track: a lane for each pad, what's on it as long as it sounds.
+static void draw_lanes(const AppState *app) {
+    const Theme *t = ui_theme();
+    const SeqStatus *st = &app->seq;
+    const u32 ink = rgba(t->ink, 0xFF);
+    const int off = app->bar_page * SEQ_STEPS, len = seq_len(&app->pattern);
+    const float top = LANE_Y - 3, h = SHOT_PADS * LANE_PITCH + 4, right = SEQ_GRID_X + SEQ_STEPS * SEQ_CELL_W;
+    sh_card(2, top, BOTTOM_W - 4, h, rgba(t->card, 0xFF), ink, 3);
+    for (int s = 0; s < SEQ_STEPS; s++) {
+        const float x = SEQ_GRID_X + s * SEQ_CELL_W;
+        if ((s / 4) & 1) sh_rect(x, top + 2, SEQ_CELL_W, h - 4, rgba(t->ink, 0x12));
+        if (st->playing && off + s == st->step) sh_rect(x, top + 2, SEQ_CELL_W, h - 4, rgba(t->pal[0], 0x55));
+    }
+    for (int k = 0; k < SHOT_PADS; k++) {
+        const float y = LANE_Y + k * LANE_PITCH;
+        const uint32_t col = shot_rgb(t, k), face = shot_full(k) ? col : t->card;
+        const bool on = app->shot_now[k] >= 0.0f;
+        sh_card(5, y, 15, LANE_H - 1, rgba(face, 0xFF), ink, app->shot_sel == k ? 0 : 1.5f);
+        if (app->shot_sel == k) sh_rect(5, y + LANE_H - 3, 15, 2, ink);  // (the one picked)
+        ui_text(12.5f, y - 1, 0.4f, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter, "%d", k + 1);
+        if (!shot_full(k)) {
+            ui_text(SEQ_GRID_X + 4, y, 0.34f, rgba(ink_on(t, t->card), 0x80), 0, "empty: tap to put a sample on it");
+            continue;
+        }
+        for (int s = 0; s < SEQ_STEPS; s++)
+            sh_rect(SEQ_GRID_X + (s + 0.5f) * SEQ_CELL_W - 1.5f, y + LANE_H / 2.0f - 1.5f, 3, 3, rgba(t->ink, 0x30));
+        const ShotPad *p = &app->shot[k];
+        const float all = shot_length(k);
+        bool any = false;
+        for (int s = 0; s < len; s++) {
+            const int start = shot_starts(s, k);
+            if (start < 0) continue;
+            const float steps = shot_sounds(k, start), at = (float)start / SEQ_SUB - off;
+            if (at + steps <= 0 || at >= SEQ_STEPS) continue;
+            any = true;
+            float x0 = SEQ_GRID_X + at * SEQ_CELL_W + 1, x1 = x0 + steps * SEQ_CELL_W - 2;
+            const bool cut = steps < all - 0.05f && x1 <= right;
+            if (x1 < x0 + 7) x1 = x0 + 7;
+            const float l = x0 < SEQ_GRID_X ? SEQ_GRID_X : x0, r = x1 > right ? right : x1;
+            const bool now = on && st->playing && st->step >= s && st->step < s + steps;
+            const uint32_t f = now ? rgb_lerp(col, 0xFFFFFF, 0.45f) : col;
+            sh_card(l, y, r - l, LANE_H - 1, rgba(f, 0xFF), ink, now ? 2.5f : 1.5f);
+            // The name if there's room for it, then the waveform.
+            float in = l + 3;
+            const int letters = (int)strlen(p->name);
+            if (r - l > letters * 6 + 8) {
+                ui_text(in, y, 0.32f, rgba(ink_on(t, f), 0xFF), 0, "%s", p->name);
+                in += letters * 6 + 3;
+            }
+            const float w0 = x0 + 2, span = steps * SEQ_CELL_W - 5;  // (all of it, on screen or not)
+            if (r - 3 > in && span > 4) {
+                const float per = (p->end - p->start) * steps / all / span;
+                draw_shot_wave(app, k, p->start + (in - w0) * per, p->start + (r - 3 - w0) * per, in, y + 2, r - 3 - in, LANE_H - 5, rgba(ink_on(t, f), 0xA0));
+            }
+            if (cut) sh_rect(r - 3, y + 1, 3, LANE_H - 3, ink);  // another one cuts it off here
+        }
+        if (!any) ui_text(SEQ_GRID_X + 4, y, 0.34f, rgba(ink_on(t, t->card), 0xA0), 0, "%s", p->name);
+    }
+}
+
+static void draw_shots_view(const AppState *app) {
+    const Theme *t = ui_theme();
+    const u32 ink = rgba(t->ink, 0xFF);
+    const int sel = app->shot_sel;
+    const ShotPad *p = &app->shot[sel];
+    const bool full = shot_full(sel);
+    const uint32_t col = shot_rgb(t, sel);
+    // REC, LIB, SPLIT, NAME, WIPE.
+    static const char *const kBtn[5] = {"REC", "LIB", "SPLIT", "NAME", "WIPE"};
+    for (int b = 0; b < 5; b++) {
+        const float x = SHT_BTN_X0 + b * SHT_BTN_PITCH;
+        const bool can = b == 0 ? app->mic_ok : b == 1 || full, down = b == 0 ? app->mic_rec : b == 2 && app->shot_splitting;
+        const uint32_t f = !can ? t->card : b == 0 ? (app->mic_rec && ((s_frame / 8) & 1) ? t->card : t->pal[0]) : colourful(t, b);
+        sticker(x, SHT_HEAD_Y, SHT_BTN_W, SHT_HEAD_H, f, down, 0);
+        const float o = down ? 2 : 0;
+        ui_text(x + SHT_BTN_W / 2.0f + o, SHT_HEAD_Y + 0.5f + o, 0.34f, rgba(ink_on(t, f), can ? 0xFF : 0x60), C2D_AlignCenter, "%s", b == 0 && !app->mic_ok ? "N/A" : kBtn[b]);
+        if (b == 4 && app->shot_wipe_t > 0) sh_rect(x + 1, SHT_HEAD_Y + SHT_HEAD_H - 3, (SHT_BTN_W - 2) * app->shot_wipe_t, 3, rgba(ink_on(t, f), 0xFF));
+    }
+    // The pads, and the key that plays each.
+    for (int k = 0; k < SHOT_PADS; k++) {
+        const float x = SHT_PAD_X0 + k % 4 * SHT_PAD_PITCH_X, y = SHT_PAD_Y0 + k / 4 * SHT_PAD_PITCH_Y;
+        const bool on = k == sel, hit = app->shot_now[k] >= 0;
+        const uint32_t pal = shot_rgb(t, k), f = !shot_full(k) ? t->card : hit ? rgb_lerp(pal, 0xFFFFFF, 0.5f) : on ? pal : rgb_lerp(t->card, pal, 0.35f);
+        sh_card(x, y, SHT_PAD_W, SHT_PAD_H, rgba(f, 0xFF), ink, on ? 0 : 2);
+        if (on) sh_rect(x, y + SHT_PAD_H - 2, SHT_PAD_W, 2, ink);
+        ui_text(x + SHT_PAD_W / 2.0f, y + 1, 0.3f, rgba(ink_on(t, f), shot_full(k) ? 0xFF : 0x70), C2D_AlignCenter, "%.8s", shot_full(k) ? app->shot[k].name : "EMPTY");
+        if (hit) sh_rect(x + 2, y + SHT_PAD_H - 4, (SHT_PAD_W - 4) * app->shot_now[k], 2, ink);
+    }
+    // The sample; or what to do about there being none.
+    const float x0 = SHT_WAVE_X, y0 = SHT_WAVE_Y, w = SHT_WAVE_W, h = SHT_WAVE_H;
+    sh_card(x0 - 2, y0 - 2, w + 4, h + 4, rgba(t->bg_a, 0xFF), ink, 0);
+    const u32 on_bg = rgba(ink_on(t, t->bg_a), 0xFF);
+    if (app->mic_rec) {
+        ui_text(x0 + w / 2, y0 + 3, 0.42f, on_bg, C2D_AlignCenter, "LISTENING: %.1f OF %d SECONDS", app->mic_secs, SHOT_SECONDS);
+        sh_rect(x0 + 8, y0 + 21, w - 16, 8, rgba(t->ink, 0x30));
+        sh_rect(x0 + 8, y0 + 21, (w - 16) * (app->mic_level > 1 ? 1 : app->mic_level), 8, rgba(t->pal[0], 0xFF));
+        return;
+    }
+    if (!full) {
+        ui_text(x0 + w / 2, y0 + 3, 0.42f, on_bg, C2D_AlignCenter, "PAD %d IS EMPTY", sel + 1);
+        ui_text(x0 + w / 2, y0 + 19, 0.34f, on_bg, C2D_AlignCenter, "hold REC and make a noise, or LIB");
+        return;
+    }
+    if (app->shot_splitting) {
+        ui_text(x0 + 3, y0 + 10, 0.34f, on_bg, 0, "CUT INTO");
+        for (int i = 0; i < 3; i++) {
+            const char n[2] = {"248"[i], 0};
+            sticker(x0 + 58 + i * 44, y0 + 8, 38, 18, colourful(t, 1 + i), false, n);
+        }
+        ui_text(x0 + w / 2, y0 + h + 2, 0.32f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter, "a piece here, the rest on empty pads");
+    } else {
+        const float sx = x0 + p->start * w, ex = x0 + p->end * w, at = app->shot_now[sel];
+        sh_rect(sx, y0, ex - sx, h, rgba(col, 0x60));
+        draw_shot_wave(app, sel, 0, 1, x0, y0 + 2, w, h - 4, rgba(ink_on(t, t->bg_a), 0xE0));
+        sh_rect(x0, y0, sx - x0, h, rgba(t->bg_a, 0xA0));
+        sh_rect(ex, y0, x0 + w - ex, h, rgba(t->bg_a, 0xA0));
+        if (at >= 0) sh_rect(sx + (ex - sx) * at, y0 - 1, 2, h + 2, rgba(t->pal[0], 0xFF));
+        for (int e = 0; e < 2; e++) {
+            const float hx = e ? ex : sx;
+            const bool grab = app->shot_grab == 1 + e;
+            const uint32_t c = e ? t->pal[0] : t->pal[3];
+            const float gw = grab ? 18 : 15, gx = e ? hx - gw : hx;  // grips point inwards
+            sh_rect(hx - 1, y0 - 2, 2, h + 4, rgba(c, 0xFF));
+            sh_card(gx, y0 + h + 2, gw, SHT_GRIP_H, rgba(c, 0xFF), ink, grab ? 0 : 1.5f);
+            ui_text(gx + gw / 2, y0 + h + 1, 0.32f, rgba(ink_on(t, c), 0xFF), C2D_AlignCenter, e ? "E" : "S");
+        }
+        const float steps = shot_length(sel);
+        if (ex - sx > 130)
+            ui_text((sx + ex) / 2, y0 + h + 2, 0.32f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter, "%.1fs = %.2g BAR%s", steps * 15 / app->seq.bpm, steps / SEQ_STEPS,
+                    steps > SEQ_STEPS ? "S" : "");
+    }
+    // TUNE, LEVEL, and whether it cuts the others off.
+    for (int s = 0; s < 2; s++) {
+        const float x = s ? SHT_LEVEL_X : SHT_TUNE_X, v = s ? p->level : 0.5f + p->tune / (2.0f * SHOT_TUNE_MAX), iw = SHT_SLIDER_W - 3;
+        const uint32_t c = colourful(t, 1 + s);
+        const u32 txt = rgba(ink_on(t, t->card), 0xFF);
+        sh_card(x, SHT_LOW_Y, SHT_SLIDER_W, SHT_LOW_H, rgba(t->card, 0xFF), ink, app->shot_grab == 3 + s ? 0 : 1.5f);
+        const float a = s ? 0 : fminf(0.5f, v), b = s ? v : fmaxf(0.5f, v);  // (TUNE fills from the middle)
+        sh_rect(x + 1.5f + iw * a, SHT_LOW_Y + 1.5f, iw * (b - a), SHT_LOW_H - 3, rgba(c, 0xFF));
+        if (!s) sh_rect(x + SHT_SLIDER_W / 2.0f - 0.5f, SHT_LOW_Y + 1, 1, SHT_LOW_H - 2, rgba(t->ink, 0x80));
+        ui_text(x + 4, SHT_LOW_Y - 0.5f, 0.3f, txt, 0, s ? "LEVEL" : "TUNE");
+        if (s) ui_text(x + SHT_SLIDER_W - 3, SHT_LOW_Y - 0.5f, 0.3f, txt, C2D_AlignRight, "%d%%", (int)(p->level * 100 + 0.5f));
+        else ui_text(x + SHT_SLIDER_W - 3, SHT_LOW_Y - 0.5f, 0.3f, txt, C2D_AlignRight, "%+d", p->tune);
+    }
+    const uint32_t of = p->over ? t->card : colourful(t, 3);
+    sticker(SHT_OVER_X, SHT_LOW_Y, SHT_OVER_W, SHT_LOW_H, of, false, 0);
+    ui_text(SHT_OVER_X + SHT_OVER_W / 2.0f, SHT_LOW_Y - 0.5f, 0.3f, rgba(ink_on(t, of), 0xFF), C2D_AlignCenter, p->over ? "PLAYS OVER" : "CUTS OTHERS");
 }
 
 static void draw_seq_page(const AppState *app) {
@@ -876,6 +1048,8 @@ static void draw_seq_page(const AppState *app) {
         draw_arr(app);
     else if (app->roll_view)
         draw_roll(app);
+    else if (app->lanes_view)
+        draw_lanes(app);
     else
         draw_grid(app);
     draw_slots(app);
@@ -929,18 +1103,22 @@ static void draw_sound_tiles(const AppState *app) {
         sh_tri(x + SYN_TILE_W - 9, y + SYN_TILE_H / 2.0f, 4.5f, 0.0f, c);
         if (app->sound / SOUNDS_PER_PAGE != page) sh_rect(x + 3, y + 3, 3, 3, c);
     }
-    // EDIT | KIT | PRESET along the bottom.
+    // EDIT | KIT | SHOTS | PRESET along the bottom.
     const PartEdit *pe = &app->parts[app->part].pe;
     const uint32_t ef = app->edit_view ? t->pal[0] : colourful(t, 2);
     sticker(SYN_TILE_X0, SYN_EDIT_Y, SYN_EDIT_W, SYN_TILE_H, ef, app->edit_view, 0);
     const float o = app->edit_view ? 2.0f : 0.0f;
-    ui_text(SYN_TILE_X0 + SYN_EDIT_W / 2.0f + o, SYN_EDIT_Y + 2 + o, 0.32f, rgba(ink_on(t, ef), 0xFF), C2D_AlignCenter,
+    ui_text(SYN_TILE_X0 + SYN_EDIT_W / 2.0f + o, SYN_EDIT_Y + 2 + o, 0.3f, rgba(ink_on(t, ef), 0xFF), C2D_AlignCenter,
             pe->cur.set ? "EDIT*" : "EDIT");
     const uint32_t kf = app->kit_view ? t->pal[0] : colourful(t, 3);
-    sticker(SYN_KIT_X, SYN_EDIT_Y, SYN_EDIT_W, SYN_TILE_H, kf, app->kit_view, 0);
+    sticker(SYN_KIT_X, SYN_EDIT_Y, SYN_KIT_W, SYN_TILE_H, kf, app->kit_view, 0);
     const float ko = app->kit_view ? 2.0f : 0.0f;
-    ui_text(SYN_KIT_X + SYN_EDIT_W / 2.0f + ko, SYN_EDIT_Y + 2 + ko, 0.32f, rgba(ink_on(t, kf), 0xFF), C2D_AlignCenter,
+    ui_text(SYN_KIT_X + SYN_KIT_W / 2.0f + ko, SYN_EDIT_Y + 2 + ko, 0.3f, rgba(ink_on(t, kf), 0xFF), C2D_AlignCenter,
             app->kit.edited ? "KIT*" : "KIT");
+    const uint32_t sf = app->shots_view ? t->pal[0] : part_rgb(t, MIX_SHOTS);
+    const float so = app->shots_view ? 2.0f : 0.0f;
+    sticker(SYN_SHOTS_X, SYN_EDIT_Y, SYN_SHOTS_W, SYN_TILE_H, sf, app->shots_view, 0);
+    ui_text(SYN_SHOTS_X + SYN_SHOTS_W / 2.0f + so, SYN_EDIT_Y + 2 + so, 0.3f, rgba(ink_on(t, sf), 0xFF), C2D_AlignCenter, "SHOTS");
     const uint32_t pf = colourful(t, 4);
     sticker(SYN_PRESET_X, SYN_EDIT_Y, SYN_PRESET_W, SYN_TILE_H, pf, false, 0);
     sh_floppy(SYN_PRESET_X + SYN_PRESET_W / 2.0f - 6, SYN_EDIT_Y + 2.5f, 12, rgba(t->pal[1], 0xFF), rgba(t->card, 0xFF),
@@ -1358,6 +1536,10 @@ static void draw_synth_page(const AppState *app) {
         draw_kit_view(app);
         return;
     }
+    if (app->shots_view) {
+        draw_shots_view(app);
+        return;
+    }
     if (s->kind == SOUND_BANK)
         draw_bank_grid(app, s);
     else if (app->sound == sound_draw_index())
@@ -1720,7 +1902,7 @@ static void draw_tape_tracks(const AppState *app) {
         ui_text(TAPE_TRK_X + 4, y + 3, 0.45f, rgba(ink, 0xFF), 0, "%d", k + 1);
         // What's on it.
         const TapeLabel *l = &app->tape_on[k];
-        const int parts = l->parts & 0xF;
+        const int parts = l->parts & ((1 << MIX_STRIPS) - 1);
         const bool all = l->parts & TAPE_HAS_MIX;
         int one = -1, n = 0;
         for (int p = 0; p < MIX_STRIPS; p++)
@@ -1733,6 +1915,10 @@ static void draw_tape_tracks(const AppState *app) {
         if (n > 1 && !all) {  // "D+1+2"
             int c = 0;
             if ((parts >> MIX_DRUMS) & 1) what[c++] = 'D';
+            if ((parts >> MIX_SHOTS) & 1) {
+                if (c) what[c++] = '+';
+                what[c++] = 'S';
+            }
             for (int p = 0; p < PARTS; p++)
                 if ((parts >> p) & 1) {
                     if (c) what[c++] = '+';
@@ -1806,7 +1992,7 @@ static void draw_bounce(const AppState *app) {
     const BounceState st = bounce_state(&at);
     if (st != BOUNCE_OFF) {
         const float cx = TAPE_WIN_X + TAPE_WIN_W / 2.0f;
-        char what[24];
+        char what[40];
         bounce_name(src, what, sizeof(what));
         ui_text(cx, TAPE_WIN_Y + 8, strlen(what) > 12 ? 0.4f : 0.5f, ink, C2D_AlignCenter, "%s  >  TAPE %d", what, track + 1);
         ui_text(cx, TAPE_WIN_Y + 27, 0.38f, ink, C2D_AlignCenter, "%s",
@@ -1821,13 +2007,13 @@ static void draw_bounce(const AppState *app) {
     ui_text(TAPE_WIN_X + 5, y0 + 4, 0.36f, ink, 0, "WHAT");
     ui_text(TAPE_WIN_X + 5, y1 + 4, 0.36f, ink, 0, "ONTO");
     for (int k = 0; k <= MIX_STRIPS; k++) {
-        static const char *const kName[] = {"1", "2", "3", "DRUM", "ALL"};
+        static const char *const kName[] = {"1", "2", "3", "DR", "SH", "ALL"};
         const int what = k < MIX_STRIPS ? 1 << k : TAPE_HAS_MIX;  // (any of the parts together, or everything)
         const uint32_t rgb = k < MIX_STRIPS ? strip_rgb(t, k) : colourful(t, k);
         const bool on = src & what;
-        const float x = TAPE_TOOL_X + k * TAPE_TOOL_PITCH;
-        sticker(x, y0, TAPE_TOOL_W, TAPE_TOOL_H, on ? rgb : t->card, on, kName[k]);
-        if (!on && !bounce_empty(what)) sh_rect(x + 3, y0 + TAPE_TOOL_H - 4, TAPE_TOOL_W - 6, 2, rgba(rgb, 0xFF));
+        const float x = TAPE_TOOL_X + k * BNC_WHAT_PITCH;
+        sticker(x, y0, BNC_WHAT_W, TAPE_TOOL_H, on ? rgb : t->card, on, kName[k]);
+        if (!on && !bounce_empty(what)) sh_rect(x + 3, y0 + TAPE_TOOL_H - 4, BNC_WHAT_W - 6, 2, rgba(rgb, 0xFF));
     }
     for (int k = 0; k < TAPE_TRACKS; k++) {
         const char n[3] = {'T', (char)('1' + k), 0};
@@ -1960,7 +2146,7 @@ static void draw_tape_page(const AppState *app) {
 
 static void draw_key(const AppState *app, int k) {
     const Theme *t = ui_theme();
-    const bool lit = app->key_lit[k];
+    const bool lit = app->key_lit[k], shots = shots_on_keys();
     const uint32_t face = t->pal[k % THEME_PALETTE];
     const float w = KEY_W - 5, h = KEYS_H - 3;
     const float x = k * KEY_W + 2 + (lit ? 3 : 0), y = KEYS_Y0 + (lit ? 3 : 0);
@@ -1980,8 +2166,15 @@ static void draw_key(const AppState *app, int k) {
     motif_draw(&m, 0, 1.0f, lit ? 0xFF : 0x48, t->ink, lit ? 1.5f : 0.0f);
 
     uint32_t ink = ink_on(t, key_face);
-    ui_text(x + w / 2, y + 5, app->mode == PLAY_DRUM ? 0.36f : 0.55f, rgba(ink, 0xFF), C2D_AlignCenter, "%s",
-            music_key_label(k, app->mode));
+    if (shots) {  // they play the pads ("VERSE.2", one of a SPLIT, keeps its number)
+        const char *name = shot_full(k) ? app->shot[k].name : "---";
+        const int n = (int)strlen(name);
+        const bool piece = n > 6 && name[n - 2] == '.';
+        ui_text(x + w / 2, y + 6, 0.32f, rgba(ink, shot_full(k) ? 0xFF : 0x80), C2D_AlignCenter, "%.*s%s", piece ? 4 : 6, name, piece ? name + n - 2 : "");
+    } else {
+        ui_text(x + w / 2, y + 5, app->mode == PLAY_DRUM ? 0.36f : 0.55f, rgba(ink, 0xFF), C2D_AlignCenter, "%s",
+                music_key_label(k, app->mode));
+    }
     ui_text(x + w / 2, y + 46, 0.4f, rgba(ink, 0xC0), C2D_AlignCenter, "%s", kButtonHints[k]);
 }
 

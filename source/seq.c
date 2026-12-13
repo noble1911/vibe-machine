@@ -6,7 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "engine.h"  // SYNTH_LEAD / SYNTH_DRUMS (constants only)
+#include "engine.h"  // SYNTH_LEAD / SYNTH_DRUMS / SYNTH_SHOTS (constants only)
+#include "shots.h"   // SHOT_PADS (the same)
 
 #ifdef __3DS__
 #include <3ds.h>
@@ -57,6 +58,8 @@ static uint8_t s_once_parts;  // ...these parts of it
 // Hits recorded slightly early (into the coming step) already sounded live;
 // skip them once when that step fires so they are not heard twice.
 static uint8_t s_skip_drums[SEQ_STEPS_MAX];
+static uint8_t s_skip_shots[SEQ_STEPS_MAX];
+static bool s_shots_on;  // one has been started since play was pressed
 static uint32_t s_skip_drums_at[SEQ_STEPS_MAX];  // ...which of them: how late (as SeqPattern.late)
 typedef struct {
     uint8_t step, pitch, part, late;
@@ -108,6 +111,7 @@ static bool s_arp_mid_done;  // 1/32 while playing: the mid-step tick has fired
 // the middle of the step, and late notes and drums.
 #define MAX_LATER 56
 #define LATER_DRUM 0xFF  // (as the part)
+#define LATER_SHOT 0xFE
 typedef struct {
     uint8_t pitch, part, len, flags;
     uint8_t at;  // sixteenths of the step
@@ -121,7 +125,7 @@ static bool slot_used(int slot) {
     const SeqPattern *p = &s_pats[slot];
     if (p->count) return true;
     for (int s = 0; s < SEQ_STEPS_MAX; s++)
-        if (p->drums[s]) return true;
+        if (p->drums[s] || p->shots[s]) return true;
     return false;
 }
 
@@ -307,6 +311,13 @@ static int start_note(int part, int pitch, float vel, double off, Event *ev, int
     return n;
 }
 
+static int fire_shot(int pad, float vel, Event *ev, int n) {
+    if (!room_for_on(n, 1)) return n;  // (one-shots, like the drums)
+    ev[n++] = (Event){SYNTH_SHOTS, pad, vel};
+    s_shots_on = true;
+    return n;
+}
+
 static int fire_step(int step, Event *ev, int n) {
     const SeqPattern *p = &s_pats[s_cur];
     const bool accent = (p->accents >> step) & 1ull;
@@ -315,7 +326,7 @@ static int fire_step(int step, Event *ev, int n) {
     const uint32_t skip_at = s_skip_drums_at[step];
     s_skip_drums[step] = 0;
     // An arrangement row can drop parts out on top of the mixer's mutes.
-    const uint8_t muted = s_once ? (uint8_t)~s_once_parts : all_muted() | (arranging() && s_arr_row >= 0 ? s_arr.rows[s_arr_row].mutes : 0);
+    const uint16_t muted = s_once ? (uint16_t)~s_once_parts : all_muted() | (arranging() && s_arr_row >= 0 ? s_arr.rows[s_arr_row].mutes : 0);
     if ((muted >> PARTS) & 1u) hits = 0;
     s_nlater = 0;
     for (int lane = 0; lane < SEQ_LANES; lane++) {
@@ -328,6 +339,14 @@ static int fire_step(int step, Event *ev, int n) {
             if (at[k] && s_nlater < MAX_LATER) s_later[s_nlater++] = (Later){(uint8_t)drum_note(lane), LATER_DRUM, 1, 0, (uint8_t)at[k], vel};
             else if (room_for_on(n, 1)) ev[n++] = (Event){SYNTH_DRUMS, drum_note(lane), vel};  // (drums are one-shots: no off)
         }
+    }
+    const uint8_t shots = (muted >> (PARTS + 1)) & 1u ? 0 : (uint8_t)(p->shots[step] & ~s_skip_shots[step]);
+    s_skip_shots[step] = 0;
+    for (int pad = 0; pad < SHOT_PADS; pad++) {
+        if (!((shots >> pad) & 1u)) continue;
+        const uint8_t at = (uint8_t)((p->shot_late[step] >> (4 * pad)) & 15u);
+        if (!at) n = fire_shot(pad, 1.0f, ev, n);
+        else if (s_nlater < MAX_LATER) s_later[s_nlater++] = (Later){(uint8_t)pad, LATER_SHOT, 1, 0, at, 1.0f};
     }
 
     for (int i = 0; i < p->count; i++) {
@@ -368,6 +387,10 @@ static int fire_later(double into, Event *ev, int n) {
             continue;
         }
         s_later[h] = s_later[--s_nlater];
+        if (l.part == LATER_SHOT) {
+            n = fire_shot(l.pitch, l.vel, ev, n);
+            continue;
+        }
         if (l.part == LATER_DRUM) {
             if (room_for_on(n, 1)) ev[n++] = (Event){SYNTH_DRUMS, l.pitch, l.vel};
             continue;
@@ -464,6 +487,7 @@ void seq_advance(int frames, int rate) {
                     s_clock.over = true;
                     s_ends++;
                     s_nlater = 0;
+                    s_shots_on = false;  // (the last one rings out)
                     n = release_all(ev, n);
                     break;
                 }
@@ -483,6 +507,10 @@ void seq_advance(int frames, int rate) {
     } else {
         s_nlater = 0;
         n = release_all(ev, n);  // stopped (or counting in): let go of anything still held
+        if (s_shots_on && n < MAX_EVENTS) {  // (a shot can be seconds long)
+            ev[n++] = (Event){SYNTH_SHOTS, SHOTS_ALL, 0.0f};
+            s_shots_on = false;
+        }
         if (arp_active()) {  // free-running at the tempo
             s_arp_clock -= frames;
             if (s_arp_clock <= 0) {
@@ -523,6 +551,7 @@ void seq_toggle_play(void) {
     s_clock.count = 0;
     s_queued = -1;
     memset(s_skip_drums, 0, sizeof(s_skip_drums));
+    memset(s_skip_shots, 0, sizeof(s_skip_shots));
     s_nskip = 0;
     s_nrec = 0;
     UNLOCK(&s_lock);
@@ -582,7 +611,7 @@ void seq_get_arrangement(SeqArrangement *out) {
 }
 
 void seq_set_part_mute(int part, bool muted) {
-    if (part < 0 || part > PARTS) return;  // PARTS = the drums
+    if (part < 0 || part > PARTS + 1) return;  // PARTS = the drums, then the shots
     LOCK(&s_lock);
     if (muted)
         s_muted |= (uint8_t)(1u << part);
@@ -736,6 +765,33 @@ void seq_take_drums(int from, int to, int lane) {
     UNLOCK(&s_lock);
 }
 
+static void shot_put(SeqPattern *p, int step, int pad, int late) {
+    p->shots[step] |= (uint8_t)(1u << pad);
+    p->shot_late[step] = (p->shot_late[step] & ~(15u << (4 * pad))) | (uint32_t)late << (4 * pad);
+}
+
+void seq_put_shot(int pos, int pad) {
+    if (pos < 0 || pos >= SEQ_STEPS_MAX * SEQ_SUB || pad < 0 || pad >= SHOT_PADS) return;
+    LOCK(&s_lock);
+    shot_put(&s_pats[s_cur], pos / SEQ_SUB, pad, pos % SEQ_SUB);
+    UNLOCK(&s_lock);
+}
+
+void seq_take_shots(int from, int to, int pad) {
+    if (pad < 0 || pad >= SHOT_PADS) return;
+    if (from < 0) from = 0;
+    if (to > SEQ_STEPS_MAX * SEQ_SUB) to = SEQ_STEPS_MAX * SEQ_SUB;
+    LOCK(&s_lock);
+    SeqPattern *p = &s_pats[s_cur];
+    for (int step = from / SEQ_SUB; step * SEQ_SUB < to; step++) {
+        const int pos = step * SEQ_SUB + (int)((p->shot_late[step] >> (4 * pad)) & 15u);
+        if (pos < from || pos >= to) continue;
+        p->shots[step] &= (uint8_t)~(1u << pad);
+        p->shot_late[step] &= ~(15u << (4 * pad));
+    }
+    UNLOCK(&s_lock);
+}
+
 void seq_set_drum(int step, int lane, bool on) {
     if (step < 0 || step >= SEQ_STEPS_MAX || lane < 0 || lane >= SEQ_LANES) return;
     LOCK(&s_lock);
@@ -792,6 +848,8 @@ void seq_set_bars(int bars) {
             p->drums[s] = p->drums[s % old];
             p->late[s] = p->late[s % old];
             p->again[s] = p->again[s % old];
+            p->shots[s] = p->shots[s % old];
+            p->shot_late[s] = p->shot_late[s % old];
             p->fx[s] = p->fx[s % old];
             p->fx_x[s] = p->fx_x[s % old];
             p->fx_y[s] = p->fx_y[s % old];
@@ -1053,7 +1111,20 @@ void seq_quantize_part(int part, int q) {
     LOCK(&s_lock);
     SeqPattern *p = &s_pats[s_cur];
     const int len = seq_len(p);
-    if (part >= PARTS) {
+    if (part > PARTS) {
+        uint8_t shots[SEQ_STEPS_MAX];
+        uint32_t at[SEQ_STEPS_MAX];
+        memcpy(shots, p->shots, sizeof(shots));
+        memcpy(at, p->shot_late, sizeof(at));
+        for (int s = 0; s < len; s++) p->shots[s] = 0, p->shot_late[s] = 0;
+        for (int s = 0; s < len; s++)
+            for (int pad = 0; pad < SHOT_PADS; pad++)
+                if ((shots[s] >> pad) & 1u) {
+                    int late;
+                    const int to = (int)(snap_to(s + ((at[s] >> (4 * pad)) & 15u) / 16.0, q, &late) % len);
+                    shot_put(p, to, pad, late);
+                }
+    } else if (part == PARTS) {
         static SeqPattern was;  // (big: not on the stack; we hold the lock)
         was = *p;
         for (int s = 0; s < len; s++) p->drums[s] = 0, p->late[s] = p->again[s] = 0;  // (the bars past the end stay as they are)
@@ -1115,6 +1186,20 @@ void seq_record_drum(int lane) {
             s_skip_drums[step] |= (uint8_t)(1u << lane);
             s_skip_drums_at[step] = (s_skip_drums_at[step] & ~(15u << (4 * lane))) | (uint32_t)late << (4 * lane);
         }
+    }
+    UNLOCK(&s_lock);
+}
+
+void seq_record_shot(int pad) {
+    if (pad < 0 || pad >= SHOT_PADS) return;
+    LOCK(&s_lock);
+    if (taking()) {
+        bool ahead;
+        uint32_t tick;
+        int late, step = nearest_step(&ahead, &tick, &late);
+        shot_put(&s_pats[s_cur], step, pad, late);
+        if (ahead) s_skip_shots[step] |= (uint8_t)(1u << pad);
+        s_shots_on = true;  // (it's yours, but stops with the music too)
     }
     UNLOCK(&s_lock);
 }

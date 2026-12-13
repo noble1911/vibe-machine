@@ -9,12 +9,13 @@ CFLAGS := -O2 -DAMY_NO_MINIAUDIO -DAMY_WAVETABLE -DBLOCK_SIZE_BITS=7 -DGAMMA9001
 LIBS := -lm -lpthread
 
 .PHONY: all clean
-all: build/dual_probe build/sound_probe build/fx_probe build/logic_probe build/tape_probe build/seq_probe build/songs_probe build/mix_probe build/mixes_probe build/core_probe
+all: build/dual_probe build/sound_probe build/fx_probe build/logic_probe build/tape_probe build/seq_probe build/songs_probe build/mix_probe build/mixes_probe build/core_probe build/shots_probe
 	./build/sound_probe
 	./build/fx_probe
 	./build/logic_probe
 	./build/tape_probe
 	./build/seq_probe
+	./build/shots_probe
 	./build/mixes_probe
 	./build/songs_probe
 	./build/mix_probe
@@ -33,7 +34,7 @@ build/fx_probe: fx_probe.c ../source/fx.c ../source/punch.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
-build/logic_probe: logic_probe.c ../source/grooves.c ../source/dice.c ../source/storage.c ../source/music.c ../source/sampler.c ../source/wav.c ../source/synthedit.c ../source/drawwave.c ../source/presets.c ../source/drums.c
+build/logic_probe: logic_probe.c ../source/grooves.c ../source/dice.c ../source/storage.c ../source/shots.c ../source/music.c ../source/sampler.c ../source/wav.c ../source/synthedit.c ../source/drawwave.c ../source/presets.c ../source/drums.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
@@ -45,23 +46,27 @@ build/seq_probe: seq_probe.c ../source/seq.c ../source/music.c ../source/click.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
+build/shots_probe: shots_probe.c ../source/shots.c
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
+
 build/mixes_probe: mixes_probe.c ../source/mixes.c ../source/wav.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
-build/songs_probe: songs_probe.c ../source/samples.c ../source/sampler.c ../source/songs.c ../source/storage.c ../source/dice.c ../source/music.c ../source/synthedit.c ../source/drums.c
+build/songs_probe: songs_probe.c ../source/samples.c ../source/sampler.c ../source/songs.c ../source/storage.c ../source/shots.c ../source/dice.c ../source/music.c ../source/synthedit.c ../source/drums.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
-build/mix_probe: mix_probe.c probe_platform.c ../source/mixer.c ../source/sounds.c ../source/tables.c ../source/synthedit.c ../source/sampler.c ../source/music.c $(AMY_OBJ)
+build/mix_probe: mix_probe.c probe_platform.c ../source/mixer.c ../source/shots.c ../source/sounds.c ../source/tables.c ../source/synthedit.c ../source/sampler.c ../source/music.c $(AMY_OBJ)
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
-build/inspect_song: inspect_song.c ../source/storage.c ../source/sampler.c ../source/music.c ../source/synthedit.c ../source/drums.c
+build/inspect_song: inspect_song.c ../source/storage.c ../source/shots.c ../source/sampler.c ../source/music.c ../source/synthedit.c ../source/drums.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
-build/bench_probe: bench_probe.c probe_platform.c ../source/mixer.c ../source/sounds.c ../source/tables.c ../source/synthedit.c ../source/sampler.c ../source/music.c $(AMY_OBJ)
+build/bench_probe: bench_probe.c probe_platform.c ../source/mixer.c ../source/shots.c ../source/sounds.c ../source/tables.c ../source/synthedit.c ../source/sampler.c ../source/music.c $(AMY_OBJ)
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
@@ -78,13 +83,13 @@ build/amy-dual-g/%.o: $(AMY_DUAL)/amy.h
 	@mkdir -p $(dir $@)
 	$(CC) $(subst -I$(AMY),-I$(AMY_DUAL),$(CFLAGS)) -DVM_AMY_DUALCORE -w -c $(AMY_DUAL)/$*.c -o $@
 
-build/dual_probe: dual_probe.c probe_platform.c ../source/amy_split.c ../source/mixer.c ../source/sounds.c ../source/tables.c ../source/synthedit.c ../source/sampler.c ../source/music.c $(AMY_DUAL_OBJ)
+build/dual_probe: dual_probe.c probe_platform.c ../source/amy_split.c ../source/mixer.c ../source/shots.c ../source/sounds.c ../source/tables.c ../source/synthedit.c ../source/sampler.c ../source/music.c $(AMY_DUAL_OBJ)
 	@mkdir -p build
 	$(CC) $(subst -I$(AMY),-I$(AMY_DUAL),$(CFLAGS)) -DVM_AMY_DUALCORE -Wall -Wextra $^ $(LIBS) -o $@
 
 # core.c, the app's state and actions, with everything it stands on but the
 # screens, the audio output and the mic. Its <3ds.h> is the Android shim's.
-CORE_SRC := core engine amy_split mixer sounds tables synthedit sampler music drums drawwave seq fx punch tape dice grooves \
+CORE_SRC := core engine amy_split mixer shots sounds tables synthedit sampler music drums drawwave seq fx punch tape dice grooves \
 	storage songs samples presets wav mixes click
 SHIM := ../android/shim
 build/core_probe: core_probe.c probe_platform.c $(SHIM)/sys.c $(addprefix ../source/,$(addsuffix .c,$(CORE_SRC))) $(AMY_DUAL_OBJ)

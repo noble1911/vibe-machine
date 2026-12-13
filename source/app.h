@@ -14,6 +14,7 @@
 #include "sampler.h"
 #include "music.h"
 #include "seq.h"
+#include "shots.h"
 #include "songs.h"
 #include "sounds.h"
 #include "tape.h"
@@ -79,6 +80,7 @@ typedef struct {
     int bar_page;               // the bar of the pattern the grid / roll / FX strip show (0..3)
     int bar_hold;               // frames BAR has been held (hold: change the length), or -1
     bool roll_view;             // SEQ page shows the piano roll instead of the grid
+    bool lanes_view;            // ...or the SHOTS track's lanes
     bool arr_view;              // ...or the SONG sheet (the arrangement), which wins
     SeqArrangement arr;         // snapshot of the arrangement, taken each frame
     int arr_sel;                // SONG sheet: the picked row, or -1
@@ -99,7 +101,7 @@ typedef struct {
     float slot_hold_t;          // 0..1 progress of that hold
 
     // MIX page
-    MixStrip mix[MIX_STRIPS];   // parts 0..PARTS-1, then the drums
+    MixStrip mix[MIX_STRIPS];   // parts 0..PARTS-1, then the drums and the shots
     uint8_t mix_solo;           // bit n = strip n soloed (mutes live in seq.muted)
     float mix_meter[MIX_STRIPS];  // 0..1, with a fall-back, for the meters
     int mix_strip;              // strip being dragged, or -1
@@ -140,6 +142,19 @@ typedef struct {
     bool lib_presets;           // ... the saved sounds (PRESETS)
     int lib_takes;              // the samples library's first rows: the other parts' takes, to copy
     float take_secs[PARTS];     // how long each part's take is (0: the boing, it has none)
+
+    // The SHOTS track (shots.h): eight pads, each a sample that plays once
+    ShotPad shot[SHOT_PADS];
+    float shot_secs[SHOT_PADS];   // how long each pad's sample is (0: nothing on it)
+    float shot_wave[SHOT_PADS][SAMPLER_OVERVIEW];
+    float shot_now[SHOT_PADS];    // how far through it's playing, 0..1, or -1
+    int shot_sel;                 // the pad picked
+    bool shots_view;              // SYNTH: the pad shows the SHOTS' pads (3DS)
+    bool shot_splitting;          // ...asking how many pieces
+    int shot_grab;                // ...being dragged: 0, or 1 START / 2 END / 3 TUNE / 4 LEVEL
+    float shot_wipe_t;            // ...0..1 progress of holding WIPE
+    int mic_pad;                  // recording: the pad it's for, or -1: the part's SAMPLER
+    bool lib_shot;                // the samples library is for that pad, not the part's SAMPLER
 
     // TAPE page
     TapeStatus tape;            // read back from the tape each frame

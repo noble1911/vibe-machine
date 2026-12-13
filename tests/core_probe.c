@@ -47,10 +47,10 @@ static bool s_mic_on;
 static float s_mic_secs, s_mic_hz;
 bool mic_init(void) { return true; }
 void mic_exit(void) {}
-void mic_start(void) { s_mic_on = true; }
+void mic_start(int max_frames) { (void)max_frames, s_mic_on = true; }
 bool mic_poll(void) { return true; }
 int16_t *mic_stop(int *frames) {
-    static int16_t take[SAMPLER_MAX_FRAMES];
+    static int16_t take[MIC_MAX_FRAMES];
     s_mic_on = false;
     *frames = (int)(s_mic_secs * SAMPLER_RATE);
     for (int i = 0; i < *frames; i++) take[i] = (int16_t)(20000 * sinf(i * 6.2832f * s_mic_hz / SAMPLER_RATE));
@@ -143,7 +143,7 @@ static void make_old(const char *path, int part) {
     fclose(in);
     uint16_t len;
     memcpy(&len, f + 6, 2);
-    len -= PARTS * (9 + 4 * (SAMPLER_MAX_SLICES - 1));
+    len -= PARTS * (9 + 4 * (SAMPLER_MAX_SLICES - 1)) + 4 * (1 + MIX_KNOBS) + 4 + SHOT_PADS * (SHOT_NAME_MAX + 1 + 14) + 2 * 8 * SEQ_SLOTS;  // (and the SHOTS after them)
     memcpy(f + 6, &len, 2);
     uint32_t h = 2166136261u;
     for (int i = 0; i < len; i++) h = (h ^ f[8 + i]) * 16777619u;
@@ -380,7 +380,7 @@ int main(void) {
               "...and stops, with %s on the tape (%s)", what, g_app.notice);
         CHECK(((g_app.seq.muted >> MIX_DRUMS) & 1u) && part_on_tape(MIX_DRUMS) == 0, "the live ones are off");
         seq_get_arrangement(&got);
-        CHECK(got.rows[0].mutes == 1u << PARTS && got.rows[1].mutes == 0x10, "the song's rows know: the tape in the first, live in the other");
+        CHECK(got.rows[0].mutes == 1u << PARTS && got.rows[1].mutes == 1u << SEQ_ARR_TAPE, "the song's rows know: the tape in the first, live in the other");
         start_pressed();
         run(5);
         const float taped = run(60);
@@ -467,7 +467,7 @@ int main(void) {
         for (int k = 0; k < 900 && (k < 5 || bounce_state(NULL) != BOUNCE_OFF); k++) run(1);
         run(2);
         tape_label(0, what, sizeof(what));
-        CHECK(!strcmp(what, "EVERYTHING") && (g_app.seq.muted & 0xF) == 0xF, "everything onto the tape (%s)", g_app.notice);
+        CHECK(!strcmp(what, "EVERYTHING") && (g_app.seq.muted & 0x1F) == 0x1F, "everything onto the tape (%s)", g_app.notice);
         pattern_slot(1);
         run(2);
         CHECK(!g_app.seq.muted, "...but pattern B is as it was");
@@ -607,6 +607,103 @@ int main(void) {
     run(4);
     CHECK(about(g_app.take_secs[0], 1.5f) && about(g_app.take_secs[1], 2) && about(g_app.take_secs[2], 0.5f) && g_app.sample_edit[1].slices == 4 &&
               !g_app.sample_edit[2].slices, "...and they're back with it");
+    // The SHOTS: recorded, placed, cut, split, and saved with the song.
+    run(2);
+    if (g_app.seq.playing) start_pressed();
+    clear_track(PARTS), clear_track(PARTS + 1);
+    for (int k = 0; k < PARTS; k++) run(1), clear_track(k);
+    run(40);
+    g_app.shot_sel = 2;
+    s_mic_secs = 6.0f, s_mic_hz = 440;
+    shot_mic_begin();
+    run(2);
+    CHECK(g_app.mic_rec && g_app.mic_pad == 2, "recording onto pad 3");
+    switch_part(1);
+    mic_end();
+    CHECK(about(g_app.shot_secs[2], 6) && !strcmp(g_app.shot[2].name, "TAKE 1") && about(g_app.take_secs[1], 2), "six seconds on it, and the part's take is as it was");
+    shot_library();
+    CHECK(g_app.lib_takes == 3, "its library has every part's take");
+    g_app.shot_sel = 0;
+    load_sample(0);
+    open_library(false);
+    g_app.page = PAGE_SOUND;
+    CHECK(about(g_app.shot_secs[0], 1.5f) && !strcmp(g_app.shot[0].name, "PART 1") && !shot_full(1), "...one onto pad 1");
+    seq_set_bpm(120);  // a step is 1/8 s
+    run(1);
+    CHECK(about(shot_length(0), 12), "a second and a half is 12 steps (%.2f)", shot_length(0));
+    const float hush = run(30);
+    shot_hear(0);
+    const float heard = run(20);
+    CHECK(heard > hush + 300 && g_app.shot_now[0] > 0, "tapped, it's heard (%.0f, %.0f)", hush, heard);
+    run(90);
+    undo_before_edit();
+    shot_put(0, 0);
+    shot_put(2, 4 * SEQ_SUB);
+    CHECK(about(shot_sounds(0, 0), 4) && shot_find(0, 3 * SEQ_SUB) == 0 && shot_find(0, 5 * SEQ_SUB) == -1 && shot_find(2, 9 * SEQ_SUB) == 4 * SEQ_SUB, "pad 3 cuts pad 1 off after 4 steps");
+    g_app.shot[2].over = 1;
+    shot_apply(2);
+    CHECK(about(shot_sounds(0, 0), 12), "...unless it plays over it");
+    shot_move(0, 0, 8 * SEQ_SUB);
+    CHECK(shot_starts(0, 0) < 0 && shot_starts(8, 0) == 8 * SEQ_SUB, "moved");
+    start_pressed();
+    const float sung = run(60);
+    CHECK(sung > hush + 300 && g_app.shot_now[2] > 0, "the pattern plays them (%.0f)", sung);
+    start_pressed();
+    run(10);
+    CHECK(g_app.shot_now[2] < 0, "...and STOP stops them");
+    CHECK(bounce_empty(1 << MIX_DRUMS) && !bounce_empty(1 << MIX_SHOTS), "there to bounce");
+    undo_step(false);
+    run(1);
+    CHECK(shot_starts(4, 2) < 0 && shot_starts(8, 0) < 0, "undone");
+    shot_put(2, 4 * SEQ_SUB);
+    g_app.shot_sel = 2;
+    shot_split(8);
+    CHECK(about(g_app.shot_secs[2], 6), "no room for eight: %s", g_app.notice);
+    shot_split(4);
+    CHECK(shot_full(2) && shot_full(3) && shot_full(4) && shot_full(5) && !shot_full(6) && !strcmp(g_app.shot[4].name, "TAKE 1.3") && g_app.shot[5].over &&
+              fabsf(g_app.shot_secs[2] + g_app.shot_secs[3] + g_app.shot_secs[4] + g_app.shot_secs[5] - 6) < 0.05f, "...four: %s (%.2f %.2f %.2f %.2f)", g_app.notice,
+          g_app.shot_secs[2], g_app.shot_secs[3], g_app.shot_secs[4], g_app.shot_secs[5]);
+    shot_wipe(3);
+    CHECK(!shot_full(3), "%s", g_app.notice);
+    shot_rename(4, "HOOK");
+    shot_drag(4, 0, 0.5f), shot_drop(4, 0);
+    *mix_value(MIX_SHOTS, MIX_GRAB_FADER) = 0.6f;
+    mix_apply(MIX_SHOTS);
+    run(40);
+    CHECK(g_app.song_dirty, "that's unsaved");
+    song_save();
+    run(4);
+    CHECK(!g_app.song_dirty, "saved");
+    remove(STORAGE_DIR "/songs/TAKES/shot5.wav");  // (it shouldn't write this again: it hasn't changed)
+    g_app.shot[4].level = 0.5f, shot_apply(4);
+    song_save();
+    run(4);
+    FILE *again_f = fopen(STORAGE_DIR "/songs/TAKES/shot5.wav", "rb");
+    CHECK(!again_f, "saved again: only what changed");
+    g_app.shot_sel = 4;
+    s_mic_secs = 1.0f;
+    shot_mic_begin(), mic_end();
+    shot_rename(4, "HOOK");
+    shot_drag(4, 0, 0.5f);
+    song_save();
+    run(4);
+    home_new_song();
+    run(4);
+    CHECK(!shot_full(2) && !g_app.pattern.shots[4] && about(g_app.mix[MIX_SHOTS].level, 0.75f) && about(g_app.mix[MIX_SHOTS].knob[MIX_ECHO], 0.3f), "a new song has none");
+    for (int i = 0; i < g_app.song_count; i++)
+        if (!strcmp(g_app.songs[i].name, "TAKES")) g_app.song_sel = i;
+    song_load_selected();
+    run(4);
+    CHECK(about(g_app.shot_secs[0], 1.5f) && shot_full(4) && !shot_full(3) && !strcmp(g_app.shot[4].name, "HOOK") && g_app.shot[4].start > 0.45f && shot_starts(4, 2) == 4 * SEQ_SUB &&
+              about(g_app.mix[MIX_SHOTS].level, 0.6f) && !g_app.song_dirty, "...and they're back with it (%.2f)", g_app.shot_secs[4]);
+    FILE *auto_f = fopen(STORAGE_DIR "/shot5.wav", "rb");
+    CHECK(auto_f != NULL, "...and the autosave has them");
+    if (auto_f) fclose(auto_f);
+    shot_wipe(0), shot_wipe(2), shot_wipe(4), shot_wipe(5);
+    clear_track(PARTS + 1);
+    song_save();
+    run(4);
+
     // An older song: one take for parts 1 and 3 (MIC), part 2 on SAMPLE.
     const char *song = STORAGE_DIR "/songs/TAKES/song.vms";
     CHECK(rename(STORAGE_DIR "/songs/TAKES/part1.wav", STORAGE_DIR "/songs/TAKES/mic.wav") == 0, "(an older song's files)");

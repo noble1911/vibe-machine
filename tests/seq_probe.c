@@ -754,7 +754,7 @@ int main(void) {
         p.notes[1] = (SeqRollNote){8, 60, 1, 200, 1, 0};
         seq_put_slot(0, &p);
         seq_put_slot(1, &p);
-        const SeqArrangement arr = {.count = 2, .loop = true, .rows = {{0, 1, 0x20}, {1, 1, 1u << PARTS}}};
+        const SeqArrangement arr = {.count = 2, .loop = true, .rows = {{0, 1, 1u << (SEQ_ARR_TAPE + 1)}, {1, 1, 1u << PARTS}}};
         seq_set_arrangement(&arr);
         seq_set_song(true);
         seq_set_part_mute(1, true);
@@ -789,6 +789,66 @@ int main(void) {
         seq_toggle_play();
         check(m0 == 2 && m1 == 0 && off == 4, "...and on its own, each pattern has its own");
         seq_set_taped(&(SeqTaped){{0}, {0}});
+    }
+
+    {   // The SHOTS: on time, late, muted, moved, copied into new bars; and recorded live
+        seq_init(record);
+        seq_set_bpm(120);
+        seq_put_slot(0, &(SeqPattern){0});
+        seq_set_quantize(SEQ_Q_16TH);
+        run(0.1);
+        seq_put_shot(4 * SEQ_SUB, 2);
+        seq_put_shot(8 * SEQ_SUB + 8, 7);
+        seq_put_shot(12 * SEQ_SUB, 0);
+        seq_take_shots(12 * SEQ_SUB, 12 * SEQ_SUB + 1, 0);
+        s_nhits = s_noffs = 0;
+        seq_toggle_play();
+        run(1.9);
+        seq_toggle_play();
+        run(0.1);
+        bool timed = s_nhits == 2 && s_hits[0].synth == SYNTH_SHOTS && s_hits[0].note == 2 && s_hits[1].note == 7;
+        const double gap = timed ? (double)(s_hits[1].t - s_hits[0].t) : 0;
+        check(timed && fabs(gap - 4.5 * 5512.5) < 2 * 128, "two shots, the second half a step late");
+        check(s_noffs == 1 && s_offs[0].synth == SYNTH_SHOTS && s_offs[0].note == SHOTS_ALL, "...and stopping stops them");
+        seq_set_part_mute(PARTS + 1, true);
+        s_nhits = s_noffs = 0;
+        seq_toggle_play();
+        run(1.9);
+        seq_toggle_play();
+        run(0.1);
+        check(s_nhits == 0 && s_noffs == 0, "...muted, nothing (and nothing to stop)");
+        seq_set_part_mute(PARTS + 1, false);
+        seq_set_bars(2);
+        SeqPattern b;
+        seq_snapshot(&b);
+        check(b.shots[20] == 1u << 2 && b.shots[24] == 1u << 7 && (b.shot_late[24] >> 28) == 8, "...and they're in a new bar too");
+        seq_quantize_part(PARTS + 1, SEQ_Q_8TH);
+        seq_snapshot(&b);
+        check(b.shots[4] == 1u << 2 && !b.shots[8] + !b.shots[10] == 1 && !b.shot_late[8] && !b.shot_late[10], "...and QUANTIZE puts them on the grid");
+        s_nhits = s_noffs = 0;
+        seq_play_once(1u << (PARTS + 1), 1);
+        run(5.0);
+        check(s_nhits == 4 && !s_noffs && !seq_status().playing, "played once: they ring out at the end");
+        seq_clear();
+        seq_set_bars(1);
+        seq_set_latency(0);
+        seq_set_input_delay(0);
+        seq_set_count_in(false);
+        seq_set_recording(true);
+        seq_toggle_play();
+        run(0.48);  // a hair before step 4
+        seq_set_latency(0);
+        seq_record_shot(5);
+        s_nhits = 0;
+        run(1.0);
+        check(s_nhits == 0, "one recorded just before its step isn't heard twice");
+        run(2.0);
+        seq_snapshot(&b);
+        check(b.shots[4] == 1u << 5 && s_nhits == 1 && s_hits[0].note == 5, "...but the next time round");
+        seq_toggle_play();
+        seq_set_recording(false);
+        run(0.1);
+        seq_clear();
     }
 
     {   // A bar counted in before a recording; what's played as it ends is the first beat's.

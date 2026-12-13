@@ -124,7 +124,7 @@ void track_row(R *r) {
         const R c = col(bar, TRACKS, k, GAP);
         const bool on = g_phone.track == k, muted = (g_app.seq.muted >> k) & 1u;
         char label[24];
-        if (k == DRUMS) snprintf(label, sizeof(label), "DRUMS");
+        if (k >= DRUMS) snprintf(label, sizeof(label), "%s", strip_name(k));
         else snprintf(label, sizeof(label), "%d %s", k + 1, sound_get(track_sound(k))->name);
         if (creature_button(ID(k), c, track_rgb(k), on, 0, k, label)) pick_track(k);
         // Its level, along the bottom edge; crossed out when it's muted.
@@ -186,7 +186,7 @@ static bool status(char *out, size_t len) {
     tape_where(&bar, &beat);
     if (g_app.mixdown) snprintf(out, len, "%s %d:%02d", g_app.mixdown == 2 ? "TAIL" : "MIXDOWN", secs / 60, secs % 60);
     else if (bounce_state(NULL) != BOUNCE_OFF) {
-        char what[24];
+        char what[32];
         bounce_name(g_app.bounce_src, what, sizeof(what));
         snprintf(out, len, "%s > TAPE %d", what, g_app.bounce_track + 1);
     }
@@ -252,7 +252,7 @@ static void beats(R r) {
             const int s = bar * SEQ_STEPS + beat * 4 + k;
             const bool head = counting ? now && !k : st->playing && s == st->step;
             int dummy[1];
-            const bool full = g_app.pattern.drums[s] || seq_notes_at(&g_app.pattern, -1, s, dummy, 1) > 0;
+            const bool full = g_app.pattern.drums[s] || g_app.pattern.shots[s] || seq_notes_at(&g_app.pattern, -1, s, dummy, 1) > 0;
             const R q = col(g, 4, k, 1);
             uint32_t f = head ? mark : full ? bright(1 + beat) : rgb_lerp(t->card, t->ink, 0.15f);
             if (st->playing && !now) f = rgb_lerp(f, t->ink, 0.5f);  // the beat you're on stands out
@@ -527,8 +527,10 @@ static void lib_sheet(R r) {
     const bool sounds = s_lib_kind == LIB_SOUNDS;
     R foot = cut_bottom(&r, 44, 8);
     char keep[24];
-    snprintf(keep, sizeof(keep), sounds ? "SAVE THIS SOUND" : "SAVE PART %d'S", g_app.part + 1);
-    const bool any = sounds || g_app.take_secs[g_app.part] > 0;
+    const bool shot = s_lib_kind == LIB_SHOT;
+    if (sounds) snprintf(keep, sizeof(keep), "SAVE THIS SOUND");
+    else snprintf(keep, sizeof(keep), "SAVE %s %d'S", shot ? "PAD" : "PART", (shot ? g_app.shot_sel : g_app.part) + 1);
+    const bool any = sounds || (shot ? shot_full(g_app.shot_sel) : g_app.take_secs[g_app.part] > 0);
     if (button(ID(0), cut_left(&foot, foot.w * 0.5f, GAP), hue(3), any ? ACT : OFF, keep) && any) {
         char name[SONG_NAME_MAX + 1];
         song_random_name((uint32_t)svcGetSystemTick(), name);
@@ -559,7 +561,9 @@ void library_open(LibKind kind) {
     const Page page = g_app.page;
     s_lib_kind = kind;
     const int sel = g_app.song_sel;
-    kind == LIB_SOUNDS ? open_presets() : open_library(true);
+    if (kind == LIB_SOUNDS) open_presets();
+    else if (kind == LIB_SHOT) shot_library();
+    else open_library(true);
     if (sheet_shown()) g_app.song_sel = sel < g_app.song_count ? sel : -1;
     else s_lib_scroll = (Scroll){0};
     g_app.page = page;

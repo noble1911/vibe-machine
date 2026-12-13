@@ -6,7 +6,7 @@
 **Website and manual: [noble1911.github.io/vibe-machine](https://noble1911.github.io/vibe-machine/)** ·
 **Questions, ideas, songs: [Discussions](https://github.com/noble1911/vibe-machine/discussions)**
 
-Three instrument parts plus drums, nineteen original sounds (a wave you
+Three instrument parts, drums and a track of one-shot samples for vocals, nineteen original sounds (a wave you
 draw with the stylus, an 808 boom, a drawbar organ, a vowel choir, chiptune,
 strings, mallets, e-piano, a per-part sampler and more) plus the Juno-6 and DX7 banks, an EDIT
 layer that reaches inside any of them (a drawable envelope, filter, LFO,
@@ -14,7 +14,7 @@ mono and glide, unison, DX7 brightness, A/B morphing, mutation) with
 presets to keep what you make, seven drum kits (TR-808, TR-909, Linn 9000, MR-12 and more)
 plus kits you build yourself from any of their 155 samples or your own, a sampler
 (microphone, tape or WAV; trim it, chop it at the hits into slices across the keys or
-onto the drum lanes), a 16-step sequencer and piano
+onto the drum lanes), eight SHOTS pads that drop a vocal line or a shout onto a step, a 16-step sequencer and piano
 roll with 8 pattern slots and song mode, a mixer with drive, crush, tone, pan and
 echo / reverb sends on every part, four performance effects you play with the stylus
 on an XY pad plus sixteen beat-locked punch-in effects (loops, shuffle, reverse,
@@ -49,21 +49,21 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 | | |
 |---|---|
 | ![SOUND page](docs/images/sound.png) | **SOUND**: tone, echo, reverb and volume; the song's **key** (any root, major, minor, modes, pentatonics, blues); the **arpeggiator** (up, down, up-down, random; 1/8 to 1/32; 1–2 octaves; records into patterns); the SONGS browser, and the **main menu**: continue, new or load a song, play back your mixes, and the options (nine colour themes, metronome, count-in). |
-| ![SEQ page](docs/images/seq.png) | **SEQ**: a 16-step sequencer with a synth row, accents and eight drum lanes, plus a **piano roll** for melodies, chords and long notes. Eight pattern slots (A–H) of 1, 2 or 4 bars each, arranged into a song. Swing, live recording with **quantize** (1/4 to 1/32, triplets, or off; the grid and the roll draw at 1/32 and triplets too), a dice that rolls new grooves, and 144 **ready-made patterns** (drums, basslines, keys and synths in 12 genres, from house, grime and breakbeat to synthwave) that fit the song's key. |
+| ![SEQ page](docs/images/seq.png) | **SEQ**: a 16-step sequencer with a synth row, accents and eight drum lanes, plus a **piano roll** for melodies, chords and long notes, and lanes for the SHOTS. Eight pattern slots (A–H) of 1, 2 or 4 bars each, arranged into a song. Swing, live recording with **quantize** (1/4 to 1/32, triplets, or off; the grid and the roll draw at 1/32 and triplets too), a dice that rolls new grooves, and 144 **ready-made patterns** (drums, basslines, keys and synths in 12 genres, from house, grime and breakbeat to synthwave) that fit the song's key. |
 | ![SYNTH creature pad](docs/images/synth-creature.png) | **SYNTH**: 20 sounds on two pages, each with a googly-eyed mascot. Drag the mascot around the pad to play its two macros. **DRAW** lets you draw the wave itself. **EDIT** opens any sound up: draw its envelope, play its filter and LFO on XY pads, make it MONO with GLIDE, stack unison, brighten a DX7, MUTATE it, store A and B and MORPH between them. **PRESET** saves and loads your sounds. |
 | ![SYNTH EDIT, drawing the envelope](docs/images/synth-edit.png) | **EDIT**: drag the envelope's handles; FILT and LFO are XY pads (here the LFO's speed and depth, wobbling the filter); VOICE has MONO, GLIDE, UNISON, BRIGHT, MUTATE and A/B MORPH. |
 | ![SYNTH DRAW](docs/images/synth-draw.png) | **DRAW**: draw one cycle of a wave with the stylus and play it on the keys. It changes while the note sounds. |
 | ![The KIT view](docs/images/kit.png) | **KIT**: seven drum kits (TR-808, TR-909, Linn 9000, MR-12, Tokyo Synthetics, Power, Percussion). Build your own: any of the 155 drum samples (or your own) on any lane, tuned and levelled. The closed hat chokes the open one. |
-| ![The sampler, chopped](docs/images/sampler-chop.png) | **SAMPLER**: a sample for each part, from the microphone, the tape or a WAV. CHOP cuts at the hits (drag any cut; they snap to zero crossings), each key plays a slice, and **▶KIT** puts the slices on the drum lanes. |
+| ![The sampler, chopped](docs/images/sampler-chop.png) | **SAMPLER**: a sample for each part, from the microphone, the tape or a WAV. CHOP cuts at the hits (drag any cut; they snap to zero crossings), each key plays a slice, and **▶KIT** puts the slices on the drum lanes. **SHOTS** are for what plays once: eight pads of up to 8 seconds each, on a track of their own, so a vocal doesn't use up a part. SPLIT cuts a take into lines, a pad each; on SEQ each pad has a lane, with blocks as long as they sound. |
 | ![SYNTH patch dots](docs/images/synth-bank.png) | The **Juno-6** and **DX7** banks: 128 patches each, as dots to tap or slide across. |
-| ![SONG sheet](docs/images/song-sheet.png) | **SONG sheet**: arrange patterns into a song: rows of slots, repeated ×1–8, with the parts and tape tracks that play in each, for intros and breakdowns, and an ending. |
-| ![MIX page](docs/images/mix.png) | **MIX**: a channel strip for each part and the drums: fader, LED meter, DRIVE, CRUSH, ECHO and VERB sends, TONE and PAN knobs, MUTE and SOLO. **MIXDOWN** records the finished song to a stereo WAV. |
+| ![SONG sheet](docs/images/song-sheet.png) | **SONG sheet**: arrange patterns into a song: rows of slots, repeated ×1–8, with the parts, shots and tape tracks that play in each, for intros and breakdowns, and an ending. |
+| ![MIX page](docs/images/mix.png) | **MIX**: a channel strip for each part, the drums and the shots: fader, LED meter, DRIVE, CRUSH, ECHO and VERB sends, TONE and PAN knobs, MUTE and SOLO. **MIXDOWN** records the finished song to a stereo WAV. |
 | ![FX page, STUTTER](docs/images/fx-stutter.png) | **FX → PLAY**: CRUSH, SWEEP, STUTTER and TAPE (a tape stop), played on an XY pad. HOLD lets them stack. |
 | ![FX page, PUNCH: SHUFFLE held](docs/images/punch.png) | **FX → PUNCH**: sixteen punch-in effects, each with its own little mascot. Hold a pad and it comes in on the next 16th: LOOP 1/4 to 1/32, TRIPLET, SHUFFLE (the last bar's 16ths in a new order), REVERSE, SCRATCH, OCTAVE UP / DOWN, RISER, LO-FI, GATE, KILL LO / HI, and DUB, an echo throw that rings on after you let go. Slide across them for rolls; HOLD stacks them. |
 | ![PUNCH-ins on steps](docs/images/punch-steps.png) | Put punch-ins on steps with the strip under the pads (or record them live): the pattern plays them, exactly on their 16ths, and they're saved with the song. |
 | ![FX automation playing a recorded sweep](docs/images/fx-auto.png) | Record your FX moves into a pattern and it plays them back: the strip along the pad shows which steps have one. |
 | ![FX page, CRUSH with the top screen pixelating](docs/images/fx-crush.png) | The top screen reacts to the effects: it pixelates, freezes, glitches and slows down with the tape. |
-| ![TAPE page](docs/images/tape.png) | **TAPE**: four 60-second tracks. Bounce any mix of parts and drums, or everything: the pattern plays once, its tail rings out, and it loops from the tape in its place, on its own track or merged with what's there. Or record yourself playing. A song's rows pick which tracks play. Scratch the tape, play it in reverse, vary its speed; it follows the song's tempo, like a record. |
+| ![TAPE page](docs/images/tape.png) | **TAPE**: four 60-second tracks. Bounce any mix of parts, drums and shots, or everything: the pattern plays once, its tail rings out, and it loops from the tape in its place, on its own track or merged with what's there. Or record yourself playing. A song's rows pick which tracks play. Scratch the tape, play it in reverse, vary its speed; it follows the song's tempo, like a record. |
 | ![SONGS page](docs/images/songs.png) | **SONGS**: save, load and manage named songs, with tapes and samples included. |
 
 ## Quick start
@@ -120,7 +120,7 @@ The [tutorial](docs/TUTORIAL.md) explains every page in detail.
 
 - **Named songs** go in `sdmc:/3ds/vibe-machine/songs/<NAME>/`: `song.vms`
   (all 8 patterns, song mode, swing, tempo, each part's sound and macros,
-  the mixer, sliders, FX) plus `tape1.wav`…`tape4.wav` and `mic.wav`.
+  the mixer, sliders, FX) plus `tape1.wav`…`tape4.wav` and the parts' samples, `part1.wav`…`part3.wav`.
 - **Autosave:** whatever you're working on is also saved as you go, and is
   there again next time you start.
 - **Mixdowns** (MIX → MIXDOWN) go in `sdmc:/3ds/vibe-machine/mixes/`:
@@ -130,7 +130,7 @@ The [tutorial](docs/TUTORIAL.md) explains every page in detail.
 - **Samples** live in `sdmc:/3ds/vibe-machine/samples/`; copy your own WAVs
   in there too.
 - **Drum lanes** playing your own sample keep it as `drum1.wav`…`drum8.wav`
-  in the song's folder.
+  in the song's folder, and the SHOTS pads theirs as `shot1.wav`…`shot8.wav`.
 - **Sounds** you save from SYNTH → PRESET go in
   `sdmc:/3ds/vibe-machine/presets/` as small `.vmp` files.
 - The WAVs are ordinary files: copy them off the SD card into any audio
@@ -200,9 +200,10 @@ runs these probes:
 |---|---|
 | sound | Every sound makes a note, at a matched level, and both of its macros audibly change it; chopped samples play the right slice on each key; EDIT: an untouched edit changes nothing, CUTOFF darkens, a slow ATTACK swells, the LFO wobbles, MONO plays one note, UNISON still sounds on fewer voices, GLIDE slides, DRAW plays in tune and bends two semitones; every sound survives a full edit; every lane of all seven drum kits plays, TUNE and LEVEL work, a lane plays your own sample, the closed hat chokes the open one |
 | fx | Bypass is bit-exact; sweep darkens and brightens; crush quantises; stutter repeats at exactly the tempo-synced length; tape stops and recovers. PUNCH: bypass is bit-exact (and again once DUB has rung out); a press, a quick tap or a sequenced step engages exactly on the next 1/16 (at once when stopped); every LOOP and TRIPLET repeats at exactly its note length, held past the ring's length; REVERSE is the last beat backwards, sample for sample; SHUFFLE permutes the bar's 16ths and repeats the new bar exactly; SCRATCH repeats every beat; OCTAVE UP / DOWN play at 2× / ½×; RISER climbs; GATE opens and shuts on its 16ths; the kills cut what they should; LO-FI dulls and crackles; DUB echoes a dotted 1/8 later, ping-pong; effects combine in order; none of the sixteen clicks going in or out |
-| seq | 16ths land on time, to the sample; sequenced PUNCH-ins reach the audio thread on their step; swing gaps are right; accents hit harder; a queued pattern switches on the bar line; a count-in lasts exactly a bar; song mode chains the right slots; piano-roll notes hold for their length (over the bar line too), chords sound together, live notes keep the length you held and land where they were heard, on whichever QUANTIZE grid you picked, or just as played; a 1/32 arpeggio records every note; slides survive copying; a crowded step never leaves a note hanging; muted parts and drums stay silent |
+| seq | 16ths land on time, to the sample; sequenced PUNCH-ins reach the audio thread on their step; swing gaps are right; accents hit harder; a queued pattern switches on the bar line; a count-in lasts exactly a bar; song mode chains the right slots; piano-roll notes hold for their length (over the bar line too), chords sound together, live notes keep the length you held and land where they were heard, on whichever QUANTIZE grid you picked, or just as played; a 1/32 arpeggio records every note; slides survive copying; a crowded step never leaves a note hanging; muted parts and drums stay silent; shots start on their step, late ones late, stop when you stop, and follow their pattern into new bars and onto the QUANTIZE grid |
 | tape | Playback at pitch, an octave up at 2×, reverse, mute, wipe; a save marks the version it read, so recording on meanwhile keeps the track unsaved; a bounce waits for silence, records exactly one pass and then its tail, replaces or merges, and loops without a click; cancelled, it leaves the tape as it was; a song's end stops the tape and lets the tails ring; the tape keeps up with a new tempo, doesn't drift, and finds the beat again after a scratch |
 | logic | Save files (their safe writing: a cut-off save always leaves one that loads; and older ones still loading), WAV files, dice grooves (always in key), the ready-made patterns in every key and scale, microphone take tidying, sample START/END and slices, resampling, CHOP cuts (uneven, kept in order, pushed by START, auto-cut at the hits, zero-crossing snap; chopped notes keep their slices when the key changes), drum kits, EDIT morph and mutate, drawn waves, presets |
+| shots | One-shots at pitch and level, TUNE, START/END, one cutting another off without a click or playing over it, a pad's sample swapped while it plays |
 | mixes | Your mixes listed with their lengths; one plays back to its end at the right speed, and stops |
 | core | The app's actions with the real engine and no screen: ten fingers, sounds and parts, bounces, songs saved and loaded, the main menu, its options kept and left alone by songs |
 | songs | Song names, listing (sorted, hundreds of songs), save, load, overwrite, delete; the sample library's listing |
@@ -228,6 +229,7 @@ probe on each push ([workflow](.github/workflows/build.yml)). Pushing a
 | `source/fx.c`, `punch.c`, `tape.c` | Performance FX (the XY pad), the PUNCH-in effects, and the 4-track tape |
 | `source/mic.c`, `sampler.c`, `samples.c` | Microphone capture; take tidying, START/END, CHOP slices, resampling; the sample library |
 | `source/songs.c`, `storage.c`, `wav.c` | Named songs, the save format, WAV files |
+| `source/shots.c` | The SHOTS pads: a little one-shot player outside AMY, mixed into a strip of its own |
 | `source/click.c`, `mixes.c` | The metronome and count-in; playing back your mixes |
 | `source/core.c` | The app's state and everything you can do to it, for both the 3DS and the phone |
 | `source/dice.c` | Weighted random grooves |

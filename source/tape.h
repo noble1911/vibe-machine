@@ -46,11 +46,11 @@
 #define TAPE_BOUNCE_SECONDS (24 + TAPE_TAIL_SECONDS)  // (four bars at the slowest tempo, and that)
 
 // What's on a tape track: the parts bounced onto it (bit n = part n, bit
-// MIX_DRUMS = the drums) and the pattern it plays with, in their place.
+// MIX_DRUMS = the drums, MIX_SHOTS = the shots) and the pattern it plays with, in their place.
 #define TAPE_SRC_ALL (-1)   // (older songs' files: a track recorded everything)
 #define TAPE_ANY_SLOT 0xFF  // it plays with every pattern
-#define TAPE_HAS_MIX 0x10   // in `parts`: everything, with the FX
-#define TAPE_HAS_TAKE 0x20  // ...something you recorded
+#define TAPE_HAS_MIX 0x40   // in `parts`: everything, with the FX
+#define TAPE_HAS_TAKE 0x80  // ...something you recorded
 typedef struct {
     uint8_t parts, slot;
     uint8_t live;  // of those parts, the ones you've unmuted: they play live as well

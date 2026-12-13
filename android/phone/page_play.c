@@ -177,7 +177,8 @@ static void drum_pads(int id, R r, int cols, int rows) {
 
 void pads_strip(R *page) {
     const R r = section_bottom(page, g_phone.wide ? 50 : 60, NULL);
-    if (g_phone.track == DRUMS) drum_pads(ID(0), r, DRUM_LANES, 1);
+    if (g_phone.track == SHOTS) shots_strip(r);
+    else if (g_phone.track == DRUMS) drum_pads(ID(0), r, DRUM_LANES, 1);
     else note_pads(ID(0), r, r.w > 600 ? 15 : 8, 1, scale_len() * g_app.octave);
 }
 
@@ -240,6 +241,10 @@ void page_play(R r) {
     const Theme *t = ui_theme();
     const bool drums = g_phone.track == DRUMS;
     track_row(&r);
+    if (g_phone.track == SHOTS) {
+        shots_pads(r);
+        return;
+    }
     char key[24];
     key_name(key, sizeof(key));
     if (g_phone.wide) {

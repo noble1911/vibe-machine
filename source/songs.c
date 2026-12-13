@@ -77,7 +77,8 @@ bool song_exists(const char *root, const char *name) {
 bool song_delete(const char *root, const char *name) {
     static const char *const files[] = {"song.vms", "song.vms.new", "song.vms.bak", "tape1.wav", "tape2.wav", "tape3.wav", "tape4.wav", "mic.wav",
                                         "drum1.wav", "drum2.wav", "drum3.wav", "drum4.wav", "drum5.wav", "drum6.wav",
-                                        "drum7.wav", "drum8.wav", "part1.wav", "part2.wav", "part3.wav"};
+                                        "drum7.wav", "drum8.wav", "part1.wav", "part2.wav", "part3.wav",
+                                        "shot1.wav", "shot2.wav", "shot3.wav", "shot4.wav", "shot5.wav", "shot6.wav", "shot7.wav", "shot8.wav"};
     char path[160];
     for (unsigned i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
         song_path(root, name, files[i], path, sizeof(path));
@@ -101,7 +102,7 @@ bool song_info(const char *root, SongInfo *s) {
     for (int i = 0; i < SEQ_SLOTS; i++) {
         const SeqPattern *p = &st.slots[i];
         bool used = p->count > 0;
-        for (int k = 0; k < SEQ_STEPS && !used; k++) used = p->drums[k] != 0;
+        for (int k = 0; k < SEQ_STEPS && !used; k++) used = p->drums[k] || p->shots[k];
         s->patterns += used;
     }
     return true;

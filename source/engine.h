@@ -11,8 +11,11 @@
 // AMY's synth numbers. Parts 0..PARTS-1 are synths 1..PARTS (each with its
 // own sound); synth 10 is AMY's built-in General MIDI drum kit.
 #define PARTS 3
+struct ShotPad;
 #define SYNTH_LEAD 1  // part 0
 #define SYNTH_DRUMS 10  // how the sequencer and keys address the drums (engine.c maps it to the lanes)
+#define SYNTH_SHOTS 100  // ...and the SHOTS (shots.h, not AMY): the note is the pad; note-off with note SHOTS_ALL stops them
+#define SHOTS_ALL (-1)
 #define DRUM_SYNTH0 11  // drum lane n plays on AMY synth DRUM_SYNTH0 + n
 static inline int part_synth(int part) { return 1 + part; }
 
@@ -47,6 +50,11 @@ void engine_load_wave(int part, const int16_t *cycle, int n);
 void engine_set_kit(const DrumKit *k);
 // A lane's own sample (for DRUM_USER_PRESET + lane), mono at `rate` Hz.
 bool engine_load_drum_sample(int lane, const int16_t *data, int frames, int rate);
+// The SHOTS track's pads (shots.h): a pad's sample (mono, at SAMPLER_RATE; it's
+// copied, and frames 0 empties the pad; false: no memory), and its settings.
+// They play through engine_note_on(SYNTH_SHOTS, pad, velocity).
+bool engine_load_shot(int pad, const int16_t *data, int frames);
+void engine_set_shot(int pad, const struct ShotPad *p);
 // Pitch bend, in semitones (+-2 at full tilt), on every part.
 void engine_pitch_bend(float semitones);
 // Set macro m (0..1) of the CUSTOM sound a part is playing.

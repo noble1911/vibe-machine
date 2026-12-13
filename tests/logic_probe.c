@@ -54,9 +54,9 @@ int main(void) {
     drum_lane_set_level(&a.kit, 6, 150);
     drum_lane_use_own(&a.kit, 4);       // and its own clap
     a.part = 2;
-    a.muted = 0x2 | (1u << PARTS);  // part 2 and the drums
+    a.muted = 0x2 | (1u << PARTS) | (1u << MIX_SHOTS);  // part 2, the drums and the shots
     for (int k = 0; k < MIX_STRIPS; k++) {  // a mixer with everything moved
-        a.mix[k].level = 0.2f + 0.2f * k;
+        a.mix[k].level = 0.2f + 0.15f * k;
         for (int i = 0; i < MIX_KNOBS; i++) a.mix[k].knob[i] = 0.1f * (k + 1) + 0.05f * i;
     }
     a.solo = 0x4;
@@ -72,12 +72,12 @@ int main(void) {
     a.arr.loop = true;
     a.arr.rows[0] = (SeqArrRow){0, 4, 0};
     a.arr.rows[1] = (SeqArrRow){1, 2, 1u << PARTS};
-    a.arr.rows[2] = (SeqArrRow){7, 8, 0xA5};  // (tape tracks too)
+    a.arr.rows[2] = (SeqArrRow){7, 8, 0x155};  // (tape tracks and the shots too)
     a.tape_muted = 0x9;
     a.tape_bpm = 133;  // taped slower than it plays now
     const uint8_t loops[TAPE_TRACKS] = {0, 4, 16, 1};
     memcpy(a.tape_loop, loops, sizeof(loops));
-    for (int t = 0; t < TAPE_TRACKS; t++) a.tape_tail[t] = loops[t], a.tape_on[t] = (TapeLabel){(uint8_t)(1 + t), t == 2 ? TAPE_ANY_SLOT : (uint8_t)t, (uint8_t)(t & 1)};
+    for (int t = 0; t < TAPE_TRACKS; t++) a.tape_tail[t] = loops[t], a.tape_on[t] = (TapeLabel){(uint8_t)(1 + t + (t == 1 ? TAPE_HAS_MIX : t == 2 ? TAPE_HAS_TAKE : t == 3 ? 1 << MIX_SHOTS : 0)), t == 2 ? TAPE_ANY_SLOT : (uint8_t)t, (uint8_t)(t & 1)};
     a.quantize = SEQ_Q_8T;
     a.key_root = 9;   // A
     a.key_scale = 6;  // minor pentatonic
@@ -97,6 +97,12 @@ int main(void) {
     a.slots[3].drums[20] = 0x5;
     a.slots[3].accents |= 1ull << 40;
     for (int i = 0; i < a.slots[0].count; i++) a.slots[0].notes[i].part = (uint8_t)(i % PARTS);
+    for (int k = 0; k < SHOT_PADS; k++) {  // a SHOTS pad each way
+        shot_pad_default(&a.shot[k]);
+        snprintf(a.shot[k].name, sizeof(a.shot[k].name), "VERSE %d", k);
+        a.shot[k].start = 0.01f * k, a.shot[k].end = 1.0f - 0.02f * k, a.shot[k].level = 0.1f * k, a.shot[k].tune = (int8_t)(k - 4), a.shot[k].over = k & 1;
+    }
+    a.slots[1].shots[0] = 0x81, a.slots[1].shots[63] = 0xFF, a.slots[1].shot_late[63] = 0xFEDCBA98u;
     a.slot = 5;
     a.song = true;
     a.swing = 0.3f;
@@ -113,6 +119,13 @@ int main(void) {
     memset(&b, 0, sizeof(b));
     check(storage_load(path, &b) && memcmp(&a, &b, sizeof(a)) == 0, "load restores every field exactly");
 
+    const size_t shots_bytes = 4 * (1 + MIX_KNOBS) + 4 + SHOT_PADS * (SHOT_NAME_MAX + 1 + 14) + 2 * 8 * SEQ_SLOTS + 3 * 4;
+    SaveState before = a;  // what one from before the SHOTS says
+    mixer_shots_default(&before.mix[MIX_SHOTS]);
+    for (int k = 0; k < SHOT_PADS; k++) shot_pad_default(&before.shot[k]);
+    memset(before.slots[1].shots, 0, sizeof(before.slots[1].shots));
+    memset(before.slots[1].shot_late, 0, sizeof(before.slots[1].shot_late));
+    for (int i = 0; i < SEQ_ARR_ROWS; i++) before.arr.rows[i].mutes &= (uint16_t)~(1u << MIX_SHOTS);
     {   // A version-17 song (before PUNCH: no punch-ins at the end) still loads.
         FILE *v18 = fopen(path, "rb");
         static uint8_t file[24576];
@@ -120,7 +133,22 @@ int main(void) {
         fclose(v18);
         uint16_t head[2];
         memcpy(head, file + 4, 4);
-        const size_t tape_bytes = 2 + TAPE_TRACKS + 1 + 2 * (SEQ_SLOTS * 8 + (size_t)lates * 4) + TAPE_TRACKS * 4 + PARTS * (9 + 4 * (SAMPLER_MAX_SLICES - 1)), punch_bytes = SEQ_SLOTS * SEQ_STEPS_MAX * 2;
+        const size_t tape_bytes = 2 + TAPE_TRACKS + 1 + 2 * (SEQ_SLOTS * 8 + (size_t)lates * 4) + TAPE_TRACKS * 4 + PARTS * (9 + 4 * (SAMPLER_MAX_SLICES - 1)) + shots_bytes, punch_bytes = SEQ_SLOTS * SEQ_STEPS_MAX * 2;
+        {   // One from before the SHOTS.
+            const size_t pay = head[1] - shots_bytes;
+            uint16_t hd[2] = {18, (uint16_t)pay};
+            uint32_t h = 2166136261u;
+            for (size_t i = 0; i < pay; i++) h = (h ^ file[8 + i]) * 16777619u;
+            FILE *o = fopen("build/v18b.vms", "wb");
+            fwrite("VIBE", 1, 4, o);
+            fwrite(hd, 2, 2, o);
+            fwrite(file + 8, 1, pay, o);
+            fwrite(&h, 4, 1, o);
+            fclose(o);
+            SaveState old;
+            memset(&old, 0, sizeof(old));
+            check(storage_load("build/v18b.vms", &old) && memcmp(&old, &before, sizeof(old)) == 0, "a song from before the SHOTS loads");
+        }
         {   // A version-18 song from before the tape had a tempo: just shorter.
             const size_t pay18 = head[1] - tape_bytes;
             uint16_t h18[2] = {18, (uint16_t)pay18};
@@ -132,7 +160,7 @@ int main(void) {
             fwrite(file + 8, 1, pay18, o);
             fwrite(&h, 4, 1, o);
             fclose(o);
-            SaveState old, want = a;
+            SaveState old, want = before;
             for (int k = 1; k < PARTS; k++) want.parts[k].take = a.parts[0].take;  // (one for them all, then)
             want.takes_shared = true;
             want.tape_bpm = 0;
@@ -155,7 +183,7 @@ int main(void) {
         FILE *v17 = fopen("build/v17.vms", "wb");
         fwrite(file, 1, 8 + pay + 4, v17);
         fclose(v17);
-        SaveState old, want = a;
+        SaveState old, want = before;
         for (int k = 1; k < PARTS; k++) want.parts[k].take = a.parts[0].take;  // (one for them all, then)
         want.takes_shared = true;
         want.tape_bpm = 0;
@@ -223,10 +251,12 @@ int main(void) {
                 big.slots[i].punch[st] = 0xFFFF;
                 big.slots[i].late[st] = 0x77777777u;
                 big.slots[i].again[st] = 0xBBBBBBBBu;
+                big.slots[i].shots[st] = 0xFF;
+                big.slots[i].shot_late[st] = 0x99999999u;
             }
         }
         big.arr.count = SEQ_ARR_ROWS;
-        for (int i = 0; i < SEQ_ARR_ROWS; i++) big.arr.rows[i] = (SeqArrRow){(uint8_t)(i % 8), 8, 0xF};
+        for (int i = 0; i < SEQ_ARR_ROWS; i++) big.arr.rows[i] = (SeqArrRow){(uint8_t)(i % 8), 8, 0x1F};
         SaveState back;
         check(storage_save("build/big.vms", &big) && storage_load("build/big.vms", &back) &&
                   memcmp(&big, &back, sizeof(big)) == 0,

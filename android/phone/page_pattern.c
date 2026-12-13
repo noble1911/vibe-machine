@@ -18,6 +18,7 @@
 static bool s_zoom;   // half a bar on screen instead of a whole one
 static int s_half;    // ...which half
 static RollTool s_tool;
+static bool s_shots_bar;  // SHOTS shows a bar, instead of the whole pattern
 
 static int view_steps(void) { return s_zoom ? SEQ_STEPS / 2 : SEQ_STEPS; }
 static int view_first(void) { return g_app.bar_page * SEQ_STEPS + (s_zoom ? s_half * SEQ_STEPS / 2 : 0); }
@@ -74,8 +75,8 @@ static void arrange_row(R r, int i) {
     char what[8];
     snprintf(what, sizeof(what), w->reps > 1 ? "%c x%d" : "%c", 'A' + w->slot, w->reps & 15);
     text(cx, r.y + r.h * 0.36f, r.h > 36 ? 15 : 13, ink, CENTER, r.w - 6, what);
-    // Who plays: the parts and the drums, then the tape's tracks.
-    int dots = PARTS + 1;
+    // Who plays: the tracks, then the tape's tracks.
+    int dots = MIX_STRIPS;
     for (int k = 0; k < TAPE_TRACKS; k++) dots += g_app.tape.used[k];
     const float pitch = fminf(6, (r.w - 10) / dots);
     float x = cx - pitch * dots / 2;
@@ -123,8 +124,8 @@ static void arrange_edit(R edit) {
         if (button(ID(k), col(slots, SEQ_SLOTS, k, 4), hue(k), w->slot == k, label)) arr_set_slot(k);
     }
     const R parts = cut_top(&edit, h, GAP);
-    for (int k = 0; k <= PARTS; k++)
-        if (button(ID(k), col(parts, PARTS + 1, k, 4), track_rgb(k), !((w->mutes >> k) & 1u), strip_name(k))) arr_hit(ARR_HIT_MUTE + k);
+    for (int k = 0; k < MIX_STRIPS; k++)
+        if (button(ID(k), col(parts, MIX_STRIPS, k, 4), track_rgb(k), !((w->mutes >> k) & 1u), strip_name(k))) arr_hit(ARR_HIT_MUTE + k);
     const R tapes = cut_top(&edit, h, GAP);  // ...and from the tape
     for (int k = 0; k < TAPE_TRACKS; k++) {
         const R c = col(tapes, TAPE_TRACKS, k, 4);
@@ -232,7 +233,9 @@ static void overview(int id, R r) {
     for (int b = 0; b < seq_bars(p); b++)
         if (b & 1) sh_rect(i.x + b * SEQ_STEPS * sw, i.y, SEQ_STEPS * sw, i.h, rgba(t->ink, 0x18));
     const u32 c = opaque(rgb_lerp(track_rgb(g_phone.track), t->ink, 0.25f));
-    if (g_phone.track == DRUMS) {
+    if (g_phone.track == SHOTS) {
+        shots_overview(i);
+    } else if (g_phone.track == DRUMS) {
         const float h = i.h / DRUM_LANES;
         for (int s = 0; s < len; s++)
             for (int l = 0; l < DRUM_LANES; l++)
@@ -252,7 +255,7 @@ static void overview(int id, R r) {
     if (g_app.seq.playing) sh_rect(i.x + g_app.seq.step * sw, i.y, 2, i.h, opaque(hue(0)));
     const float x = i.x + view_first() * sw, w = view_steps() * sw;
     const u32 ink = opaque(t->ink);
-    if (view_steps() < len) sh_rect(x, i.y, w, 2, ink), sh_rect(x, i.y + i.h - 2, w, 2, ink), sh_rect(x, i.y, 2, i.h, ink), sh_rect(x + w - 2, i.y, 2, i.h, ink);
+    if (view_steps() < len && (g_phone.track != SHOTS || s_shots_bar)) sh_rect(x, i.y, w, 2, ink), sh_rect(x, i.y + i.h - 2, w, 2, ink), sh_rect(x, i.y, 2, i.h, ink), sh_rect(x + w - 2, i.y, 2, i.h, ink);
 }
 
 static void length_button(R r) {
@@ -347,7 +350,7 @@ static void quantize_sheet(R r) {
         }
     text(r.x, cut_top(&r, 14, 18).y + 7, 13, on_bg, LEFT, r.w, kWhat[q]);
     char label[48];
-    if (g_phone.track == DRUMS) snprintf(label, sizeof(label), "MOVE THE DRUMS ONTO %s", q ? quantize_name(q) : "IT");
+    if (g_phone.track >= DRUMS) snprintf(label, sizeof(label), "MOVE THE %s ONTO %s", strip_name(g_phone.track), q ? quantize_name(q) : "IT");
     else snprintf(label, sizeof(label), "MOVE PART %c'S NOTES ONTO %s", (char)('1' + g_phone.track), q ? quantize_name(q) : "IT");
     text(r.x, cut_top(&r, 14, 8).y + 7, 13, on_bg, LEFT, r.w, "WHAT'S THERE ALREADY (UNDO PUTS IT BACK):");
     if (button(ID(0), cut_top(&r, 44, 0), hue(2), q ? ACT : OFF, label) && q) quantize_track(g_phone.track);
@@ -365,6 +368,14 @@ static R edit_cell(R r, int i) {
     return rect(r.x + i * w + (i - group) * 4 + group * between, r.y, w, r.h);
 }
 static void edit_buttons(R r) {
+    if (g_phone.track == SHOTS) {
+        const R all = cut_right(&r, r.w * 0.34f, 4);
+        if (icon_button(ID(6), col(r, 3, 0, 4), hue(3), ACT, IC_UNDO) && undo_any(false)) undo_step(false);
+        if (icon_button(ID(7), col(r, 3, 1, 4), hue(3), ACT, IC_REDO) && undo_any(true)) undo_step(true);
+        if (icon_button(ID(8), col(r, 3, 2, 4), hue(0), ACT, IC_CLEAR)) clear_track(SHOTS);
+        if (button(ID(9), all, hue(4), !s_shots_bar, "ALL BARS")) s_shots_bar = !s_shots_bar;
+        return;
+    }
     const Theme *t = ui_theme();
     if (icon_button(ID(0), edit_cell(r, 0), hue(3), ACT, IC_UNDO) && undo_any(false)) undo_step(false);
     if (icon_button(ID(1), edit_cell(r, 1), hue(3), ACT, IC_REDO) && undo_any(true)) undo_step(true);
@@ -580,7 +591,7 @@ static void roll(R r) {
 // ---------------------------------------------------------------- the page
 
 void page_pattern(R r) {
-    const bool drums = g_phone.track == DRUMS;
+    const bool shots = g_phone.track == SHOTS, drums = g_phone.track == DRUMS || shots;
     g_app.roll_view = !drums;
     if (g_app.seq.playing && g_app.seq.recording) s_half = (g_app.seq.step % SEQ_STEPS) / (SEQ_STEPS / 2);
     track_row(&r);
@@ -616,16 +627,19 @@ void page_pattern(R r) {
         song_button(cut_right(&a, 72, GAP));
         length_button(cut_right(&a, 72, GAP));
         overview(ID(1), a);
-        a = section(&r, 38 * 2 + 5, "EDIT");
+        a = section(&r, shots ? 38 : 38 * 2 + 5, "EDIT");
+        if (shots) quantize_button(cut_right(&a, 92, GAP));
         edit_buttons(cut_top(&a, 38, 5));
-        quantize_button(cut_right(&a, 92, drums ? GAP : 4));
-        if (drums) {
+        if (!shots) quantize_button(cut_right(&a, 92, drums ? GAP : 4));
+        if (shots) {  // (that's all)
+        } else if (drums) {
             swing(a);
         } else {
             scale_button(cut_right(&a, 80, 14));
             roll_tools(a);
         }
     }
-    if (drums) drum_grid(r);
+    if (shots) shots_grid(r, s_shots_bar ? g_app.bar_page * SEQ_STEPS : 0, s_shots_bar ? SEQ_STEPS : seq_len(&g_app.pattern));
+    else if (drums) drum_grid(r);
     else roll(r);
 }

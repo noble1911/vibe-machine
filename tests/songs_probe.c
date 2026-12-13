@@ -23,6 +23,7 @@ static SaveState make(int bpm, int filled, const char *name) {
     for (int i = 0; i < filled; i++) dice_groove(&st.slots[i], 99u + i, 0);
     strcpy(st.name, name);
     for (int k = 0; k < PARTS; k++) sampler_edit_default(&st.parts[k].take);
+    for (int k = 0; k < SHOT_PADS; k++) shot_pad_default(&st.shot[k]);
     st.arp = (SeqArp){false, ARP_UP, ARP_16TH, 1};
     for (int k = 0; k < PARTS; k++) {  // as the app keeps them: a valid EDIT layer
         st.parts[k].pe.cur.unison = st.parts[k].pe.snap[0].unison = st.parts[k].pe.snap[1].unison = 1;
