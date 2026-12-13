@@ -455,7 +455,7 @@ on part 2 and a BELL lead on part 3, all playing together. They start as
 
 ## 7. The SYNTH page: choosing and shaping sounds
 
-![SYNTH page with the PLUCK creature](images/synth-creature.png)
+![SYNTH page with the BELL creature](images/synth-creature.png)
 
 On the left, the **sound tiles**, each with its own mascot: **20 sounds on
 two pages**. The last tile (**1/2 ▶**) turns the page; a dot on it means
@@ -838,7 +838,7 @@ filter sweep, and they're saved with the song.
 
 ### PUNCH: sixteen punch-in effects
 
-![PUNCH: SHUFFLE held, the top screen showing where in the old bar each 16th comes from](images/punch.png)
+![PUNCH: LOOP 1/8 held, the top screen circling along](images/punch.png)
 
 Tap **PUNCH** in the tab row. **Hold a pad**: its effect is on; **let go**:
 it's off. Everything lands on the beat: an effect comes in (and goes out) on

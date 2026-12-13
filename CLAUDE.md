@@ -82,5 +82,11 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
   `OFF` / `ON` for switches and `ACT` for actions, each group of controls under a `section()` tag (no box behind it: the confetti shows), lists that can be empty say so with `nobody()`, creatures from `creature.c`, one `FILE_ID` per file, and no 3DS buttons. Keep `#ifdef __ANDROID__` in `source/` to a minimum. Its font is `android/assets/font.ttf` (Fredoka, ASCII only: OFL, text beside it). The
   release signing key is in the repo secrets (`VM_KEYSTORE_*`); never
   commit a keystore.
+- The website is `docs/` on main (GitHub Pages: merging publishes it). `index.html`
+  is the landing page, with `assets/home.css` and `home.js` (the creatures as SVG,
+  the scenes that step as you scroll, the band's loop in `media/band/`, the app's
+  themes); `site.css` is shared with the manual. It must still read without
+  JavaScript and stay still under `prefers-reduced-motion`. `?at=band,3` opens a
+  scene at a step, for screenshots.
 - Original visual design only: no copying another product's graphics,
   characters or names.
