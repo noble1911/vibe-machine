@@ -1755,7 +1755,7 @@ static void draw_tape_tracks(const AppState *app) {
             what[c] = 0;
         }
         ui_text(scx, y + 3.5f, 0.32f, stext, C2D_AlignCenter, "%s",
-                !tp->used[k] ? "EMPTY" : all ? "ALL" : n > 1 ? what : n ? bounce_name(one) : "TAKE");
+                !tp->used[k] ? "EMPTY" : all ? "ALL" : n > 1 ? what : n ? strip_name(one) : "TAKE");
         // Level meter along the bottom (dim while empty), and a "recording" dot.
         float lv = tp->level[k] * TAPE_SRC_W;
         sh_rect(sx, y + 18, TAPE_SRC_W, 3, rgba(t->ink, tp->used[k] ? 0x30 : 0x12));
@@ -1820,7 +1820,9 @@ static void draw_bounce(const AppState *app) {
     const BounceState st = bounce_state(&at);
     if (st != BOUNCE_OFF) {
         const float cx = TAPE_WIN_X + TAPE_WIN_W / 2.0f;
-        ui_text(cx, TAPE_WIN_Y + 8, 0.5f, ink, C2D_AlignCenter, "%s  >  TAPE %d", bounce_name(src), track + 1);
+        char what[24];
+        bounce_name(src, what, sizeof(what));
+        ui_text(cx, TAPE_WIN_Y + 8, strlen(what) > 12 ? 0.4f : 0.5f, ink, C2D_AlignCenter, "%s  >  TAPE %d", what, track + 1);
         ui_text(cx, TAPE_WIN_Y + 27, 0.38f, ink, C2D_AlignCenter, "%s",
                 st == BOUNCE_READY ? "waiting for silence..." : st == BOUNCE_REC ? "recording the pattern, once" : "...and what rings on after it");
         const float w = TAPE_WIN_W - 40;
@@ -1834,9 +1836,9 @@ static void draw_bounce(const AppState *app) {
     ui_text(TAPE_WIN_X + 5, y1 + 4, 0.36f, ink, 0, "ONTO");
     for (int k = 0; k <= MIX_STRIPS; k++) {
         static const char *const kName[] = {"1", "2", "3", "DRUM", "ALL"};
-        const int what = k < MIX_STRIPS ? k : TAPE_SRC_ALL;
+        const int what = k < MIX_STRIPS ? 1 << k : TAPE_HAS_MIX;  // (any of the parts together, or everything)
         const uint32_t rgb = k < MIX_STRIPS ? strip_rgb(t, k) : colourful(t, k);
-        const bool on = src == what;
+        const bool on = src & what;
         const float x = TAPE_TOOL_X + k * TAPE_TOOL_PITCH;
         sticker(x, y0, TAPE_TOOL_W, TAPE_TOOL_H, on ? rgb : t->card, on, kName[k]);
         if (!on && !bounce_empty(what)) sh_rect(x + 3, y0 + TAPE_TOOL_H - 4, TAPE_TOOL_W - 6, 2, rgba(rgb, 0xFF));

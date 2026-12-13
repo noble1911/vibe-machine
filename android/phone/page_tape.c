@@ -187,10 +187,13 @@ static void bounce_going(R r) {
         return;
     }
     const int src = g_app.bounce_src, bars = seq_bars(&g_app.pattern);
-    const uint32_t rgb = src < 0 ? hue(4) : track_rgb(src);
+    uint32_t rgb = hue(4);
+    for (int k = MIX_STRIPS - 1; k >= 0; k--)
+        if ((src >> k) & 1) rgb = track_rgb(k);
     const u32 ink = opaque(t->on_bg);
-    char line[48];
-    snprintf(line, sizeof(line), "%s > TAPE %d", bounce_name(src), g_app.bounce_track + 1);
+    char line[48], name[24];
+    bounce_name(src, name, sizeof(name));
+    snprintf(line, sizeof(line), "%s > TAPE %d", name, g_app.bounce_track + 1);
     text(r.x + r.w / 2, cut_top(&r, 30, 8).y + 15, 22, ink, CENTER, r.w, line);
     if (st == BOUNCE_READY) snprintf(line, sizeof(line), "WAITING FOR SILENCE...");
     else if (st == BOUNCE_TAIL) snprintf(line, sizeof(line), "...AND WHAT RINGS ON AFTER IT");
@@ -210,15 +213,16 @@ static void bounce_sheet(R r) {
     const int src = g_app.bounce_src, track = g_app.bounce_track;
     const R foot = cut_bottom(&r, 48, 10);
     R what = wide ? cut_left(&r, r.w * 0.4f, 14) : cut_top(&r, 18 + 42 * 2 + 4, 12);
-    char line[64];
-    snprintf(line, sizeof(line), "1. RECORD FROM PATTERN %c", 'A' + g_app.seq.slot);
+    char line[64], name[24];
+    snprintf(line, sizeof(line), "1. RECORD FROM PATTERN %c: ANY MIX OF THESE", 'A' + g_app.seq.slot);
     label_at(cut_top(&what, 14, 4), line);
     for (int k = 0; k <= MIX_STRIPS; k++) {
-        const int s = k < MIX_STRIPS ? k : TAPE_SRC_ALL;
+        const bool all = k == MIX_STRIPS, on = src & (all ? TAPE_HAS_MIX : 1 << k);
         const R c = k < PARTS ? col(row(what, 2, 0, 4), PARTS, k, 4) : col(row(what, 2, 1, 4), 2, k - PARTS, 4);
-        const uint32_t rgb = s < 0 ? hue(4) : track_rgb(s);
-        if (s < 0 ? button(ID(k), c, rgb, src == s, bounce_name(s)) : creature_button(ID(k), c, rgb, src == s, 0, s, bounce_name(s))) g_app.bounce_src = s;
-        if (bounce_empty(s)) text(c.x + c.w / 2, c.y + c.h - 10, 8.5f, rgba(ink_on(t, src == s ? rgb : t->card), 0xB0), CENTER, c.w - 8, "EMPTY");
+        const uint32_t rgb = all ? hue(4) : track_rgb(k);
+        if (all ? button(ID(k), c, rgb, on, "EVERYTHING") : creature_button(ID(k), c, rgb, on, 0, k, strip_name(k))) bounce_pick(k);
+        const bool none = bounce_empty(all ? TAPE_HAS_MIX : 1 << k);
+        if (none || all) text(c.x + c.w / 2, c.y + c.h - 10, 8.5f, opaque(ink_on(t, on ? rgb : t->card)), CENTER, c.w - 8, none ? "EMPTY" : "THE TAPE AND FX TOO");
     }
     label_at(cut_top(&r, 14, 4), "2. ONTO");
     const bool used = tp->used[track];
@@ -244,11 +248,13 @@ static void bounce_sheet(R r) {
         if (button(ID(1), col(b, 2, 1, 4), hue(1), !g_app.bounce_merge, "REPLACE IT")) g_app.bounce_merge = false;
         label_at(how, g_app.bounce_merge ? "BOTH WILL PLAY FROM THIS TRACK." : "WHAT'S THERE NOW IS GONE.");
     } else {
-        label_at(how, "IT PLAYS FROM THERE, AND THE LIVE ONE IS OFF.");
+        label_at(how, "IT PLAYS FROM THERE INSTEAD OF LIVE.");
     }
     const bool empty = bounce_empty(src);
-    if (empty) snprintf(line, sizeof(line), "PATTERN %c HAS NO %s", 'A' + g_app.seq.slot, src == MIX_DRUMS ? "DRUMS" : src < 0 ? "NOTES" : bounce_name(src));
-    else snprintf(line, sizeof(line), "%s %s %s TAPE %d", used ? g_app.bounce_merge ? "MERGE" : "PUT" : "RECORD", bounce_name(src), used && g_app.bounce_merge ? "WITH" : "ONTO", track + 1);
+    bounce_name(src, name, sizeof(name));
+    if (!src) snprintf(line, sizeof(line), "PICK WHAT TO RECORD");
+    else if (empty) snprintf(line, sizeof(line), "PATTERN %c HAS NOTHING FOR THAT", 'A' + g_app.seq.slot);
+    else snprintf(line, sizeof(line), "%s %s %s TAPE %d", used ? g_app.bounce_merge ? "MERGE" : "PUT" : "RECORD", name, used && g_app.bounce_merge ? "WITH" : "ONTO", track + 1);
     if (button(ID(2), foot, hue(0), empty ? OFF : ACT, line)) {
         bounce_start();
         if (bounce_state(NULL) != BOUNCE_OFF) sheet_open(bounce_going, 400, 168, "BOUNCING");

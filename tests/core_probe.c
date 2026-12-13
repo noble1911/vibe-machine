@@ -312,11 +312,11 @@ int main(void) {
         arr = (SeqArrangement){.count = 2, .rows = {{0, 2, 0}, {1, 1, 0}}};
         seq_set_arrangement(&arr);
         run(2);
-        CHECK(bounce_state(NULL) == BOUNCE_OFF && !g_app.seq.muted && !bounce_empty(MIX_DRUMS), "the drums are live");
+        CHECK(bounce_state(NULL) == BOUNCE_OFF && !g_app.seq.muted && !bounce_empty(1 << MIX_DRUMS), "the drums are live");
         g_app.mode = PLAY_DRUM;
         bounce_defaults();
         g_app.mode = PLAY_NOTE;
-        CHECK(g_app.bounce_src == MIX_DRUMS && g_app.bounce_track == 0, "a bounce offers them, and the first free track");
+        CHECK(g_app.bounce_src == 1 << MIX_DRUMS && g_app.bounce_track == 0, "a bounce offers them, and the first free track");
         bounce_start();
         run(5);
         CHECK(bounce_state(NULL) == BOUNCE_READY && !mix_audible(0) && mix_audible(MIX_DRUMS), "it waits for silence, with just them on");
@@ -377,7 +377,7 @@ int main(void) {
         // Part 1 onto the same track, merged.
         seq_roll_add(0, 0, 60, 2, 200);
         run(2);
-        g_app.bounce_src = 0, g_app.bounce_track = 0, g_app.bounce_merge = true;
+        g_app.bounce_src = 1, g_app.bounce_track = 0, g_app.bounce_merge = true;
         const uint32_t gen = tape_track_generation(0);
         bounce_start();
         for (int k = 0; k < 220 && bounce_state(NULL) != BOUNCE_REC; k++) run(1);
@@ -389,8 +389,32 @@ int main(void) {
         for (int k = 0; k < 900 && (k < 5 || bounce_state(NULL) != BOUNCE_OFF); k++) run(1);
         tape_label(0, what, sizeof(what));
         CHECK(!strcmp(what, "DRUMS + PART 1") && part_on_tape(0) == 0 && part_on_tape(MIX_DRUMS) == 0, "merged: %s (%s)", what, g_app.notice);
+        // Any mix of parts: 1 and 2 (and 3, which has nothing), not the drums.
+        seq_roll_add(1, 4, 64, 2, 200);
+        run(2);
+        tape_mute_toggle(0);  // (so they're all live)
+        g_app.bounce_src = 1 << MIX_DRUMS, g_app.bounce_track = 1, g_app.bounce_merge = false;
+        bounce_pick(MIX_STRIPS);
+        CHECK(g_app.bounce_src == TAPE_HAS_MIX, "everything is on its own");
+        bounce_pick(0), bounce_pick(1), bounce_pick(2), bounce_pick(MIX_DRUMS), bounce_pick(MIX_DRUMS);
+        CHECK(g_app.bounce_src == 7, "...and parts are in or out (%d)", g_app.bounce_src);
+        bounce_start();
+        run(5);
+        CHECK(mix_audible(0) && mix_audible(1) && !mix_audible(2) && !mix_audible(MIX_DRUMS), "parts 1 and 2 are heard, the drums aren't");
+        for (int k = 0; k < 900 && bounce_state(NULL) != BOUNCE_OFF; k++) run(1);
+        run(2);
+        tape_label(1, what, sizeof(what));
+        CHECK(!strcmp(what, "PARTS 1+2") && part_on_tape(0) == 1 && part_on_tape(1) == 1 && part_on_tape(2) < 0 && part_on_tape(MIX_DRUMS) < 0,
+              "on the tape: %s (%s)", what, g_app.notice);
+        g_app.bounce_src = 0;
+        bounce_start();
+        CHECK(bounce_state(NULL) == BOUNCE_OFF, "nothing picked, nothing done: %s", g_app.notice);
+        tape_wipe(1);
+        tape_mute_toggle(0);
+        run(2);
+        g_app.bounce_track = 0;
         // Everything, instead of it: for the song that's saved below.
-        g_app.bounce_src = TAPE_SRC_ALL, g_app.bounce_merge = false;
+        g_app.bounce_src = TAPE_HAS_MIX, g_app.bounce_merge = false;
         bounce_start();
         for (int k = 0; k < 900 && (k < 5 || bounce_state(NULL) != BOUNCE_OFF); k++) run(1);
         run(2);

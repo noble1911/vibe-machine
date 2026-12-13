@@ -850,7 +850,8 @@ It frees the part to do something else, saves CPU, and gives you audio to
 scratch, reverse and sample.
 
 1. Tap **TOOLS**, then **A PART ONTO THE TAPE...**
-2. **WHAT**: part **1**, **2**, **3**, the **DRUM**s, or **ALL** of it.
+2. **WHAT**: any mix of part **1**, **2**, **3** and the **DRUM**s; each button is
+   in or out (parts 1 and 2 with no drums, say). Or **ALL** of it.
 3. **ONTO**: the tape track. A bar under **T1** to **T4** means there's
    something on it already (the tracks on the left say what). Pick one of those
    and you can choose: **MERGE** adds the new part to it, and **REPLACE** puts
@@ -934,7 +935,7 @@ Wipe all four tracks and the tape takes the song's tempo afresh.
 ### Building a song layer by layer
 
 1. **TOOLS** → bounce the **DRUM**s onto track 1. They loop from the tape now.
-2. Bounce part **1**, the bass, onto track 2, or **MERGE** it with the drums on
+2. Bounce part **1**, the bass, onto track 2 (or parts **1** and **2** together), or **MERGE** it with the drums on
    track 1 to save a track.
 3. Record yourself playing a melody over them onto track 3. Now you're free to
    change the patterns and sounds without losing what you made, or to scratch,
@@ -1139,8 +1140,8 @@ play / stop and close for a moment. Back closes it too.
   Machine**.
 - **TAPE**: the [four-track](#11-the-tape-page-recording-tracks). Drag the tape
   to scrub. Under each track's number is what's on it, and which pattern it goes
-  with. **BOUNCE...** records a part, the drums or everything: pick what, pick the
-  tape track, and if there's something on it already, **MERGE** or **REPLACE**. It
+  with. **BOUNCE...** records any mix of the parts and the drums, or everything: tap
+  each one in or out, pick the tape track, and if there's something on it already, **MERGE** or **REPLACE**. It
   plays the pattern once, waits for the tail, and stops.
   **BAR > SAMPLE** saves the bar under the playhead and offers it to a part; **1:
   NO LOOP** sets how many bars the picked track loops, and **1: PATTERN A ONLY**

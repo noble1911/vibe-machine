@@ -124,7 +124,7 @@ static void arrange_edit(R edit) {
     }
     const R parts = cut_top(&edit, h, GAP);
     for (int k = 0; k <= PARTS; k++)
-        if (button(ID(k), col(parts, PARTS + 1, k, 4), track_rgb(k), !((w->mutes >> k) & 1u), bounce_name(k))) arr_hit(ARR_HIT_MUTE + k);
+        if (button(ID(k), col(parts, PARTS + 1, k, 4), track_rgb(k), !((w->mutes >> k) & 1u), strip_name(k))) arr_hit(ARR_HIT_MUTE + k);
     const R tapes = cut_top(&edit, h, GAP);  // ...and from the tape
     for (int k = 0; k < TAPE_TRACKS; k++) {
         const R c = col(tapes, TAPE_TRACKS, k, 4);
@@ -314,7 +314,7 @@ static void groove_sheet(R r) {
     char has[64];
     const int on = groove_here(g_app.part);
     if (on >= 0) snprintf(has, sizeof(has), "PART %d HAS %s %s", g_app.part + 1, groove_genre_name(on / GROOVES), groove_name(on / GROOVES, on % GROOVES));
-    else snprintf(has, sizeof(has), "PART %d HAS %s", g_app.part + 1, bounce_empty(g_app.part) ? "NOTHING YET: PICK ONE" : "ITS OWN NOTES: A PICK REPLACES THEM");
+    else snprintf(has, sizeof(has), "PART %d HAS %s", g_app.part + 1, bounce_empty(1 << g_app.part) ? "NOTHING YET: PICK ONE" : "ITS OWN NOTES: A PICK REPLACES THEM");
     const R says = cut_top(&r, 14, 4);
     text(says.x, says.y + 7, 12, opaque(t->on_bg), LEFT, says.w, has);
     R parts = cut_top(&r, lh, 4);  // whose notes

@@ -385,13 +385,13 @@ static void default_parts(void) {
 // mix_apply().
 
 #define ALL_STRIPS ((1u << MIX_STRIPS) - 1)
-static int bounce_solo(void);
+static int bounce_solo(void);  // the parts it is, as bits, or 0
 static SeqTaped taped_now(void);
 static void push_taped(void);
 static uint8_t s_mix_audible = 0xFF;  // what the engine was last told
 
 bool mix_audible(int k) {
-    if (bounce_solo() >= 0) return k == bounce_solo();
+    if (bounce_solo()) return (bounce_solo() >> k) & 1;
     if ((seq_status().muted >> k) & 1u) return false;
     return g_app.mix_solo == 0 || ((g_app.mix_solo >> k) & 1u);
 }
@@ -471,7 +471,8 @@ static float s_tape_speed = 1.0f;
 
 static struct {  // the bounce under way
     bool on, merge, running;
-    int src, track, slot, bars, frames;
+    bool all;  // everything, not just some parts
+    int track, slot, bars, frames;
     uint8_t parts;   // what plays in it
     uint8_t tapes;   // ...and the tape tracks
     bool was_muted;  // the track it goes to
@@ -1267,27 +1268,28 @@ static void rows_follow(int track, bool on, uint8_t others_off) {
     seq_set_arrangement(&a);
 }
 
-void tape_label(int track, char *out, size_t len) {
-    const TapeLabel *l = &g_app.tape_on[track];
-    if (!g_app.tape.used[track]) {
-        snprintf(out, len, "EMPTY");
-        return;
-    }
-    if (l->parts & TAPE_HAS_MIX) {
+// "DRUMS + PARTS 1+2", "EVERYTHING", "PART 3 + TAKE"...
+static void parts_name(int parts, char *out, size_t len) {
+    if (parts & TAPE_HAS_MIX) {
         snprintf(out, len, "EVERYTHING");
         return;
     }
     char nums[8] = "";
     int n = 0;
     for (int k = 0; k < PARTS; k++)
-        if ((l->parts >> k) & 1u) {
+        if ((parts >> k) & 1) {
             if (n) nums[n++] = '+';
             nums[n++] = (char)('1' + k);
         }
     nums[n] = 0;
-    const bool drums = (l->parts >> MIX_DRUMS) & 1u, take = l->parts & TAPE_HAS_TAKE || !l->parts;
+    const bool drums = (parts >> MIX_DRUMS) & 1, take = parts & TAPE_HAS_TAKE || !parts;
     snprintf(out, len, "%s%s%s%s%s", drums ? "DRUMS" : "", drums && n ? " + " : "", n ? n > 1 ? "PARTS " : "PART " : "", nums,
              take ? drums || n ? " + TAKE" : "A TAKE" : "");
+}
+
+void tape_label(int track, char *out, size_t len) {
+    if (g_app.tape.used[track]) parts_name(g_app.tape_on[track].parts, out, len);
+    else snprintf(out, len, "EMPTY");
 }
 
 void tape_wipe(int track) {
@@ -1320,15 +1322,26 @@ void tape_slot_toggle(int track) {
     push_taped();
 }
 
-// --- BOUNCE: a part becomes audio on the tape, and plays from there.
+// --- BOUNCE: parts become audio on the tape, and play from there.
 
-const char *bounce_name(int src) {
+const char *strip_name(int k) {
     static const char *const kName[MIX_STRIPS] = {"PART 1", "PART 2", "PART 3", "DRUMS"};
-    return src >= 0 && src < MIX_STRIPS ? kName[src] : "EVERYTHING";
+    return kName[k >= 0 && k < MIX_STRIPS ? k : MIX_DRUMS];
 }
 
-// While a part is bounced you hear only that.
-static int bounce_solo(void) { return s_bnc.on ? s_bnc.src : -1; }
+void bounce_name(int src, char *out, size_t len) {
+    if (src) parts_name(src, out, len);
+    else snprintf(out, len, "NOTHING");
+}
+
+void bounce_pick(int k) {
+    uint8_t *src = &g_app.bounce_src;
+    if (k >= MIX_STRIPS) *src = TAPE_HAS_MIX;
+    else *src = (uint8_t)((*src & ALL_STRIPS) ^ (1u << k));  // (from everything: just that one)
+}
+
+// While parts are bounced you hear only those.
+static int bounce_solo(void) { return s_bnc.on && !s_bnc.all ? s_bnc.parts : 0; }
 
 BounceState bounce_state(float *at) {
     const TapeStatus *tp = &g_app.tape;
@@ -1348,21 +1361,21 @@ static uint8_t tapes_heard(const TapeStatus *tp) {
 
 bool bounce_empty(int src) {
     const SeqPattern *p = &g_app.pattern;
-    if (src < 0 && tapes_heard(&g_app.tape)) return false;
-    if (src < 0 || src == MIX_DRUMS)
+    const bool all = src & TAPE_HAS_MIX;
+    if (all && tapes_heard(&g_app.tape)) return false;
+    if (all || (src >> MIX_DRUMS) & 1)
         for (int s = 0; s < seq_len(p); s++)
             if (p->drums[s]) return false;
-    if (src != MIX_DRUMS)
-        for (int i = 0; i < p->count; i++)
-            if (p->notes[i].step < seq_len(p) && (src < 0 || p->notes[i].part == src)) return false;
+    for (int i = 0; i < p->count; i++)
+        if (p->notes[i].step < seq_len(p) && (all || (src >> p->notes[i].part) & 1)) return false;
     return true;
 }
 
 void bounce_defaults(void) {
     const TapeStatus *tp = &g_app.tape;
     int src = g_app.mode == PLAY_DRUM ? MIX_DRUMS : g_app.part;
-    for (int k = 0; k < MIX_STRIPS && (bounce_empty(src) || part_on_tape(src) >= 0); k++) src = k;  // (one that's there, and live)
-    g_app.bounce_src = src;
+    for (int k = 0; k < MIX_STRIPS && (bounce_empty(1 << src) || part_on_tape(src) >= 0); k++) src = k;  // (one that's there, and live)
+    g_app.bounce_src = (uint8_t)(1u << src);
     int t = part_on_tape(src);  // again: over the last one
     for (int k = 0; t < 0 && k < TAPE_TRACKS; k++)
         if (!tp->used[k]) t = k;
@@ -1385,7 +1398,7 @@ void bounce_cancel(void) {
 }
 
 void bounce_start(void) {
-    const int src = g_app.bounce_src < 0 || g_app.bounce_src >= MIX_STRIPS ? TAPE_SRC_ALL : g_app.bounce_src;
+    const bool all = g_app.bounce_src & TAPE_HAS_MIX;
     const int track = g_app.bounce_track < 0 || g_app.bounce_track >= TAPE_TRACKS ? 0 : g_app.bounce_track;
     if (s_bnc.on) {
         bounce_cancel();
@@ -1398,18 +1411,25 @@ void bounce_start(void) {
     const TapeStatus tp = tape_status();
     if (!tp.ok) return;
     char msg[sizeof(g_app.notice)];
-    if (bounce_empty(src)) {
-        snprintf(msg, sizeof(msg), src < 0 ? "THIS PATTERN IS EMPTY" : "NOTHING FOR %s IN THIS PATTERN", bounce_name(src));
+    if (!g_app.bounce_src) {
+        notice("PICK WHAT TO BOUNCE");
+        return;
+    }
+    if (bounce_empty(g_app.bounce_src)) {
+        snprintf(msg, sizeof(msg), all ? "PATTERN %c IS EMPTY" : "PATTERN %c HAS NOTHING FOR THAT", 'A' + seq_status().slot);
         notice(msg);
         return;
     }
+    if (!all)  // (one with nothing to play stays live, for when it has)
+        for (int k = 0; k < MIX_STRIPS; k++)
+            if (bounce_empty(1 << k)) g_app.bounce_src &= (uint8_t)~(1u << k);
     // From silence: so what it starts with is what it sounds like on its own.
     stop_transports();
     g_app.tape_armed = false;
     tape_record(false);
     tape_scrub(false, 0.0f);
     const SeqStatus seq = seq_status();
-    s_bnc.src = src;
+    s_bnc.all = all;
     s_bnc.track = track;
     s_bnc.merge = g_app.bounce_merge && tp.used[track];
     s_bnc.slot = seq.slot;
@@ -1417,13 +1437,13 @@ void bounce_start(void) {
     s_bnc.running = false;
     s_bnc.was_muted = tp.muted[track];
     s_bnc.on = true;
-    if (src < 0 && s_bnc.merge) tape_mute(track, true);  // (it would be in there twice)
+    if (all && s_bnc.merge) tape_mute(track, true);  // (it would be in there twice)
     s_bnc.tapes = tapes_heard(&g_app.tape);
-    if (src < 0 && s_bnc.merge) s_bnc.tapes &= (uint8_t)~(1u << track);
-    s_bnc.parts = src >= 0 ? (uint8_t)(1u << src) : (uint8_t)(~seq.muted & ALL_STRIPS);
-    if (src < 0 && g_app.mix_solo) s_bnc.parts &= g_app.mix_solo;
+    if (all && s_bnc.merge) s_bnc.tapes &= (uint8_t)~(1u << track);
+    s_bnc.parts = all ? (uint8_t)(~seq.muted & ALL_STRIPS) : g_app.bounce_src;
+    if (all && g_app.mix_solo) s_bnc.parts &= g_app.mix_solo;
     s_bnc.bars = seq_bars(&g_app.pattern);
-    if (src < 0)  // long enough for every loop it hears
+    if (all)  // long enough for every loop it hears
         for (int t = 0; t < TAPE_TRACKS; t++)
             if (((s_bnc.tapes >> t) & 1u) && tp.loop[t] > s_bnc.bars) s_bnc.bars = tp.loop[t];
 }
@@ -1437,8 +1457,8 @@ static int bounce_bpm(const TapeStatus *tp) {  // the tape's, if anything else o
 static void bounce_run(const TapeStatus *tp) {
     const int bpm = bounce_bpm(tp), pat = seq_bars(&g_app.pattern);
     while (s_bnc.bars > pat && s_bnc.bars * 240.0f / bpm > TAPE_BOUNCE_SECONDS - TAPE_TAIL_SECONDS) s_bnc.bars /= 2;
-    tape_bounce(s_bnc.bars, s_bnc.src < 0, bpm);
-    if (s_bnc.src < 0) {  // with the tape
+    tape_bounce(s_bnc.bars, s_bnc.all, bpm);
+    if (s_bnc.all) {  // with the tape
         tape_speed(1.0f);
         g_app.tape_link = true;
         tape_follow(true);
@@ -1464,11 +1484,11 @@ static void bounce_keep(void) {
     const bool any = s_bnc.merge && l->slot == TAPE_ANY_SLOT;  // (it plays with every pattern: it still does)
     if (had && !s_bnc.was_muted && (!s_bnc.merge || (!any && l->slot != s_bnc.slot))) rows_follow(t, false, 0);  // (what it played there)
     // (everything, onto a track that was in it: what that had still is)
-    const uint8_t own = s_bnc.src < 0 && ((s_bnc.tapes >> t) & 1u) ? l->parts & (uint8_t)~l->live & ALL_STRIPS : 0;
+    const uint8_t own = s_bnc.all && ((s_bnc.tapes >> t) & 1u) ? l->parts & (uint8_t)~l->live & ALL_STRIPS : 0;
     if (!s_bnc.merge) *l = (TapeLabel){own, 0, 0};
-    const uint8_t parts = s_bnc.src < 0 ? (uint8_t)(s_bnc.parts | TAPE_HAS_MIX) : s_bnc.parts;
+    const uint8_t parts = s_bnc.all ? (uint8_t)(s_bnc.parts | TAPE_HAS_MIX) : s_bnc.parts;
     uint8_t off = 0;
-    if (s_bnc.src < 0)  // the other tracks are in it now
+    if (s_bnc.all)  // the other tracks are in it now
         for (int o = 0; o < TAPE_TRACKS; o++)
             if (o != t && ((s_bnc.tapes >> o) & 1u)) {
                 l->parts |= g_app.tape_on[o].parts & ALL_STRIPS & (uint8_t)~g_app.tape_on[o].live;
@@ -1485,7 +1505,9 @@ static void bounce_keep(void) {
     push_taped();
     s_bnc.on = g_app.bounce_view = g_app.tape_tools = false;
     save_tape_soon();
-    snprintf(msg, sizeof(msg), s_bnc.merge ? "%s MERGED ONTO TAPE %c" : "%s IS ON TAPE %c NOW", bounce_name(s_bnc.src), '1' + t);
+    char what[24];
+    bounce_name(s_bnc.all ? TAPE_HAS_MIX : s_bnc.parts, what, sizeof(what));
+    snprintf(msg, sizeof(msg), s_bnc.merge ? "ADDED TO TAPE %c: %s" : "NOW ON TAPE %c: %s", '1' + t, what);
     notice(msg);
 }
 
