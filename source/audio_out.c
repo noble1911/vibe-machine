@@ -161,6 +161,7 @@ static SeqClock s_clk, s_clk_next;
 static void block_safe_point(void) {
     seq_advance(engine_block_frames(), engine_sample_rate());
     s_clk_next = seq_clock();
+    if (s_clk_next.bpm != s_clk.bpm) engine_set_tempo((float)s_clk_next.bpm);
 }
 
 static void fill_wavebuf(ndspWaveBuf *wb) {

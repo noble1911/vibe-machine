@@ -8,6 +8,7 @@
 #include "amy_split.h"
 #include "mixer.h"
 #include "shots.h"
+#include "crewplay.h"
 #include "sampler.h"
 #include "drums.h"
 #include "sounds.h"
@@ -421,6 +422,33 @@ static void load_drum_banks(void) {
     fclose(f);
 }
 
+static int s_part_sound[PARTS], s_part_patch[PARTS];
+
+// MY SYNTHS: AMY has no part in these but the mixing.
+_Static_assert(CREW_PARTS == PARTS, "one each");
+extern SAMPLE **fbl[AMY_MAX_CORES];  // (AMY's buses, as mixer.c has them)
+static int crew_part(int synth) {    // the part whose crew plays this synth's notes, or -1
+    for (int k = 0; k < PARTS; k++)
+        if (part_synth(k) == synth) return s_part_sound[k] == sound_crew_index() ? k : -1;
+    return -1;
+}
+
+void engine_load_crew(int part, const Crew *c) {
+    if (part < 0 || part >= PARTS || s_part_sound[part] != sound_crew_index()) return;
+    crewplay_prepare(part, c);  // (it may allocate: before the lock)
+    amy_enter();
+    crewplay_set(part, c);
+    amy_leave();
+}
+
+void engine_watch_crew(int part, CrewWatch *w) { crewplay_watch(part, w); }
+
+void engine_set_tempo(float bpm) {
+    amy_enter();
+    crewplay_tempo(bpm);
+    amy_leave();
+}
+
 void engine_note_on(int synth, int note, float velocity) {
     if (synth == SYNTH_DRUMS) {
         drum_hit(note, velocity);
@@ -429,6 +457,13 @@ void engine_note_on(int synth, int note, float velocity) {
     if (synth == SYNTH_SHOTS) {  // (AMY's notes are heard from the next block on: with them)
         amy_enter();
         shots_play(note, velocity, 1);
+        amy_leave();
+        return;
+    }
+    const int crew = crew_part(synth);
+    if (crew >= 0) {
+        amy_enter();
+        crewplay_on(crew, note, velocity, 1);
         amy_leave();
         return;
     }
@@ -448,6 +483,13 @@ void engine_note_off(int synth, int note) {
         amy_leave();
         return;
     }
+    const int crew = crew_part(synth);
+    if (crew >= 0) {
+        amy_enter();
+        crewplay_off(crew, note);
+        amy_leave();
+        return;
+    }
     amy_event e = amy_default_event();
     e.synth = (uint8_t)synth;
     sampler_note(&e, synth, note);
@@ -464,7 +506,6 @@ static void wire_locked(const char *msg) {
     amy_leave();
 }
 
-static int s_part_sound[PARTS], s_part_patch[PARTS];
 static uint32_t s_part_key[PARTS];
 
 // DX7 BRIGHT: each operator that modulates another (by the patch's
@@ -539,6 +580,7 @@ static void engine_load_sound_in(int part, int sound, int patch, const SynthEdit
         s_part_key[part] = sound_edit_key(sound, edit);
         amy_enter();
         s_bright_due[part] = false;  // nothing for the old patch from here on
+        if (sound != sound_crew_index()) crewplay_set(part, NULL);
         amy_leave();
     }
     const int synth = part_synth(part);
@@ -665,9 +707,18 @@ void engine_pitch_bend(float semitones) {
     amy_event e = amy_default_event();
     e.pitch_bend = semitones / 12.0f;  // AMY bends in octaves
     send_locked(&e);
+    amy_enter();
+    crewplay_bend(semitones);
+    amy_leave();
 }
 
 void engine_set_macro(int part, int sound, int m, float value) {
+    if (sound == sound_crew_index()) {  // its PAD
+        amy_enter();
+        crewplay_pad(part, m, value);
+        amy_leave();
+        return;
+    }
     char msg[128];
     if (sound_macro_wire(sound, m, value, part_synth(part), msg, sizeof(msg))) wire_locked(msg);
 }
@@ -825,6 +876,7 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
 
     // 4. This block, mixed down.
     const uint64_t tf = svcGetSystemTick();
+    for (int k = 0; k < PARTS; k++) crewplay_mix(k, fbl[0][k], AMY_BLOCK_SIZE, AMY_NCHANS, AMY_SAMPLE_RATE);  // (ahead of their strips' TONE)
     const int16_t *block = amy_fill_buffer();
     s_fill_ticks = (uint32_t)(svcGetSystemTick() - tf);
     s_win.hook += (float)mixer_hook_ticks();

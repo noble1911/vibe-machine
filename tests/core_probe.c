@@ -136,7 +136,8 @@ static void make_old(const char *path, int part) {
     static SaveState st;
     static uint8_t f[32768];
     if (!storage_load(path, &st)) return;
-    st.parts[part].sound = SOUND_OLD_SAMPLE;
+    const int32_t marker = 0x5A17, old = SOUND_OLD_SAMPLE;  // (storage.c can't write the old number any more)
+    st.parts[part].sound = marker;
     storage_save(path, &st);
     FILE *in = fopen(path, "rb");
     if (fread(f, 1, sizeof(f), in) < 100) f[0] = 0;
@@ -145,6 +146,8 @@ static void make_old(const char *path, int part) {
     memcpy(&len, f + 6, 2);
     len -= PARTS * (9 + 4 * (SAMPLER_MAX_SLICES - 1)) + 4 * (1 + MIX_KNOBS) + 4 + SHOT_PADS * (SHOT_NAME_MAX + 1 + 14) + 2 * 8 * SEQ_SLOTS;  // (and the SHOTS after them)
     memcpy(f + 6, &len, 2);
+    for (int i = 8; i + 4 <= 8 + len; i++)
+        if (memcmp(f + i, &marker, 4) == 0) memcpy(f + i, &old, 4);
     uint32_t h = 2166136261u;
     for (int i = 0; i < len; i++) h = (h ^ f[8 + i]) * 16777619u;
     memcpy(f + 8 + len, &h, 4);
@@ -703,6 +706,72 @@ int main(void) {
     clear_track(PARTS + 1);
     song_save();
     run(4);
+
+    // MY SYNTHS: on a part, in a song, and the list of them.
+    {
+        switch_part(1);
+        float lo = 1e9f, hi = 0;
+        double logs = 0;
+        int n = 0;
+        for (int i = 0; i < sound_crew_index() + crew_stock_count(); i++) {
+            const bool mine = i >= sound_crew_index();
+            if (i == sound_sampler_index()) continue;
+            select_sound(mine ? sound_crew_index() : i);
+            if (mine) crew_stock(i - sound_crew_index(), part_crew()), crew_apply();
+            float sum = 0;
+            for (int key = 0; key < 3; key++) {
+                source_press(key, key);
+                sum += run(30);
+                source_release(key);
+                run(20);
+            }
+            const float rms = sum / 3;
+            printf("  %-16s %6.0f\n", mine ? part_crew()->name : sound_get(i)->name, rms);
+            if (!mine) logs += log(rms), n++, lo = fminf(lo, rms), hi = fmaxf(hi, rms);
+            else CHECK(rms > lo * 0.8f && rms < hi * 1.25f, "as loud as the rest");
+        }
+        printf("  the rest: %.0f to %.0f, typically %.0f\n", lo, hi, exp(logs / n));
+        select_sound(0);
+        select_sound(sound_crew_index());
+        crew_new();
+        CHECK(crew_count(part_crew()) == 3 && crew_undo_any(false), "a new one: the SPEAKER, the PAD and a WAVE");
+        source_press(0, 0);
+        CHECK(run(10) > quiet * 10 + 50, "...which plays");
+        crew_undo_step(false);
+        CHECK(crew_count(part_crew()) > 3 && crew_undo_any(true) && run(10) > 50, "undone under the held note");
+        source_release(0);
+        synths_open();
+        CHECK(g_app.synth_yours == 0 && g_app.synth_count == crew_stock_count(), "the list starts with the ready-made ones");
+        crew_roll();
+        CHECK(!synth_kept(), "a surprise isn't in it");
+        synth_keep("WOBBLY JIM");
+        CHECK(g_app.synth_yours == 1 && synth_named("WOBBLY JIM") && synth_kept(), "...kept, it is");
+        CHECK(synth_copy(0) && g_app.synth_yours == 2 && synth_named("WOBBLY JIM 2"), "a copy");
+        CHECK(!synth_rename(1, "WOBBLY JIM"), "two can't have one name");
+        CHECK(synth_rename(0, "BIG JIM") && synth_named("BIG JIM") && !synth_named("WOBBLY JIM") && synth_kept(), "renamed, here too");
+        synth_delete(0);
+        CHECK(g_app.synth_yours == 1 && !synth_named("BIG JIM"), "deleted");
+        const Crew mine = *part_crew();
+        song_save();
+        run(4);
+        switch_part(0);
+        home_new_song();
+        run(4);
+        CHECK(crew_empty(&g_app.crew[1]), "a new song has none");
+        for (int i = 0; i < g_app.song_count; i++)
+            if (!strcmp(g_app.songs[i].name, "TAKES")) g_app.song_sel = i;
+        song_load_selected();
+        run(4);
+        CHECK(g_app.parts[1].sound == sound_crew_index() && memcmp(&g_app.crew[1], &mine, sizeof(mine)) == 0 && !g_app.song_dirty, "the song has its own copy: it's back, deleted or not");
+        switch_part(1);
+        source_press(0, 0);
+        CHECK(run(20) > 50, "...and plays");
+        source_release(0);
+        memset(g_app.crew, 0, sizeof(g_app.crew));
+        select_sound(0);
+        song_save();
+        run(4);
+    }
 
     // An older song: one take for parts 1 and 3 (MIC), part 2 on SAMPLE.
     const char *song = STORAGE_DIR "/songs/TAKES/song.vms";

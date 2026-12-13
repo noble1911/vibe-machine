@@ -32,7 +32,7 @@ typedef struct {
     float macro_default[SOUND_MACROS];  // 0..1
 } Sound;
 
-int sound_count(void);
+int sound_count(void);  // (the 3DS leaves the last one, MY SYNTHS, out: what it costs there isn't known yet)
 const Sound *sound_get(int index);
 
 // Wire command that sets macro m of sound `index`, playing on AMY synth
@@ -46,6 +46,13 @@ int sound_sampler_index(void);
 // SAMPLER's place, and SAMPLE, a part's own, here. Files from then still say
 // so (storage.c, presets.c), so the next new sound can't have this number.
 #define SOUND_OLD_SAMPLE 20
+// MY SYNTHS: each part plays its own crew of creatures (crew.h), which
+// crewplay.c does, not AMY. It's number 20 here and 21 in the files.
+#define SOUND_CREW 20
+#define SOUND_CREW_FILE 21
+int sound_crew_index(void);
+static inline int sound_to_file(int sound) { return sound == SOUND_CREW ? SOUND_CREW_FILE : sound; }
+static inline int sound_from_file(int n) { return n == SOUND_CREW_FILE ? SOUND_CREW : n == SOUND_OLD_SAMPLE ? SOUND_SAMPLER : n; }
 // The SYNTH page shows the sounds in pages of SOUNDS_PER_PAGE tiles.
 #define SOUNDS_PER_PAGE 11
 

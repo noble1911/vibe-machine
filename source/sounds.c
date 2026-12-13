@@ -34,7 +34,7 @@ enum { M_TRI = 0, M_TRI_OUTLINE, M_TRI_STRIPED, M_TRI_DOTTED, M_CIRCLE, M_RING, 
 #define STR(x) STR_(x)
 
 enum { S_JUNO, S_DX7, S_PLUCK, S_SQUELCH, S_BELL, S_BREEZE, S_SUPERSAW, S_FOLD, S_WAVY, S_SAMPLER, S_DRAW,
-       S_CHIP, S_BOOM, S_ORGAN, S_VOX, S_REESE, S_STRINGS, S_MALLET, S_EPIANO, S_ZAP, S_COUNT };  // (the next one: see SOUND_OLD_SAMPLE)
+       S_CHIP, S_BOOM, S_ORGAN, S_VOX, S_REESE, S_STRINGS, S_MALLET, S_EPIANO, S_ZAP, S_CREW, S_COUNT };  // (numbers in the files: see SOUND_OLD_SAMPLE, SOUND_CREW)
 
 static const Sound kSounds[S_COUNT] = {
     [S_JUNO] = {"JUNO", "JUNO", "128 vintage poly patches", M_TRI, SOUND_BANK, 0, 128, 6, 2.2f, 0, {0, 0}, {0, 0}},
@@ -112,9 +112,17 @@ static const Sound kSounds[S_COUNT] = {
     [S_ZAP] = {"ZAP", "ZAP", "lasers and sci-fi toms", M_BOLT, SOUND_CUSTOM, 0, 0, 4, 4.0f,
                "v0w0f,,,,5B0,1,140,0,0,0A0,1,220,0,60,0",
                {"SWEEP", "LENGTH"}, {0.6f, 0.3f}},
+    // Not AMY's: crewplay.c makes the sound (AMY's synth stays silent).
+    [S_CREW] = {"MY SYNTHS", "MINE", "creatures you wire together", M_CROSS, SOUND_CUSTOM, 0, 0, 1, 1.0f,
+                "v0w20",
+                {"ACROSS", "UP"}, {0.5f, 0.5f}},
 };
 
+#ifdef __3DS__
+int sound_count(void) { return S_COUNT - 1; }
+#else
 int sound_count(void) { return S_COUNT; }
+#endif
 
 const Sound *sound_get(int index) {
     if (index < 0) index = 0;
@@ -232,6 +240,8 @@ bool sound_macro_wire(int index, int m, float t, int synth, char *out, size_t le
 _Static_assert(S_SAMPLER == SOUND_SAMPLER, "saved songs say 9");
 int sound_sampler_index(void) { return S_SAMPLER; }
 int sound_draw_index(void) { return S_DRAW; }
+_Static_assert(S_CREW == SOUND_CREW, "saved songs map it");
+int sound_crew_index(void) { return S_CREW; }
 
 // ------------------------------------------------------------------ EDIT --
 
@@ -270,6 +280,7 @@ static const EditInfo kEdit[S_COUNT] = {
     [S_MALLET] = {1, 3000, 0.0f, 250, 16000, 0.7f, 0, 0, 1, false, false, 0, false},
     [S_EPIANO] = {1, 3500, 0.25f, 500, 16000, 0.7f, 0, 1, 3, false, false, 0, false},
     [S_ZAP] = {1, 220, 0.0f, 60, 16000, 0.7f, 0, 0, 1, false, false, 0, true},
+    [S_CREW] = {5, 300, 1.0f, 100, 16000, 0.7f, 0, 0, 1, false, false, 0, false},  // (its creatures do all this)
 };
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }

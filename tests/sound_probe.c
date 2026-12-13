@@ -224,7 +224,7 @@ int main(void) {
 
     int failures = 0;
     printf("%-9s %8s %8s   macro effects (lo -> hi: rms, brightness)\n", "sound", "rms", "bright");
-    for (int i = 0; i < sound_count(); i++) {
+    for (int i = 0; i < sound_crew_index(); i++) {
         const Sound *s = sound_get(i);
         load(i);
         Measure m = play(0.5);
@@ -362,7 +362,7 @@ int main(void) {
         // the same voices and no extra commands. (Checked exactly, not by ear:
         // successive notes land on different voices and differ a little.)
         bool untouched = true;
-        for (int i = 0; i < sound_count(); i++) {
+        for (int i = 0; i < sound_crew_index(); i++) {
             const Sound *s = sound_get(i);
             fresh_edit(i, &e);
             char body[400], cmds[16][64];
@@ -496,7 +496,7 @@ int main(void) {
         (void)start;
         CHECK(mid > 111 && mid < 190 && fabs(end - 220) < 8, "  GLIDE A2 -> A3: %.0f Hz on the way, %.0f Hz arrived", mid, end);
         // Every CUSTOM sound takes a full edit (LFO, filter, unison) and still sounds.
-        for (int i = 0; i < sound_count(); i++) {
+        for (int i = 0; i < sound_crew_index(); i++) {
             fresh_edit(i, &e);
             edit_mutate(&e, 0.2f, 99u + i);
             edit_set(&e, ED_LFO_DEPTH, 0.5f);

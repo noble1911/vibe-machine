@@ -257,6 +257,18 @@ int main(void) {
         }
         big.arr.count = SEQ_ARR_ROWS;
         for (int i = 0; i < SEQ_ARR_ROWS; i++) big.arr.rows[i] = (SeqArrRow){(uint8_t)(i % 8), 8, 0x1F};
+        crew_surprise(&big.crew[0], 7);
+        for (int k = 1; k < PARTS; k++) {  // as many creatures and wires as fit
+            Crew *c = &big.crew[k];
+            crew_blank(c);
+            strcpy(c->name, "SIXTEEN LETTERS!");
+            for (int i = 0; i < CREW_MAX; i++) crew_add(c, i % 2 ? CR_PUFF : CR_WOBBLE, 0.5f, 0.5f);
+            for (int f = 1; f < CREW_MAX; f++)
+                for (int t = 0; t < CREW_MAX; t++) crew_connect(c, f, 0, t, 0.3f);
+            crew_clamp(c);
+        }
+        check(big.crew[1].wires == CREW_WIRES && crew_count(&big.crew[1]) == CREW_MAX, "(and as many creatures)");
+        big.parts[2].sound = SOUND_CREW;
         SaveState back;
         check(storage_save("build/big.vms", &big) && storage_load("build/big.vms", &back) &&
                   memcmp(&big, &back, sizeof(big)) == 0,

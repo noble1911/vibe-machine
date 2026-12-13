@@ -243,6 +243,10 @@ static void reload_sound(void) {
     const SynthEdit *e = &part_edit()->cur;
     engine_batch_begin();
     engine_load_sound(g_app.part, g_app.sound, g_app.patch, e);
+    if (g_app.sound == sound_crew_index()) {
+        if (crew_empty(part_crew())) crew_stock(0, part_crew());  // the first time here
+        engine_load_crew(g_app.part, part_crew());
+    }
     s_edit_key[g_app.part] = sound_edit_key(g_app.sound, e);
     if (g_app.sound == sound_draw_index()) upload_wave(g_app.part);
     for (int m = 0; m < SOUND_MACROS; m++) engine_set_macro(g_app.part, g_app.sound, m, g_app.macro[m]);
@@ -381,7 +385,176 @@ static void load_part(int part, int sound, int patch, const float *macro, const 
     sync_part_out();
 }
 
+// --------------------------------------------------------- MY SYNTHS ----
+
+void crew_apply(void) {
+    crew_clamp(part_crew());
+    if (g_app.sound == sound_crew_index()) engine_load_crew(g_app.part, part_crew());
+}
+
+// Undo: the crew as it was, a few steps back (of the part they were on).
+#define CREW_UNDO 24
+static Crew s_cundo[CREW_UNDO], s_credo[CREW_UNDO];
+static int s_cundo_n, s_credo_n, s_cundo_part;
+
+static void crew_undo_forget(void) { s_cundo_n = s_credo_n = 0; }
+static void crew_push(Crew *list, int *n, const Crew *c) {
+    if (*n == CREW_UNDO) memmove(list, list + 1, sizeof(Crew) * (size_t)--*n);
+    list[(*n)++] = *c;
+}
+void crew_before_edit(void) {
+    if (s_cundo_part != g_app.part) crew_undo_forget();
+    s_cundo_part = g_app.part;
+    crew_push(s_cundo, &s_cundo_n, part_crew());
+    s_credo_n = 0;
+}
+void crew_edit_end(void) {
+    if (s_cundo_n && s_cundo_part == g_app.part && memcmp(&s_cundo[s_cundo_n - 1], part_crew(), sizeof(Crew)) == 0) s_cundo_n--;
+}
+bool crew_undo_any(bool redo) { return s_cundo_part == g_app.part && (redo ? s_credo_n : s_cundo_n) > 0; }
+void crew_undo_step(bool redo) {
+    if (!crew_undo_any(redo)) return;
+    const Crew now = *part_crew();
+    *part_crew() = redo ? s_credo[--s_credo_n] : s_cundo[--s_cundo_n];
+    redo ? crew_push(s_cundo, &s_cundo_n, &now) : crew_push(s_credo, &s_credo_n, &now);
+    crew_apply();
+}
+
+static void crew_put(const Crew *c) {
+    crew_before_edit();
+    *part_crew() = *c;
+    crew_edit_end();
+    crew_apply();
+}
+void crew_new(void) {
+    Crew c;
+    crew_blank(&c);
+    crew_put(&c);
+}
+void crew_roll(void) {
+    Crew c;
+    crew_surprise(&c, (uint32_t)svcGetSystemTick() * 2654435761u + g_app.frame);
+    crew_put(&c);
+}
+
+#define SYNTHS_ROOT STORAGE_DIR "/synths"
+#define SYNTH_EXT ".vsy"
+static Crew s_synths[SYNTHS_MAX + 16];
+static char s_synth_file[SYNTHS_MAX][64];  // (what each of yours is in: a name may have been cut short)
+
+static void synth_path(const char *name, char *path, size_t len) {
+    char file[64];
+    sample_file_for_ext(name, SYNTH_EXT, file, sizeof(file));
+    sample_path(SYNTHS_ROOT, file, path, len);
+}
+
+void synths_open(void) {
+    static SampleFile files[SYNTHS_MAX];
+    const int n = sample_list_ext(SYNTHS_ROOT, SYNTH_EXT, files, SYNTHS_MAX);
+    g_app.synths = s_synths;
+    g_app.synth_count = 0;
+    for (int i = 0; i < n; i++) {
+        char path[160];
+        sample_path(SYNTHS_ROOT, files[i].file, path, sizeof(path));
+        Crew *c = &s_synths[g_app.synth_count];
+        if (!crew_load_file(path, c)) continue;
+        memset(c->name, 0, sizeof(c->name));  // (it's called what its file is)
+        snprintf(c->name, CREW_NAME + 1, "%s", files[i].name);
+        memcpy(s_synth_file[g_app.synth_count], files[i].file, sizeof(files[i].file));
+        g_app.synth_count++;
+    }
+    g_app.synth_yours = g_app.synth_count;
+    for (int i = 0; i < crew_stock_count() && i < 16; i++) crew_stock(i, &s_synths[g_app.synth_count++]);
+}
+
+void synth_use(int i) {
+    if (i >= 0 && i < g_app.synth_count) crew_put(&g_app.synths[i]);
+}
+
+static int synth_find(const char *name) {
+    for (int i = 0; i < g_app.synth_yours; i++)
+        if (strcmp(g_app.synths[i].name, name) == 0) return i;
+    return -1;
+}
+bool synth_named(const char *name) { return synth_find(name) >= 0; }
+bool synth_kept(void) {
+    for (int i = 0; i < g_app.synth_count; i++)
+        if (memcmp(&g_app.synths[i], part_crew(), sizeof(Crew)) == 0) return true;
+    return false;
+}
+
+static bool synth_write(const Crew *c) {
+    char path[160];
+    mkdir(SYNTHS_ROOT, 0777);
+    synth_path(c->name, path, sizeof(path));
+    if (synth_find(c->name) < 0 && g_app.synth_yours >= SYNTHS_MAX) {
+        notice("THE LIST IS FULL");
+        return false;
+    }
+    if (!crew_save(path, c)) {
+        notice("SAVE FAILED");
+        return false;
+    }
+    synths_open();
+    return true;
+}
+static void synth_call(Crew *c, const char *name) {
+    memset(c->name, 0, sizeof(c->name));
+    snprintf(c->name, CREW_NAME + 1, "%s", name);
+    for (size_t n = strlen(c->name); n && c->name[n - 1] == ' '; n--) c->name[n - 1] = '\0';  // (cut at a space)
+}
+
+void synth_keep(const char *name) {
+    if (!name[0]) return;
+    Crew c = *part_crew();
+    synth_call(&c, name);
+    if (!synth_write(&c)) return;
+    *part_crew() = c;
+    notice("SYNTH SAVED");
+}
+bool synth_rename(int i, const char *name) {
+    if (i < 0 || i >= g_app.synth_yours || !name[0]) return false;
+    Crew c = g_app.synths[i];
+    char was[160];
+    sample_path(SYNTHS_ROOT, s_synth_file[i], was, sizeof(was));
+    const bool here = memcmp(&c, part_crew(), sizeof(Crew)) == 0;
+    const char *old = g_app.synths[i].name;
+    synth_call(&c, name);
+    if (strcmp(old, c.name) == 0) return true;
+    if (synth_named(c.name)) {
+        notice("THERE'S ONE CALLED THAT");
+        return false;
+    }
+    if (!synth_write(&c)) return false;
+    storage_remove(was);
+    synths_open();
+    if (here) *part_crew() = c;
+    return true;
+}
+bool synth_copy(int i) {
+    if (i < 0 || i >= g_app.synth_count) return false;
+    Crew c = g_app.synths[i];
+    char base[CREW_NAME + 1];
+    snprintf(base, sizeof(base), "%.*s", CREW_NAME - 3, c.name);
+    for (int n = 2; n < 100; n++) {
+        char name[CREW_NAME + 8];
+        snprintf(name, sizeof(name), "%s %d", base, n);
+        synth_call(&c, name);
+        if (!synth_named(c.name)) return synth_write(&c);
+    }
+    return false;
+}
+void synth_delete(int i) {
+    if (i < 0 || i >= g_app.synth_yours) return;
+    char path[160];
+    sample_path(SYNTHS_ROOT, s_synth_file[i], path, sizeof(path));
+    storage_remove(path);
+    synths_open();
+}
+
 static void default_parts(void) {
+    memset(g_app.crew, 0, sizeof(g_app.crew));
+    crew_undo_forget();
     for (int k = PARTS - 1; k >= 0; k--) {
         load_part(k, kPartDefault[k], -1, NULL, NULL, NULL);
         upload_wave(k);
@@ -1127,7 +1300,9 @@ static void finish_recording(void) {
 void roll_sound(void) {
     uint32_t r = (uint32_t)svcGetSystemTick() * 2654435761u + g_app.frame;
     const Sound *snd = sound_get(g_app.sound);
-    if (snd->kind == SOUND_BANK) {
+    if (g_app.sound == sound_crew_index()) {
+        crew_roll();
+    } else if (snd->kind == SOUND_BANK) {
         change_patch(snd->bank_first + (int)((r >> 8) % (uint32_t)snd->bank_count));
     } else {
         set_macro(0, ((r >> 8) & 0xFF) / 255.0f);
@@ -1176,6 +1351,7 @@ static void capture(SaveState *st) {
     }
     st->has_edit = true;
     memcpy(st->shot, g_app.shot, sizeof(st->shot));
+    memcpy(st->crew, g_app.crew, sizeof(st->crew));
     st->kit = g_app.kit;
     st->part = g_app.part;
     st->muted = seq.muted_by_hand;
@@ -1218,6 +1394,8 @@ static void restore(const SaveState *st) {
     apply_kit();
     for (int i = 0; i < PARAM_COUNT; i++) g_app.params[i] = st->params[i];
     for (int k = 0; k < PARTS; k++) g_app.sample_edit[k] = st->parts[k].take;
+    memcpy(g_app.crew, st->crew, sizeof(g_app.crew));
+    crew_undo_forget();
     memcpy(g_app.shot, st->shot, sizeof(g_app.shot));  // (load_shots() has their samples)
     set_key(st->key_root, st->key_scale);
     set_arp(&st->arp);

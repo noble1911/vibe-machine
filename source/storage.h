@@ -3,6 +3,7 @@
 // ("sdmc:/3ds/vibe-machine/state.vms"); tests/ round-trips it on the host.
 #pragma once
 
+#include "crew.h"
 #include "drawwave.h"
 #include "drums.h"
 #include "synthedit.h"
@@ -44,6 +45,7 @@ typedef struct {
         DrawWave wave;  // the DRAW sound's wave
         SampleEdit take;  // the SAMPLER's START / END / CHOP
     } parts[PARTS];
+    Crew crew[PARTS];  // each part's own synth, for MY SYNTHS (nothing in it: it never had one)
     bool has_edit;   // pe / wave were in the file (version 16); else use defaults (not saved)
     ShotPad shot[SHOT_PADS];  // the SHOTS track's pads (their samples are files beside this one)
     DrumKit kit;     // the drum kit (version 17; older songs: the TR-808)

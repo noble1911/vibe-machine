@@ -1,0 +1,41 @@
+// crewplay.h -- plays the synths of crew.h: any creature into any other,
+// loops and all, which AMY's oscillators can't do. So this makes the sound
+// itself, a whole crew for every note, and engine.c adds it to the part's
+// mixer strip before the strip's own effects (as mixer.c does the SHOTS).
+//
+// No 3DS code and no locks here (engine.c has the lock): tests/ builds it.
+// Its cost on an original 3DS hasn't been measured: Android only, for now.
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "crew.h"
+
+#define CREW_PARTS 3
+
+// The echoes' memory, for crewplay_set(). Not under the lock: it allocates.
+// False: there's none (they'll be silent).
+bool crewplay_prepare(int part, const Crew *c);
+// The part's synth from here on. Notes go on playing: only who's new starts
+// afresh. NULL: none (its notes are cut off).
+void crewplay_set(int part, const Crew *c);
+bool crewplay_has(int part);
+void crewplay_pad(int part, int way, float v);  // the XY pad, 0..1: across (0), up (1)
+void crewplay_bend(float semitones);            // every part
+void crewplay_tempo(float bpm);                 // for the ones that keep time
+
+void crewplay_on(int part, int note, float velocity, int wait);  // `wait` blocks from now
+void crewplay_off(int part, int note);
+
+// Audio thread: add `len` frames to a bus, both channels (one after the
+// other), in AMY's 8.23 at the strips' headroom. False: silent.
+bool crewplay_mix(int part, int32_t *bus, int len, int channels, int rate);
+
+// For the screen, from any thread: how each of them is doing in the newest note.
+typedef struct {
+    bool playing;
+    float loud[CREW_MAX];  // what it's putting out, 0..1
+    float at[CREW_MAX];    // where a MOVES one is: -1..1, or STEPPER's step, 0..8
+} CrewWatch;
+void crewplay_watch(int part, CrewWatch *w);

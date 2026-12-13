@@ -149,7 +149,7 @@ static void put_edit(Writer *w, const SynthEdit *e) {
 
 static void encode(Writer *w, const SaveState *st) {
     // Part 1 sits where older versions kept their single sound.
-    int32_t ints[] = {st->theme, st->parts[0].sound, st->parts[0].patch, st->octave, st->bpm};
+    int32_t ints[] = {st->theme, sound_to_file(st->parts[0].sound), st->parts[0].patch, st->octave, st->bpm};
     put(w, ints, sizeof(ints));
     put(w, st->parts[0].macro, sizeof(st->parts[0].macro));
     put(w, st->params, sizeof(st->params));
@@ -170,7 +170,7 @@ static void encode(Writer *w, const SaveState *st) {
     put(w, &part, 1);
     put(w, &st->muted, 1);
     for (int k = 1; k < PARTS; k++) {
-        int32_t sp[2] = {st->parts[k].sound, st->parts[k].patch};
+        int32_t sp[2] = {sound_to_file(st->parts[k].sound), st->parts[k].patch};
         put(w, sp, sizeof(sp));
         put(w, st->parts[k].macro, sizeof(st->parts[k].macro));
     }
@@ -269,6 +269,15 @@ static void encode(Writer *w, const SaveState *st) {
         for (int s = 0; s < SEQ_STEPS_MAX; s++) on[s] = st->slots[i].shots[s];
         put_some(w, on);
         put_some(w, st->slots[i].shot_late);
+    }
+    // MY SYNTHS: each part's own copy. (Nothing here if there are none.)
+    bool crews = false;
+    for (int k = 0; k < PARTS; k++) crews |= !crew_empty(&st->crew[k]);
+    for (int k = 0; crews && k < PARTS; k++) {
+        uint8_t b[CREW_PACK_MAX];
+        const uint16_t n = crew_empty(&st->crew[k]) ? 0 : (uint16_t)crew_pack(&st->crew[k], b, sizeof(b));
+        put(w, &n, 2);
+        put(w, b, n);
     }
 }
 
@@ -540,7 +549,20 @@ static void decode(Reader *r, SaveState *st, int version) {
                 get_some(r, st->slots[i].shot_late);
             }
         }
+        if (r->ok && r->pos < r->n) {  // MY SYNTHS
+            for (int k = 0; k < PARTS; k++) {
+                uint16_t n;
+                uint8_t b[CREW_PACK_MAX];
+                get(r, &n, 2);
+                if (n > sizeof(b)) r->ok = false;
+                if (!r->ok || n == 0) continue;
+                get(r, b, n);
+                if (!r->ok || crew_unpack(&st->crew[k], b, n) != n) r->ok = false;
+            }
+        }
     }
+    for (int k = 0; k < PARTS; k++)  // (its old number, 20, is the SAMPLER by now)
+        if (st->parts[k].sound == SOUND_CREW_FILE) st->parts[k].sound = SOUND_CREW;
 }
 
 // --- writing files safely -----------------------------------------------
