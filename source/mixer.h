@@ -1,8 +1,9 @@
-// mixer.h -- the MIX page's channel strips: three parts and the drums, each
-// with its own level, pan, mute and effects (DRIVE, CRUSH, TONE).
+// mixer.h -- the MIX page's channel strips: three parts, the drums and the
+// SHOTS (shots.h), each with its own level, pan, mute and effects (DRIVE, CRUSH, TONE).
 //
 // Each strip is an AMY bus: part k plays on bus k, the drums on bus
-// MIX_DRUMS. AMY runs the strip's TONE (its bus EQ); then mixer_hook()
+// MIX_DRUMS. (Nothing of AMY's plays on MIX_SHOTS: the hook puts the shots
+// there, as a block's mixing begins.) AMY runs the strip's TONE (its bus EQ); then mixer_hook()
 // (AMY's per-bus post-process hook) runs DRIVE and CRUSH, applies the level
 // and pan, and adds the strip into the master bus (the SOUND page's tone
 // and volume), and -- as much as its ECHO and VERB sends say -- into an echo
@@ -19,8 +20,9 @@
 
 #include "engine.h"
 
-#define MIX_STRIPS (PARTS + 1)          // parts 0..PARTS-1, then the drums
+#define MIX_STRIPS (PARTS + 2)          // parts 0..PARTS-1, the drums, the shots
 #define MIX_DRUMS PARTS                 // strip (and bus) of the drums
+#define MIX_SHOTS (PARTS + 1)           // ...and of the shots
 #define MIX_MASTER_BUS MIX_STRIPS       // where every strip ends up (dry)
 #define MIX_ECHO_BUS (MIX_STRIPS + 1)   // the echo: fed by the strips' ECHO sends
 #define MIX_VERB_BUS (MIX_STRIPS + 2)   // the reverb: fed by their VERB sends
@@ -48,9 +50,14 @@ static inline void mixer_strip_default(MixStrip *s) {
     s->knob[MIX_ECHO] = 1.0f;  // full send: the SOUND page's ECHO / VERB set how much
     s->knob[MIX_VERB] = 1.0f;
 }
+// The SHOTS': a voice is easily lost in all of that.
+static inline void mixer_shots_default(MixStrip *s) {
+    mixer_strip_default(s);
+    s->knob[MIX_ECHO] = 0.3f;
+    s->knob[MIX_VERB] = 0.5f;
+}
 // What a sound's own level (AMY's iV) becomes on its way into a strip.
 static inline float mixer_synth_level(float level) { return level * MIX_HEADROOM; }
-static inline int mixer_strip_synth(int strip) { return strip == MIX_DRUMS ? SYNTH_DRUMS : part_synth(strip); }
 const char *mixer_knob_name(MixKnob k);
 
 // The AMY event (start from amy_default_event()) that sets a strip's TONE on

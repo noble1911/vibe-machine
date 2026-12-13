@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "amy.h"
+#include "shots.h"
 
 // AMY's per-bus block buffers (amy.c). The hook adds each strip into the
 // master bus's buffer before AMY runs the master's own effects.
@@ -193,6 +194,7 @@ static void mixer_hook_body(uint16_t bus, int32_t *buf, uint16_t len) {
     }
     if (bus >= MIX_STRIPS) return;
     if (bus == 0) {  // the first strip of a block
+        shots_mix(fbl[0][MIX_SHOTS], len, AMY_NCHANS, AMY_SAMPLE_RATE);  // (ahead of its turn: its TONE comes before this hook)
         for (int f = 0; f < 2; f++) {
             s_fx_dirty[f] = s_fx_fed[f] = false;
             s_fx0_dirty = s_delta_dirty = false;

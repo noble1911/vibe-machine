@@ -79,6 +79,9 @@ typedef enum {
     TOUCH_DRAW,         // drawing the DRAW sound's wave
     TOUCH_KIT_SLIDER,   // KIT: TUNE or LEVEL (g_app.kit_grab)
     TOUCH_KIT_STEP,     // KIT: holding a sample arrow (repeats)
+    TOUCH_SHOT,         // SHOTS: a handle or a slider (g_app.shot_grab)
+    TOUCH_SHOT_WIPE,    // SHOTS: holding WIPE
+    TOUCH_LANE,         // SHOTS: one on its lane
 } TouchMode;
 
 #define BAR_LEN_FRAMES 30  // hold BAR this long to change the pattern's length
@@ -587,12 +590,122 @@ static void kit_touch(int x, int y) {
     }
 }
 
+// --- the SHOTS: their pads (SYNTH) and their lanes (SEQ) --------------------
+
+static int s_shot_wipe_frames;
+
+static void shots_drag(int x) {
+    const int k = g_app.shot_sel;
+    ShotPad *p = &g_app.shot[k];
+    const ShotPad was = *p;
+    if (g_app.shot_grab <= 2) {
+        shot_drag(k, g_app.shot_grab - 1, ui_shots_pos(x));
+        return;
+    }
+    if (g_app.shot_grab == 3) p->tune = (int8_t)(lrintf(ui_shots_slider(x, SHT_TUNE_X) * 2 * SHOT_TUNE_MAX) - SHOT_TUNE_MAX);
+    else p->level = lrintf(ui_shots_slider(x, SHT_LEVEL_X) * 20) / 20.0f;  // steps of 5%
+    if (memcmp(&was, p, sizeof(was))) shot_apply(k);
+}
+
+static void shots_touch(int x, int y) {
+    const int hit = ui_hit_shots(x, y), k = g_app.shot_sel;
+    const bool full = shot_full(k), splitting = g_app.shot_splitting;
+    s_touch = TOUCH_IGNORE;
+    if (hit != SHT_HIT_NONE) g_app.shot_splitting = false;
+    if (hit >= SHT_HIT_PAD) {
+        g_app.shot_sel = hit - SHT_HIT_PAD;
+        shot_hear(g_app.shot_sel);
+    } else if (hit == SHT_HIT_REC) {
+        shot_mic_begin();
+        s_touch = TOUCH_REC;
+    } else if (hit == SHT_HIT_LIB) {
+        shot_library();
+    } else if (!full) {
+        return;  // (the rest is about what's on it)
+    } else if (hit == SHT_HIT_SPLIT) {
+        g_app.shot_splitting = !splitting;
+    } else if (hit == SHT_HIT_NAME) {
+        char name[SONG_NAME_MAX + 1];
+        if (ask_name(name, "Name this pad")) shot_rename(k, name);
+    } else if (hit == SHT_HIT_WIPE) {
+        s_shot_wipe_frames = 0;
+        s_touch = TOUCH_SHOT_WIPE;
+    } else if (hit == SHT_HIT_WAVE && splitting) {
+        const int i = (x - SHT_WAVE_X - 55) / 44;
+        if (x >= SHT_WAVE_X + 55 && i < 3) shot_split(2 << i);
+    } else if (hit == SHT_HIT_WAVE) {
+        const float pos = ui_shots_pos(x), a = fabsf(pos - g_app.shot[k].start), b = fabsf(pos - g_app.shot[k].end);
+        if (y < SHT_WAVE_Y + SHT_WAVE_H && fminf(a, b) > 8.0f / SHT_WAVE_W) {  // the sample, not a handle: hear it
+            shot_hear(k);
+            return;
+        }
+        g_app.shot_grab = a < b ? 1 : 2;
+        s_touch = TOUCH_SHOT;
+    } else if (hit == SHT_HIT_TUNE || hit == SHT_HIT_LEVEL) {
+        g_app.shot_grab = hit == SHT_HIT_TUNE ? 3 : 4;
+        shots_drag(x);
+        s_touch = TOUCH_SHOT;
+    } else if (hit == SHT_HIT_OVER) {
+        g_app.shot[k].over = !g_app.shot[k].over;
+        shot_apply(k);
+    }
+}
+
+// The lanes. Tap: it starts there. Tap one: gone. Drag one: it moves.
+static struct { int at, x; float into; bool moved, stays; } s_lane;
+
+static void lane_begin(int x, int y) {
+    const int k = ui_hit_lane(x, y);
+    s_touch = TOUCH_IGNORE;
+    if (k < 0) return;
+    g_app.shot_sel = k;
+    if (!shot_full(k)) {  // nothing on it: that's where to change it
+        g_app.page = PAGE_SYNTH;
+        g_app.shots_view = true;
+        g_app.edit_view = g_app.kit_view = g_app.shot_splitting = false;
+        return;
+    }
+    if (x < SEQ_GRID_X) {  // its number
+        shot_hear(k);
+        return;
+    }
+    undo_touch();
+    const float at = g_app.bar_page * SEQ_STEPS + (x - SEQ_GRID_X) / (float)SEQ_CELL_W;
+    s_lane.at = shot_find(k, (int)(at * SEQ_SUB));
+    if (s_lane.at < 0) s_lane.at = shot_starts((int)at, k);  // (or later in that step)
+    s_lane.stays = s_lane.at < 0;
+    if (s_lane.stays) {
+        s_lane.at = (int)at * SEQ_SUB;
+        shot_put(k, s_lane.at);
+        if (!g_app.seq.playing) shot_hear(k);
+    }
+    s_lane.into = at - (float)s_lane.at / SEQ_SUB;
+    s_lane.x = x;
+    s_lane.moved = false;
+    s_touch = TOUCH_LANE;
+}
+
+static void lane_drag(int x) {
+    const int k = g_app.shot_sel, last = seq_len(&g_app.pattern) - 1;
+    if (abs(x - s_lane.x) > 5) s_lane.moved = true;
+    if (!s_lane.moved) return;
+    int s = (int)lrintf(g_app.bar_page * SEQ_STEPS + (x - SEQ_GRID_X) / (float)SEQ_CELL_W - s_lane.into);
+    s = s < 0 ? 0 : s > last ? last : s;
+    if (s == s_lane.at / SEQ_SUB || shot_starts(s, k) >= 0) return;  // (there already, or another one is)
+    shot_move(k, s_lane.at, s * SEQ_SUB);
+    s_lane.at = s * SEQ_SUB;
+}
+
+static void lane_lift(void) {
+    if (!s_lane.moved && !s_lane.stays) shot_take(g_app.shot_sel, s_lane.at);
+}
+
 // A touch on the SYNTH page that's the EDIT / PRESETS tiles or the EDIT view.
 static bool edit_touch(int x, int y) {
     const int extra = ui_hit_synth_extra(x, y);
     if (extra == SYN_HIT_EDIT) {
         g_app.edit_view = !g_app.edit_view;
-        g_app.kit_view = false;
+        g_app.kit_view = g_app.shots_view = false;
         s_touch = TOUCH_IGNORE;
         return true;
     }
@@ -603,8 +716,18 @@ static bool edit_touch(int x, int y) {
     }
     if (extra == SYN_HIT_KIT) {
         g_app.kit_view = !g_app.kit_view;
-        g_app.edit_view = false;
+        g_app.edit_view = g_app.shots_view = false;
         s_touch = TOUCH_IGNORE;
+        return true;
+    }
+    if (extra == SYN_HIT_SHOTS) {
+        g_app.shots_view = !g_app.shots_view;
+        g_app.edit_view = g_app.kit_view = g_app.shot_splitting = false;
+        s_touch = TOUCH_IGNORE;
+        return true;
+    }
+    if (g_app.shots_view && ui_in_synth_pad(x, y)) {
+        shots_touch(x, y);
         return true;
     }
     if (g_app.kit_view && ui_in_synth_pad(x, y)) {
@@ -759,6 +882,7 @@ static void touch_begin(int x, int y) {
     if (g_app.page == PAGE_SYNTH) {
         int part = ui_hit_part_tab(x, y);
         if (part >= 0) {  // tap: pick this part; hold: mute it
+            g_app.shots_view = false;  // (the keys play it again)
             g_app.part_hold = part;
             s_part_hold_frames = 0;
             s_touch = TOUCH_PART_HOLD;
@@ -774,6 +898,7 @@ static void touch_begin(int x, int y) {
     if (g_app.page == PAGE_SYNTH) {
         int tile = ui_hit_sound_tile(x, y, g_app.syn_page);
         if (tile >= 0) {
+            g_app.shots_view = false;  // (so you hear it)
             select_sound(tile);
             s_touch = TOUCH_IGNORE;
         } else if (ui_in_synth_pad(x, y)) {
@@ -862,7 +987,12 @@ static void touch_begin(int x, int y) {
             g_app.bar_hold = 0;
             s_touch = TOUCH_BAR_BTN;
         } else if (slot == SEQ_HIT_ROLL) {
-            g_app.roll_view = g_app.arr_view || g_app.groove_view || g_app.quant_view ? true : !g_app.roll_view;
+            // The next of GRID, ROLL and SHOTS; or, from a sheet, back to the one under it.
+            if (!g_app.arr_view && !g_app.groove_view && !g_app.quant_view) {
+                const bool grid = !g_app.roll_view && !g_app.lanes_view;
+                g_app.lanes_view = g_app.roll_view;
+                g_app.roll_view = grid;
+            }
             g_app.arr_view = g_app.groove_view = g_app.quant_view = false;
             s_touch = TOUCH_IGNORE;
         } else if (slot == SEQ_HIT_SONG) {  // tap: SONG on/off; hold: the SONG sheet
@@ -890,6 +1020,7 @@ static void touch_begin(int x, int y) {
         const int hit = ui_hit_quant(x, y);
         if (hit == QNT_HIT_CLOSE) g_app.quant_view = false;
         else if (hit == QNT_HIT_PART || hit == QNT_HIT_DRUMS) quantize_track(hit == QNT_HIT_DRUMS ? PARTS : g_app.part);
+        else if (hit == QNT_HIT_SHOTS) quantize_track(PARTS + 1);
         else if (hit >= QNT_HIT_GRID) seq_set_quantize(hit - QNT_HIT_GRID);
         s_touch = TOUCH_IGNORE;
         return;
@@ -912,6 +1043,10 @@ static void touch_begin(int x, int y) {
     }
     if (g_app.roll_view) {
         roll_begin(x, y);
+        return;
+    }
+    if (g_app.lanes_view) {
+        lane_begin(x, y);
         return;
     }
     if (ui_hit_seq_part_chip(x, y)) {  // the synth row's chip: next part
@@ -968,6 +1103,13 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         g_app.mix_grab = MIX_GRAB_NONE;
         if (s_touch == TOUCH_SMP) take_drop(g_app.smp_grab);  // START / END / a cut lands on a zero crossing
         g_app.smp_grab = 0;
+        if (s_touch == TOUCH_SHOT) {
+            if (g_app.shot_grab <= 2) shot_drop(g_app.shot_sel, g_app.shot_grab - 1);
+            if (!g_app.seq.recording) shot_hear(g_app.shot_sel);  // (recording, that would put it in the pattern)
+        }
+        if (s_touch == TOUCH_LANE) lane_lift();
+        g_app.shot_grab = 0;
+        g_app.shot_wipe_t = 0;
         g_app.slot_hold_t = 0.0f;
         g_app.song_hold = g_app.home_hold = -1;
         g_app.song_hold_t = g_app.home_hold_t = 0.0f;
@@ -1025,6 +1167,12 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         case TOUCH_KIT_SLIDER: kit_slider(tp.px); break;
         case TOUCH_KIT_STEP:  // held: after a moment, step on every few frames
             if (++s_kit_step_frames > 20 && s_kit_step_frames % 4 == 0) kit_step(s_kit_step_dir);
+            break;
+        case TOUCH_SHOT: shots_drag(tp.px); break;
+        case TOUCH_LANE: lane_drag(tp.px); break;
+        case TOUCH_SHOT_WIPE:
+            if (s_shot_wipe_frames < SONG_HOLD_FRAMES && ++s_shot_wipe_frames == SONG_HOLD_FRAMES) shot_wipe(g_app.shot_sel);
+            g_app.shot_wipe_t = (float)s_shot_wipe_frames / SONG_HOLD_FRAMES;
             break;
         case TOUCH_BANK: {
             // Slide across the dots to audition patches.
@@ -1292,7 +1440,7 @@ static void story_blank(void) {  // a new song, really empty
     seq_set_bpm(108);
     switch_part(0);
     g_app.page = PAGE_SOUND;
-    g_app.roll_view = false;
+    g_app.roll_view = g_app.lanes_view = g_app.shots_view = false;
     g_app.arr_view = false;
 }
 #ifdef VM_RECORD
@@ -1717,7 +1865,7 @@ static const StoryEv kStory[] = {
 
     CAP(41, "HOLD SONG: ARRANGE THE PATTERNS"),
     TAP(TABX(PAGE_SEQ), TABY),
-    TAP(ROLLX, SLY),
+    TAP(ROLLX, SLY), TAP(ROLLX, SLY),
     HOLD(SONGX, SLY, 40),
     TAP(CELLX(0), CELLY(0)), TAP(SLX(0), SLY), TAP(CELLX(0), CELLY(0)), TAP(CHIPX(0), CHIPY), TAP(CHIPX(1), CHIPY),
     TAP(CELLX(1), CELLY(1)), TAP(SLX(0), SLY), TAP(CELLX(1), CELLY(1)), TAP(CELLX(1), CELLY(1)),
@@ -1807,7 +1955,7 @@ static const StoryEv kStory[] = {
 
     CAP(6, "VARIATION: HOLD B TO COPY, THEN CHANGE IT"),
     TAP(TABX(PAGE_SEQ), TABY),
-    TAP(ROLLX, SLY),  // back to the grid
+    TAP(ROLLX, SLY), TAP(ROLLX, SLY),  // past the SHOTS, back to the grid
     HOLD(SLX(1), SLY, 50),
     WAITSEC(3),  // playing, the switch to B waits for the bar line
     TAP(GX(14), DY(0)), TAP(GX(15), DY(1)), TAP(GX(7), DY(1)),
@@ -2054,7 +2202,8 @@ int main(void) {
             save_song(nm);
         }
         if (g_app.page == PAGE_SONGS && g_app.frame % 120 == 0) refresh_songs();
-        g_app.roll_view = (g_app.frame / 720) & 1;  // every other SEQ visit shows the piano roll
+        g_app.roll_view = (g_app.frame / 720) % 3 == 1;  // SEQ shows the grid, the piano roll and the SHOTS in turn
+        g_app.lanes_view = (g_app.frame / 720) % 3 == 2;
         if (g_app.frame % 720 == 0) switch_part((int)((g_app.frame / 720) % PARTS));
         update_song_dirty();
         if (g_app.page == PAGE_SYNTH && g_app.frame % 120 == 0) select_sound(g_app.sound + 1);

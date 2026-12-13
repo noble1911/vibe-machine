@@ -109,6 +109,29 @@ void take_hear(float pos);  // the slice under pos (0..1), or the whole region
 void take_drag(int grab, float pos);  // g_app.smp_grab's START / END / cut to pos
 void take_drop(int grab);             // ...let go: onto a zero crossing
 
+// ---------------------------------------------------------- the SHOTS track
+// Pads are 0..SHOT_PADS-1, positions in SEQ_SUBs from the pattern's start.
+#define SHOT_MIN_LEN 0.02f  // of the sample, between START and END
+static inline bool shot_full(int pad) { return g_app.shot_secs[pad] > 0.0f; }
+void shot_hear(int pad);       // play it, and (recording) put it in the pattern
+bool shots_on_keys(void);    // the eight keys are the eight pads (a SHOTS view is up, and no L or R)
+void shots_hush(void);
+void shot_mic_begin(void);     // record onto g_app.shot_sel; mic_end() stops
+void shot_library(void);       // the samples, for that pad
+void shot_apply(int pad);      // after changing g_app.shot[pad]
+void shot_drag(int pad, int end, float pos);  // its START (0) or END (1) to pos
+void shot_drop(int pad, int end);             // ...let go: onto a zero crossing
+void shot_wipe(int pad);
+void shot_rename(int pad, const char *name);
+void shot_split(int pieces);   // g_app.shot_sel's sample: a piece on it, and on each of the next empty pads
+void shot_put(int pad, int at);
+void shot_take(int pad, int at);
+void shot_move(int pad, int from, int to);
+int shot_starts(int step, int pad);    // where in the pattern it starts on that step, or -1
+int shot_find(int pad, int pos);       // where the one you hear at `pos` starts, or -1
+float shot_length(int pad);            // in steps, at this tempo
+float shot_sounds(int pad, int at);    // ...and for how many the one at `at` is heard, before another cuts it off
+
 // ----------------------------------------------------------------- transport
 void start_pressed(void);   // play / stop (with SEQ LINK, the tape too)
 void tape_button(int hit);  // TAPE_HIT_REW / PLAY / REC / LINK (ui.h)
@@ -129,12 +152,12 @@ void bounce_cancel(void);
 // What it's doing; `at` (may be NULL) 0..1 how far through the pattern.
 typedef enum { BOUNCE_OFF, BOUNCE_READY, BOUNCE_REC, BOUNCE_TAIL } BounceState;
 BounceState bounce_state(float *at);
-void bounce_pick(int k);          // the sheet: part k or MIX_DRUMS in or out of it; MIX_STRIPS: everything
+void bounce_pick(int k);          // the sheet: part k, MIX_DRUMS or MIX_SHOTS in or out of it; MIX_STRIPS: everything
 bool bounce_empty(int src);       // there's nothing of it (bits, like bounce_src) in this pattern
 void bounce_defaults(void);       // opening the sheet: the current part, onto the first free track
 void bounce_name(int src, char *out, size_t len);  // "DRUMS + PARTS 1+2", "EVERYTHING"
-const char *strip_name(int k);    // "PART 1".. "DRUMS"
-// The tape track that plays part `k` (or MIX_DRUMS) in this pattern, or -1.
+const char *strip_name(int k);    // "PART 1".. "DRUMS", "SHOTS"
+// The tape track that plays part `k` (or MIX_DRUMS, MIX_SHOTS) in this pattern, or -1.
 int part_on_tape(int k);
 void tape_where(int *bar, int *beat);     // the playhead, both from 1
 bool tape_bar_to_sample(void);  // the bar under it on the picked track -> the SAMPLES library
@@ -157,14 +180,14 @@ int drum_marks(int step, int lane, int at[2], int width[2]);
 int roll_note_end(const SeqRollNote *n);
 void clear_pattern(void);                     // the roll: this part's notes; the grid: everything
 void dice_pattern(void);
-void clear_track(int track);  // a part's notes, or (PARTS) the drums and accents
+void clear_track(int track);  // a part's notes, or (PARTS) the drums and accents, or (PARTS + 1) the shots
 void dice_track(int track);   // ...new ones
 int groove_here(int target);  // the ready-made pattern (genre * GROOVES + i) that a part (or PARTS: the drums) has in this pattern, or -1
 void groove_pick(int genre, int i);  // a ready-made pattern (grooves.h): the drums, or this part's notes
 void groove_tempo(int genre);        // ...and that genre's usual tempo and swing
 void record_toggle(void);
 const char *quantize_name(int q);  // a SeqQuantize: "1/16"
-void quantize_track(int track);    // a part's notes, or (PARTS) the drums, onto the QUANTIZE grid
+void quantize_track(int track);    // a part's notes, or (PARTS) the drums, or (PARTS + 1) the shots, onto the QUANTIZE grid
 void pattern_length_next(void);  // 1 -> 2 -> 4 bars
 void pattern_copy_to(int slot);
 void pattern_slot(int slot);  // play / edit this one (and give it to the picked arrangement row)

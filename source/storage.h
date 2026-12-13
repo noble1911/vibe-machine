@@ -16,6 +16,7 @@
 #include "mixer.h"
 #include "sampler.h"
 #include "seq.h"
+#include "shots.h"
 #include "sounds.h"
 #include "tape.h"
 
@@ -44,9 +45,10 @@ typedef struct {
         SampleEdit take;  // the SAMPLER's START / END / CHOP
     } parts[PARTS];
     bool has_edit;   // pe / wave were in the file (version 16); else use defaults (not saved)
+    ShotPad shot[SHOT_PADS];  // the SHOTS track's pads (their samples are files beside this one)
     DrumKit kit;     // the drum kit (version 17; older songs: the TR-808)
     int part;        // part being played / edited
-    uint8_t muted;   // bit n = part n muted; bit PARTS = the drums
+    uint8_t muted;   // bit n = part n muted; bit PARTS = the drums, PARTS + 1 = the shots
     MixStrip mix[MIX_STRIPS];  // the MIX page (older files: defaults)
     uint8_t solo;    // bit n = strip n soloed
     int8_t tape_source[TAPE_TRACKS];  // older builds: what a track records (-1 all, or a strip)

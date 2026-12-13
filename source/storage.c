@@ -14,7 +14,8 @@
                    // 12: FX automation; 13: patterns of 1-4 bars, 128 notes; 14: key, arp;
                    // 15: mixer ECHO / VERB sends; 16: note flags (slide), synth EDIT, DRAW waves;
                    // 17: CHOP cut points; 18: PUNCH-ins per step
-#define MAX_PAYLOAD 20480
+#define MAX_PAYLOAD 28672  // (builds before the SHOTS read 20480 at most: far more than most songs take)
+#define OLD_STRIPS (PARTS + 1)  // the strips there were before the SHOTS: theirs is at the end
 
 typedef struct {
     uint8_t buf[MAX_PAYLOAD];
@@ -118,6 +119,17 @@ static void get_pattern(Reader *r, SeqPattern *p, int version) {
     }
 }
 
+// What's on a tape track, in the file: as it was before the SHOTS, which
+// took the bit after the drums' (they're bit 6 there).
+static uint8_t tape_bits_out(uint8_t m) {
+    const int strips = m & ((1 << OLD_STRIPS) - 1);
+    return (uint8_t)(strips | (m & TAPE_HAS_MIX ? 0x10 : 0) | (m & TAPE_HAS_TAKE ? 0x20 : 0) | ((m >> MIX_SHOTS) & 1) << 6);
+}
+static uint8_t tape_bits_in(uint8_t f) {
+    const int strips = f & ((1 << OLD_STRIPS) - 1);
+    return (uint8_t)(strips | (f & 0x10 ? TAPE_HAS_MIX : 0) | (f & 0x20 ? TAPE_HAS_TAKE : 0) | ((f >> 6) & 1) << MIX_SHOTS);
+}
+
 // A value for each step, mostly nothing: which steps have one, and those.
 static void put_some(Writer *w, const uint32_t v[SEQ_STEPS_MAX]) {
     uint64_t some = 0;
@@ -162,7 +174,7 @@ static void encode(Writer *w, const SaveState *st) {
         put(w, sp, sizeof(sp));
         put(w, st->parts[k].macro, sizeof(st->parts[k].macro));
     }
-    for (int k = 0; k < MIX_STRIPS; k++) {  // version 8
+    for (int k = 0; k < OLD_STRIPS; k++) {  // version 8
         put(w, &st->mix[k].level, sizeof(float));
         put(w, st->mix[k].knob, sizeof(float) * MIX_KNOBS);
     }
@@ -176,7 +188,8 @@ static void encode(Writer *w, const SaveState *st) {
     put(w, &st->arr.count, 1);
     put(w, &loop, 1);
     for (int i = 0; i < SEQ_ARR_ROWS; i++) {
-        const uint8_t row[3] = {st->arr.rows[i].slot, st->arr.rows[i].reps, st->arr.rows[i].mutes};
+        const uint16_t m = st->arr.rows[i].mutes;  // (the strips there were, then the tape; the shots' are at the end)
+        const uint8_t row[3] = {st->arr.rows[i].slot, st->arr.rows[i].reps, (uint8_t)((m & ((1 << OLD_STRIPS) - 1)) | (m >> SEQ_ARR_TAPE) << OLD_STRIPS)};
         put(w, row, 3);
     }
     put(w, &st->tape_muted, 1);
@@ -224,7 +237,7 @@ static void encode(Writer *w, const SaveState *st) {
     for (int i = 0; i < SEQ_SLOTS; i++) put_some(w, st->slots[i].again);  // ...and a lane's second hit on a step
     put(w, st->tape_tail, TAPE_TRACKS);  // what's on the tape
     for (int t = 0; t < TAPE_TRACKS; t++) {
-        const uint8_t on[3] = {st->tape_on[t].parts, st->tape_on[t].slot, st->tape_on[t].live};
+        const uint8_t on[3] = {tape_bits_out(st->tape_on[t].parts), st->tape_on[t].slot, tape_bits_out(st->tape_on[t].live)};
         put(w, on, 3);
     }
     for (int k = 0; k < PARTS; k++) {  // each part's take
@@ -233,6 +246,29 @@ static void encode(Writer *w, const SaveState *st) {
         put(w, &e->end, sizeof(float));
         put(w, &e->slices, 1);
         put(w, e->cut, sizeof(e->cut));
+    }
+    // The SHOTS: their strip, the rows they're silent in, the pads, and where
+    // each starts.
+    put(w, &st->mix[MIX_SHOTS].level, sizeof(float));
+    put(w, st->mix[MIX_SHOTS].knob, sizeof(float) * MIX_KNOBS);
+    uint32_t silent = 0;
+    _Static_assert(SEQ_ARR_ROWS <= 32, "a bit a row");
+    for (int i = 0; i < SEQ_ARR_ROWS; i++) silent |= (uint32_t)((st->arr.rows[i].mutes >> MIX_SHOTS) & 1u) << i;
+    put(w, &silent, 4);
+    for (int k = 0; k < SHOT_PADS; k++) {
+        const ShotPad *p = &st->shot[k];
+        put(w, p->name, sizeof(p->name));
+        put(w, &p->start, sizeof(float));
+        put(w, &p->end, sizeof(float));
+        put(w, &p->level, sizeof(float));
+        put(w, &p->tune, 1);
+        put(w, &p->over, 1);
+    }
+    for (int i = 0; i < SEQ_SLOTS; i++) {
+        uint32_t on[SEQ_STEPS_MAX];
+        for (int s = 0; s < SEQ_STEPS_MAX; s++) on[s] = st->slots[i].shots[s];
+        put_some(w, on);
+        put_some(w, st->slots[i].shot_late);
     }
 }
 
@@ -282,7 +318,9 @@ static void decode(Reader *r, SaveState *st, int version) {
     for (int k = 1; k < PARTS; k++) st->parts[k].sound = -1;  // older files: defaults
     st->part = 0;
     st->muted = 0;
-    for (int k = 0; k < MIX_STRIPS; k++) mixer_strip_default(&st->mix[k]);
+    for (int k = 0; k < OLD_STRIPS; k++) mixer_strip_default(&st->mix[k]);
+    mixer_shots_default(&st->mix[MIX_SHOTS]);
+    for (int k = 0; k < SHOT_PADS; k++) shot_pad_default(&st->shot[k]);
     st->solo = 0;
     for (int t = 0; t < TAPE_TRACKS; t++) st->tape_source[t] = TAPE_SRC_ALL, st->tape_on[t].slot = TAPE_ANY_SLOT;
     st->old_mic_macros = version < 10;
@@ -335,7 +373,7 @@ static void decode(Reader *r, SaveState *st, int version) {
         }
     }
     if (version >= 8) {
-        for (int k = 0; k < MIX_STRIPS; k++) {
+        for (int k = 0; k < OLD_STRIPS; k++) {
             get(r, &st->mix[k].level, sizeof(float));
             // Version 15 added the ECHO / VERB sends (the last two knobs);
             // older songs keep the full sends they effectively had.
@@ -370,7 +408,7 @@ static void decode(Reader *r, SaveState *st, int version) {
         for (int i = 0; i < SEQ_ARR_ROWS; i++) {
             uint8_t row[3];
             get(r, row, 3);
-            st->arr.rows[i] = (SeqArrRow){row[0], row[1], row[2]};
+            st->arr.rows[i] = (SeqArrRow){row[0], row[1], (uint16_t)((row[2] & ((1 << OLD_STRIPS) - 1)) | (row[2] >> OLD_STRIPS) << SEQ_ARR_TAPE)};
             if (i < st->arr.count && (row[0] >= SEQ_SLOTS || row[1] < 1 || row[1] > SEQ_ARR_REPS_MAX)) r->ok = false;
         }
         get(r, &st->tape_muted, 1);
@@ -460,7 +498,7 @@ static void decode(Reader *r, SaveState *st, int version) {
             for (int t = 0; t < TAPE_TRACKS; t++) {
                 uint8_t on[3];
                 get(r, on, 3);
-                st->tape_on[t] = (TapeLabel){on[0], on[1] < SEQ_SLOTS ? on[1] : TAPE_ANY_SLOT, on[2]};
+                st->tape_on[t] = (TapeLabel){tape_bits_in(on[0]), on[1] < SEQ_SLOTS ? on[1] : TAPE_ANY_SLOT, tape_bits_in(on[2])};
                 if (st->tape_tail[t] > TAPE_LOOP_MAX) st->tape_tail[t] = 0;
             }
         }
@@ -473,6 +511,33 @@ static void decode(Reader *r, SaveState *st, int version) {
                 get(r, &e->slices, 1);
                 get(r, e->cut, sizeof(e->cut));
                 sampler_edit_clamp(e);
+            }
+        }
+        if (r->ok && r->pos < r->n) {  // the SHOTS
+            MixStrip *m = &st->mix[MIX_SHOTS];
+            get(r, &m->level, sizeof(float));
+            get(r, m->knob, sizeof(float) * MIX_KNOBS);
+            if (!(m->level >= 0.0f && m->level <= 1.0f)) r->ok = false;
+            for (int i = 0; i < MIX_KNOBS; i++)
+                if (!(m->knob[i] >= 0.0f && m->knob[i] <= 1.0f)) r->ok = false;
+            uint32_t silent;
+            get(r, &silent, 4);
+            for (int i = 0; i < SEQ_ARR_ROWS; i++) st->arr.rows[i].mutes |= (uint16_t)(((silent >> i) & 1u) << MIX_SHOTS);
+            for (int k = 0; k < SHOT_PADS; k++) {
+                ShotPad *p = &st->shot[k];
+                get(r, p->name, sizeof(p->name));
+                get(r, &p->start, sizeof(float));
+                get(r, &p->end, sizeof(float));
+                get(r, &p->level, sizeof(float));
+                get(r, &p->tune, 1);
+                get(r, &p->over, 1);
+                shot_pad_clamp(p);
+            }
+            for (int i = 0; i < SEQ_SLOTS; i++) {
+                uint32_t on[SEQ_STEPS_MAX] = {0};
+                get_some(r, on);
+                for (int s = 0; s < SEQ_STEPS_MAX; s++) st->slots[i].shots[s] = (uint8_t)on[s];
+                get_some(r, st->slots[i].shot_late);
             }
         }
     }

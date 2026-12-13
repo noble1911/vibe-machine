@@ -94,7 +94,7 @@ static void draw(int kind, int seed, float x, float y, float size, uint32_t rgb,
     sh_eyes(x, ey, r, lx, ly, false, opaque(t->ink));
 }
 
-static int sound_motif(int sound) { return sound < 0 ? MO_CIRCLE : sound_get(sound)->motif; }
+static int sound_motif(int sound) { return sound == -2 ? MO_BOLT : sound < 0 ? MO_CIRCLE : sound_get(sound)->motif; }
 
 void critter(int kind, int seed, float x, float y, float size, uint32_t rgb, float energy, bool asleep) {
     const float sway = sinf(g_tick * (energy > 0 ? 0.15f : 0.05f) + seed);
@@ -108,8 +108,10 @@ void creature(int sound, float x, float y, float size, uint32_t rgb, bool lively
 }
 
 int track_sound(int track) {
-    return track == DRUMS ? -1 : track == g_app.part ? g_app.sound : g_app.parts[track].sound;
+    return track == SHOTS ? -2 : track == DRUMS ? -1 : track == g_app.part ? g_app.sound : g_app.parts[track].sound;
 }
+
+int track_motif(int track) { return sound_motif(track_sound(track)); }
 
 static void snore(float x, float y, float size, uint32_t rgb) {
     for (int k = 0; k < 2; k++) {

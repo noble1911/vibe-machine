@@ -23,6 +23,7 @@ guide tells you what each thing does.
 [Parts](#6-parts-three-instruments-at-once) ·
 [SYNTH](#7-the-synth-page-choosing-and-shaping-sounds) ·
 [Sampler](#8-the-sampler) ·
+[Shots](#shots-one-shots-and-vocals) ·
 [MIX](#9-the-mix-page-balancing-the-parts) ·
 [FX](#10-the-fx-page-performance-effects) ·
 [TAPE](#11-the-tape-page-recording-tracks) ·
@@ -50,7 +51,7 @@ this tutorial that explains it in depth.
    **drag along the third (hats)** to fill all 16.
    Press **START**. ([The SEQ page](#5-the-seq-page-making-beats))
 2. **Bass.** **SYNTH** → part **1** → the **SQUELCH** tile. Back on SEQ,
-   tap **ROLL** and draw a bass line in the low rows: tap to place a note,
+   tap **GRID** (it becomes **ROLL**) and draw a bass line in the low rows: tap to place a note,
    keep dragging right to make it longer. ([Piano roll](#the-piano-roll))
 3. **Chords.** In the roll's header tap part **2**; on SYNTH pick **JUNO**.
    Draw three notes stacked on the same step and stretch them across 4–8
@@ -288,7 +289,7 @@ in rolls and triplets as well as record them. The other settings show the usual
 16 steps. (The grid's synth row and its accents always go by the step: use the
 roll for faster notes.) Hits between the cells are drawn where they fall.
 
-**TIDY PART 1 NOW** and **TIDY THE DRUMS NOW** move what's in the pattern
+**TIDY PART 1**, **TIDY DRUMS** and **TIDY SHOTS** move what's in the pattern
 already onto the grid you've picked. So you can record with it OFF, hear it
 back, and tidy it afterwards if it needs it; hold **✕** to undo. **X** closes
 the sheet.
@@ -306,7 +307,9 @@ Along the bottom:
   **Hold** it to open the **SONG sheet** (below) and arrange a real song.
   The top screen says **SONG MODE** while it's on. **To go back to your
   patterns, tap one of A–H**, or tap **SONG** again.
-- **ROLL**: switches the grid to the piano roll (below).
+- **GRID / ROLL / SHOT**: what the page shows, and a tap goes to the next: the
+  grid, the [piano roll](#the-piano-roll), and the
+  [SHOTS' lanes](#shots-one-shots-and-vocals).
 - **BAR** (`1/2`): patterns can be **1, 2 or 4 bars** long. **Hold** BAR to
   change the current pattern's length: 1 → 2 → 4 → 1. Growing a pattern
   copies what's there into the new bars, ready for you to vary; shrinking
@@ -330,7 +333,7 @@ bottom. Each sticker is a pattern slot and how many bars it plays.
 - With a sticker picked, **tap a slot A–H** along the bottom to make it
   play that pattern.
 - With a sticker picked, the chips in the header are **who plays in it**:
-  parts **1 2 3**, the drums **D**, and each [tape track](#11-the-tape-page-recording-tracks)
+  parts **1 2 3**, the drums **D**, the [shots](#shots-one-shots-and-vocals) **S**, and each [tape track](#11-the-tape-page-recording-tracks)
   with something on it, **T1** to **T4**. Tap one to take it out (it's struck
   through) or put it back: for an intro without drums, or a breakdown with
   just the bass from the tape. On the stickers, a dot is a part that's out and
@@ -354,7 +357,7 @@ A typical pop shape with three patterns (A verse, B chorus, C a variation):
 
 ### The piano roll
 
-Tap **ROLL** (bottom row) to swap the grid for a **piano roll** of the same
+Tap **GRID** (bottom row) and it becomes **ROLL**: it swaps the grid for a **piano roll** of the same
 pattern: pitches up the side, steps across. Drums stay on the grid; this is
 where melodies, chords and long notes live.
 
@@ -458,7 +461,8 @@ two pages**. The last tile (**1/2 ▶**) turns the page; a dot on it means
 the sound playing is on the other page. Tap a tile to switch sound;
 **SELECT** cycles through them all too. Along the bottom: **EDIT** opens the
 sound's insides (see [EDIT](#edit-shaping-any-sound)), **KIT** the drum kit
-(see [the drum kit](#the-drum-kit)) and the **floppy** your saved sounds
+(see [the drum kit](#the-drum-kit)), **SHOTS** the one-shot pads (see
+[SHOTS](#shots-one-shots-and-vocals)) and the **floppy** your saved sounds
 (PRESETS).
 
 ### The creature pad
@@ -632,11 +636,64 @@ Up to v0.3.4 there were two sounds: MIC, with one sample for the whole song,
 and SAMPLE. Songs from then still open and sound the same: every part that was
 on MIC gets its own copy of that sample, and SAMPLE's are on the SAMPLER.
 
+The SAMPLER plays a sample across the keys. To just drop one in (a line of a
+vocal, a shout, a riser), don't spend a part on it: that's what the SHOTS are
+for.
+
+### SHOTS: one-shots and vocals
+
+The **SHOTS** are a track of their own, beside the three parts and the drums:
+**eight pads**, each with one sample that plays **once, to its end**, as it was
+recorded. Put one on a step and that's it: there's no note to hold, no part
+used up, and the pattern shows it as long as it sounds.
+
+**Putting a sample on a pad.** On **SYNTH**, tap **SHOTS** (bottom row). The
+pad area shows the eight pads, and **the eight keys play them**, buttons too.
+Tap a pad to pick it, then:
+
+- **REC**: hold it and sing or speak, for up to **8 seconds** (four bars at
+  120 BPM). Let go, and the silence around it is trimmed.
+- **LIB**: the same [sample library](#8-the-sampler) as the SAMPLER's: your own
+  WAVs, bars of the tape, and the parts' samples.
+- **SPLIT**: one long take in **2**, **4** or **8** pieces, cut at the gaps. The
+  first stays on this pad and the rest go on empty ones, so a verse becomes a
+  line a pad, to move about separately.
+- **NAME** it, or hold **WIPE** to empty the pad.
+- Drag **S** and **E** under the waveform to choose what plays, and tap the
+  waveform to hear it. It says how many bars that lasts at this tempo.
+- **TUNE** (±12 semitones; higher is faster too) and **LEVEL**.
+- **CUTS OTHERS**: starting this one stops the one that's playing, so two lines
+  never talk over each other. Tap it for **PLAYS OVER**: for shouts, risers and
+  harmonies on top.
+
+**Putting it in the pattern.** On **SEQ**, tap **GRID** / **ROLL** until it says
+**SHOT**. Each pad has a lane:
+
+- **Tap a lane** and the sample starts on that step. The block is as long as it
+  sounds; a dark edge means another one cuts it off there.
+- **Tap a block** to take it away, **drag** it to move it.
+- **Tap a lane's number** to hear it. Tapping an empty lane takes you to its pad.
+- A long one plays on into the next bar; with a longer pattern, **BAR** shows
+  you the rest. One that's longer than the whole pattern is cut off when it
+  comes round again.
+- Or **record** it: **●**, then play the pads with the keys.
+- **✕** empties the lanes only; hold it to undo.
+
+They have a strip on [MIX](#9-the-mix-page-balancing-the-parts) (with some echo
+and reverb to start with), a chip **S** on the
+[SONG sheet](#the-song-sheet-arranging), and can be
+[bounced](#bounce-turn-a-part-into-audio) to the tape. They're saved with the
+song, as `shot1.wav`…`shot8.wav` in its folder.
+
+**A vocal, start to finish:** record the verse onto pad 1, **SPLIT** it into 4,
+make the pattern 4 bars long (hold **BAR**), and tap each line into its lane
+where it should start.
+
 ### The drum kit
 
 ![The KIT view](images/kit.png)
 
-Tap **KIT** (bottom right of the sound tiles) and the pad shows the drums.
+Tap **KIT** (under the sound tiles) and the pad shows the drums.
 
 - **◀ name ▶** at the top steps through the **seven kits**: TR-808, TR-909,
   Linn 9000, MR-12, Tokyo Synthetics, Power and Percussion. The beat
@@ -662,14 +719,14 @@ The kit is saved with your song, including lanes playing your own samples
 
 ## 9. The MIX page: balancing the parts
 
-The MIX page (the faders icon) has a **channel strip** for each part and
-one for the drums. Every part plays through its own strip, so you can turn
+The MIX page (the faders icon) has a **channel strip** for each part, one
+for the drums and one for the [shots](#shots-one-shots-and-vocals). Every part plays through its own strip, so you can turn
 the bass down, crush the drums or push the lead to one side without
 touching anything else.
 
 A strip, top to bottom:
 
-- **Name sticker**: the part and its sound ("2 PLUCK"), or DRUMS. Tap a
+- **Name sticker**: the part and its sound ("2 PLUK"), DRUMS or SHOTS. Tap a
   part's sticker and the keys play that part. A small triangle marks the
   part you're on.
 - **Fader** (left): the strip's level. The little ticks are where it
@@ -697,7 +754,8 @@ A strip, top to bottom:
 Good to know:
 
 - MUTE here and holding a part sticker on the SYNTH page are the same
-  switch: either one turns it on or off. The drums can only be muted here.
+  switch: either one turns it on or off. The drums and the shots can only be
+  muted here.
 - There's **one echo and one reverb** for the whole song: each strip's ECHO
   and VERB knobs choose how much of that strip goes into them, and the
   SOUND page's ECHO and VERB sliders set how loud they come back. A new
@@ -846,7 +904,7 @@ to put something on it:
 [section 8](#8-the-sampler).)
 
 Next to each track's number is **what's on it**: **EMPTY**, **PART 1**, **D+2**
-(the drums and part 2), **ALL** or **TAKE** (something you played).
+(the drums and part 2; the shots are **S**), **ALL** or **TAKE** (something you played).
 
 ### Bounce: turn a part into audio
 
@@ -854,7 +912,7 @@ It frees the part to do something else, saves CPU, and gives you audio to
 scratch, reverse and sample.
 
 1. Tap **TOOLS**, then **A PART ONTO THE TAPE...**
-2. **WHAT**: any mix of part **1**, **2**, **3** and the **DRUM**s; each button is
+2. **WHAT**: any mix of part **1**, **2**, **3**, the drums (**DR**) and the shots (**SH**); each button is
    in or out (parts 1 and 2 with no drums, say). Or **ALL** of it.
 3. **ONTO**: the tape track. A bar under **T1** to **T4** means there's
    something on it already (the tracks on the left say what). Pick one of those
@@ -938,7 +996,7 @@ Wipe all four tracks and the tape takes the song's tempo afresh.
 
 ### Building a song layer by layer
 
-1. **TOOLS** → bounce the **DRUM**s onto track 1. They loop from the tape now.
+1. **TOOLS** → bounce the drums (**DR**) onto track 1. They loop from the tape now.
 2. Bounce part **1**, the bass, onto track 2 (or parts **1** and **2** together), or **MERGE** it with the drums on
    track 1 to save a track.
 3. Record yourself playing a melody over them onto track 3. Now you're free to
@@ -1091,8 +1149,8 @@ playing step jumps up. The label turns to the record colour when ● is on, and
 says whether it's waiting for play or recording; with the COUNT-IN on, it counts
 you in.
 
-Along the bottom, the seven tabs. Most pages also have the four tracks, the
-three parts and the DRUMS; the one you pick stays picked from tab to tab.
+Along the bottom, the seven tabs. Most pages also have the five tracks, the
+three parts, the DRUMS and the [SHOTS](#shots-one-shots-and-vocals); the one you pick stays picked from tab to tab.
 Turn the phone sideways and everything rearranges to fit.
 
 **Playing to people?** Tap the stage and it fills the screen, sideways,
@@ -1105,8 +1163,10 @@ play / stop and close for a moment. Back closes it too.
   just several fingers. **CHORDS** makes each pad a whole chord (what holding
   L does on the 3DS). **- OCTAVE +** moves the pads, the key's button opens
   the key, the scale and the ARP, and the arrows step through sounds. On the
-  DRUMS track the pads are the kit. Touch ● and play to record.
-- **PATTERN**: the drum grid, or a part's piano roll. Tap to add a note or
+  DRUMS track the pads are the kit, and on SHOTS they're your samples. Touch ●
+  and play to record.
+- **PATTERN**: the drum grid, a part's piano roll, or the SHOTS' lanes (tap: it
+  starts there; tap it again: gone; drag: it moves). Tap to add a note or
   take it away; drag right as you add one to make it longer. The pads along the
   bottom play the track, so you can record here too: ●, then play, and the grid
   follows the bars as you go (sideways, the pads come up when ● is on, in place
@@ -1137,7 +1197,12 @@ play / stop and close for a moment. Back closes it too.
   the wave: **SOUNDS** there has the other sounds. Each part has a
   [sample](#8-the-sampler) of its own, and **SAMPLES** there can copy another part's. The first
   time you touch RECORD, Android asks to let the app use the microphone;
-  allow it and touch RECORD again. On the DRUMS track this is the kit.
+  allow it and touch RECORD again. On the DRUMS track this is the kit, and on
+  SHOTS the eight pads: **RECORD** or pick from **SAMPLES**, **SPLIT...** a long take
+  over several, and touch its name to change it.
+
+  ![A vocal in pieces on the SHOTS track](images/phone-shots.png)
+
 - **FX**: **PAD** is the XY pad, **PUNCH** the sixteen punch-in effects;
   hold several at once, and play the keys under them too. **HOLD** keeps them on when you let go.
 - **MIX**: faders, MUTE and SOLO, and sliders for the track you pick.
@@ -1145,7 +1210,7 @@ play / stop and close for a moment. Back closes it too.
   Machine**.
 - **TAPE**: the [four-track](#11-the-tape-page-recording-tracks). Drag the tape
   to scrub. Under each track's number is what's on it, and which pattern it goes
-  with. **BOUNCE...** records any mix of the parts and the drums, or everything: tap
+  with. **BOUNCE...** records any mix of the parts, the drums and the shots, or everything: tap
   each one in or out, pick the tape track, and if there's something on it already, **MERGE** or **REPLACE**. It
   plays the pattern once, waits for the tail, and stops.
   **BAR > SAMPLE** saves the bar under the playhead and offers it to a part; **1:

@@ -93,7 +93,7 @@ typedef enum {
 #define SEQ_SLOT_PITCH 20
 #define SEQ_SONG_X 166
 #define SEQ_SONG_W 30
-#define SEQ_ROLL_X 199
+#define SEQ_ROLL_X 199       // GRID, ROLL, SHOTS: tap for the next
 #define SEQ_ROLL_W 30
 #define SEQ_BAR_X 232       // BAR: which bar is on screen (tap) / the length (hold)
 #define SEQ_BAR_W 36
@@ -121,15 +121,21 @@ typedef enum {
 #define ROLL_PART_W 16
 #define ROLL_PART_PITCH 18
 
+// SEQ page, SHOTS view: a lane for each pad; its number on the left, then the
+// bar's 16 steps.
+#define LANE_Y 27
+#define LANE_PITCH 14
+#define LANE_H 13
+
 // SEQ page, SONG sheet (hold SONG): the arrangement as stickers, 8 x 4.
 #define ARR_HEAD_Y 26
 #define ARR_HEAD_H 15
 #define ARR_END_X 4
 #define ARR_END_W 50
-#define ARR_MUTE_X0 115   // who plays in the picked row: the parts, the drums, the tape's tracks
-#define ARR_MUTE_W 16
-#define ARR_MUTE_PITCH 17
-#define ARR_WHO (PARTS + 1 + TAPE_TRACKS)
+#define ARR_MUTE_X0 115   // who plays in the picked row: the parts, the drums, the shots, the tape's tracks
+#define ARR_MUTE_W 15
+#define ARR_MUTE_PITCH 15.8f
+#define ARR_WHO (SEQ_ARR_TAPE + TAPE_TRACKS)
 #define ARR_DEL_X 258
 #define ARR_DEL_W 34
 #define ARR_X0 4
@@ -144,7 +150,7 @@ typedef enum {
     ARR_HIT_END,
     ARR_HIT_DEL,
     ARR_HIT_CLOSE,
-    ARR_HIT_MUTE,                // + part (PARTS = drums; SEQ_ARR_TAPE + t: a tape track)
+    ARR_HIT_MUTE,                // + part (PARTS = drums, then the shots; SEQ_ARR_TAPE + t: a tape track)
     ARR_HIT_CELL = ARR_HIT_MUTE + ARR_WHO,  // + row
 } ArrHit;
 
@@ -171,7 +177,7 @@ typedef enum {
 #define GRV_PITCH_Y 16
 typedef enum { GRV_HIT_NONE = -1, GRV_HIT_CLOSE, GRV_HIT_SOUND, GRV_HIT_PREV, GRV_HIT_NEXT, GRV_HIT_BPM, GRV_HIT_ROW } GrooveHit;
 // The QUANTIZE sheet: a chip for each SeqQuantize, and what's there already
-// moved onto the grid (this part's notes, the drums).
+// moved onto the grid (this part's notes, the drums, the shots).
 #define QNT_X0 4
 #define QNT_W 41
 #define QNT_PITCH 45
@@ -179,9 +185,9 @@ typedef enum { GRV_HIT_NONE = -1, GRV_HIT_CLOSE, GRV_HIT_SOUND, GRV_HIT_PREV, GR
 #define QNT_H 20
 #define QNT_TIDY_Y 108
 #define QNT_TIDY_H 20
-#define QNT_TIDY_W 152
-#define QNT_TIDY_PITCH 157
-typedef enum { QNT_HIT_NONE = -1, QNT_HIT_CLOSE, QNT_HIT_PART, QNT_HIT_DRUMS, QNT_HIT_GRID } QuantHit;
+#define QNT_TIDY_W 100
+#define QNT_TIDY_PITCH 105
+typedef enum { QNT_HIT_NONE = -1, QNT_HIT_CLOSE, QNT_HIT_PART, QNT_HIT_DRUMS, QNT_HIT_SHOTS, QNT_HIT_GRID } QuantHit;
 
 // SYNTH page: part stickers in the tab row (tap: pick, hold: mute).
 #define PART_TAB_X0 136
@@ -197,14 +203,17 @@ typedef enum { QNT_HIT_NONE = -1, QNT_HIT_CLOSE, QNT_HIT_PART, QNT_HIT_DRUMS, QN
 #define SYN_TILE_H 17
 #define SYN_TILE_PITCH_X 52
 #define SYN_TILE_PITCH_Y 19
-#define SYN_TILE_ROWS 6      // a page: SOUNDS_PER_PAGE sounds + the PAGE tile; then EDIT | KIT | PRESET
+#define SYN_TILE_ROWS 6      // a page: SOUNDS_PER_PAGE sounds + the PAGE tile; then EDIT | KIT | SHOTS | PRESET
 #define SYN_EDIT_Y (SYN_TILE_Y0 + SYN_TILE_ROWS * SYN_TILE_PITCH_Y)
-#define SYN_EDIT_W 32                    // EDIT, KIT and PRESET share the bottom row
-#define SYN_KIT_X (SYN_TILE_X0 + 34)
-#define SYN_PRESET_X (SYN_TILE_X0 + 68)
-#define SYN_PRESET_W 33
+#define SYN_EDIT_W 26                    // EDIT, KIT, SHOTS and PRESET share the bottom row
+#define SYN_KIT_X (SYN_TILE_X0 + 28)
+#define SYN_KIT_W 20
+#define SYN_SHOTS_X (SYN_TILE_X0 + 50)
+#define SYN_SHOTS_W 31
+#define SYN_PRESET_X (SYN_TILE_X0 + 83)
+#define SYN_PRESET_W 18
 #define SYN_PAGE_SLOT SOUNDS_PER_PAGE    // the tile after a page's sounds turns the page
-typedef enum { SYN_HIT_NONE = -1, SYN_HIT_PRESETS, SYN_HIT_EDIT, SYN_HIT_KIT, SYN_HIT_PAGE } SynHit;
+typedef enum { SYN_HIT_NONE = -1, SYN_HIT_PRESETS, SYN_HIT_EDIT, SYN_HIT_KIT, SYN_HIT_SHOTS, SYN_HIT_PAGE } SynHit;
 int ui_sound_pages(void);
 
 // KIT view (in the SYNTH pad): the kit along the top (◀ name ▶), the eight
@@ -241,6 +250,41 @@ typedef enum {
 } KitHit;
 int ui_hit_kit(int x, int y);
 float ui_kit_slider(int x, int x0);  // 0..1 along a KIT slider
+
+// SHOTS view (in the SYNTH pad): the eight pads (tap: pick and hear); the
+// picked one's sample with START and END to drag; TUNE, LEVEL, and whether it
+// cuts the others off. REC, LIB, SPLIT, NAME and WIPE along the top.
+#define SHT_HEAD_Y 29
+#define SHT_HEAD_H 15
+#define SHT_BTN_X0 114
+#define SHT_BTN_PITCH 40
+#define SHT_BTN_W 37
+#define SHT_PAD_X0 114
+#define SHT_PAD_Y0 48
+#define SHT_PAD_W 47
+#define SHT_PAD_H 16
+#define SHT_PAD_PITCH_X 50
+#define SHT_PAD_PITCH_Y 19
+#define SHT_WAVE_X 118
+#define SHT_WAVE_Y 89
+#define SHT_WAVE_W 190
+#define SHT_WAVE_H 36
+#define SHT_GRIP_H 11
+#define SHT_LOW_Y 142
+#define SHT_LOW_H 13
+#define SHT_TUNE_X 114
+#define SHT_LEVEL_X 183
+#define SHT_SLIDER_W 65
+#define SHT_OVER_X 252
+#define SHT_OVER_W 58
+typedef enum {
+    SHT_HIT_NONE = -1, SHT_HIT_REC, SHT_HIT_LIB, SHT_HIT_SPLIT, SHT_HIT_NAME, SHT_HIT_WIPE, SHT_HIT_WAVE, SHT_HIT_TUNE,
+    SHT_HIT_LEVEL, SHT_HIT_OVER, SHT_HIT_PAD  // + pad
+} ShtHit;
+int ui_hit_shots(int x, int y);
+float ui_shots_pos(int x);             // position along the sample, 0..1
+float ui_shots_slider(int x, int x0);  // 0..1 along TUNE or LEVEL
+int ui_hit_lane(int x, int y);         // SEQ page, SHOTS view: the pad whose lane it is, or -1
 // EDIT view (in place of the pad): four sub-pages and RESET in its header,
 // the page's controls below.
 #define ED_TAB_X0 114
@@ -387,6 +431,8 @@ typedef enum {
 #define TAPE_TOOL_PITCH 37
 #define TAPE_TOOL_W 34
 #define TAPE_TOOL_Y 31
+#define BNC_WHAT_PITCH 31    // (the bounce sheet's first row has six)
+#define BNC_WHAT_W 28
 #define TAPE_TOOL_ROW 24
 #define TAPE_TOOL_H 19
 #define BNC_MERGE_W 58       // the bounce sheet's last row
@@ -407,20 +453,20 @@ typedef enum {
 #define TAPE_SPEED_Y 136
 #define TAPE_SPEED_H 22
 
-// MIX page: four channel strips (parts 1-3, drums). Each: a name sticker
+// MIX page: five channel strips (parts 1-3, drums, shots). Each: a name sticker
 // (tap: play that part), a fader with its meter inside, four knobs in two
 // rows (DRIVE CRUSH / TONE PAN; drag up and down), then MUTE and SOLO.
-#define MIX_X0 4
-#define MIX_W 75
-#define MIX_PITCH 79
+#define MIX_X0 3
+#define MIX_W 60
+#define MIX_PITCH 63
 #define MIX_HEAD_Y 25
 #define MIX_HEAD_H 17
-#define MIX_FADER_DX 3      // from the strip's left edge
-#define MIX_FADER_W 24
+#define MIX_FADER_DX 2      // from the strip's left edge
+#define MIX_FADER_W 18
 #define MIX_FADER_Y 47
 #define MIX_FADER_H 90
-#define MIX_KNOB_DX0 42     // knob centres, from the strip's left edge
-#define MIX_KNOB_DX1 65
+#define MIX_KNOB_DX0 32     // knob centres, from the strip's left edge
+#define MIX_KNOB_DX1 51
 #define MIX_KNOB_Y0 58      // three rows: DRV CRSH / ECHO VERB / TONE PAN
 #define MIX_KNOB_PITCH_Y 30
 // Where each MixKnob sits: its column (0, 1) and row (0..2).
@@ -430,12 +476,12 @@ static inline int mix_knob_at(int row, int col) { return row == 0 ? col : row ==
 // (Plain expressions, so the story build's script can use them as constants.)
 #define MIX_KNOB_X(knob) (((knob) & 1) ? MIX_KNOB_DX1 : MIX_KNOB_DX0)
 #define MIX_KNOB_Y(knob) (MIX_KNOB_Y0 + ((knob) < 2 ? 0 : (knob) < 4 ? 2 : 1) * MIX_KNOB_PITCH_Y)
-#define MIX_KNOB_R 8
+#define MIX_KNOB_R 6.5f
 #define MIX_BTN_Y 142
 #define MIX_BTN_H 19
-#define MIX_MUTE_DX 3
-#define MIX_SOLO_DX 39
-#define MIX_BTN_W 33
+#define MIX_MUTE_DX 1
+#define MIX_SOLO_DX 31
+#define MIX_BTN_W 27
 #define MIX_KNOB_DRAG 90.0f  // pixels of drag for the whole knob range
 #define MIXDOWN_X 222        // MIXDOWN sticker, in the tab row of the MIX page
 #define MIXDOWN_W 94
@@ -632,7 +678,7 @@ enum {
     BNC_HIT_MERGE,
     BNC_HIT_REPLACE,
     BNC_HIT_GO,
-    BNC_HIT_WHAT,  // + part 0..2, MIX_DRUMS, then everything
+    BNC_HIT_WHAT,  // + part 0..2, MIX_DRUMS, MIX_SHOTS, then everything
     BNC_HIT_ONTO = BNC_HIT_WHAT + MIX_STRIPS + 1,  // + track
 };
 int ui_hit_bounce(int x, int y);

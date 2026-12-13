@@ -4,10 +4,15 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "shots.h"
+
+// The longest take: a SHOTS pad's (a part's SAMPLER takes half of it).
+#define MIC_MAX_FRAMES SHOT_MAX_FRAMES
+
 bool mic_init(void);  // false if the mic service is unavailable
 void mic_exit(void);
 
-void mic_start(void);
+void mic_start(int max_frames);  // (up to MIC_MAX_FRAMES)
 // Pull in whatever the mic has captured since the last call. Returns false
 // once the take is full (the caller should stop).
 bool mic_poll(void);

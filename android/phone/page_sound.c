@@ -506,6 +506,10 @@ static void kit_page(R r) {
 void page_sound(R r) {
     const Theme *t = ui_theme();
     track_row(&r);
+    if (g_phone.track == SHOTS) {
+        shots_sound(r);
+        return;
+    }
     if (g_phone.track == DRUMS) {
         kit_page(r);
         return;

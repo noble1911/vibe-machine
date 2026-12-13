@@ -80,6 +80,10 @@ typedef struct {
     // A lane can hit twice in a step (a 1/32 roll, triplets): where the second
     // one comes, the same way; 0 is none (it's after the first).
     uint32_t again[SEQ_STEPS_MAX];
+    // The SHOTS track: bit n = pad n starts on this step, and how far into it
+    // (as `late`).
+    uint8_t shots[SEQ_STEPS_MAX];
+    uint32_t shot_late[SEQ_STEPS_MAX];
 } SeqPattern;
 static inline int seq_drum_late(const SeqPattern *p, int step, int lane) { return (int)((p->late[step] >> (4 * lane)) & 15u); }
 static inline int seq_drum_again(const SeqPattern *p, int step, int lane) { return (int)((p->again[step] >> (4 * lane)) & 15u); }
@@ -109,9 +113,9 @@ static inline int seq_bars(const SeqPattern *p) { return seq_len(p) / SEQ_STEPS;
 typedef struct {
     uint8_t slot;   // 0..SEQ_SLOTS-1
     uint8_t reps;   // 1..SEQ_ARR_REPS_MAX bars
-    uint8_t mutes;  // bit n = part n silent in this row; bit PARTS = the drums; bit SEQ_ARR_TAPE + t = tape track t
+    uint16_t mutes;  // bit n = part n silent in this row; bit PARTS = the drums, PARTS + 1 = the shots; bit SEQ_ARR_TAPE + t = tape track t
 } SeqArrRow;
-#define SEQ_ARR_TAPE 4
+#define SEQ_ARR_TAPE 5
 typedef struct {
     uint8_t count;
     bool loop;      // at the end: start again (true) or stop (false)
@@ -129,7 +133,7 @@ typedef struct {
     bool song;       // chain the non-empty slots in order
     float swing;     // 0..SEQ_SWING_MAX
     uint8_t used;    // bit n = slot n has something in it
-    uint8_t muted;   // bit n = part n is muted; bit PARTS = the drums
+    uint8_t muted;   // bit n = part n is muted; bit PARTS = the drums, PARTS + 1 = the shots
     uint8_t muted_by_hand;  // ...those muted with seq_set_part_mute...
     uint8_t taped;   // ...and those the tape plays instead (but not in a song with rows: they say)
     int arr_row;     // arrangement row playing (SONG mode with an arrangement), else -1
@@ -152,7 +156,8 @@ typedef struct {
     uint8_t octaves;  // 1 or 2
 } SeqArp;
 
-// velocity 0 means note-off. `synth` is SYNTH_DRUMS or part_synth(part).
+// velocity 0 means note-off. `synth` is SYNTH_DRUMS, part_synth(part) or
+// SYNTH_SHOTS (the note is the pad; SHOTS_ALL goes off when the music is stopped).
 typedef void (*SeqNoteFn)(int synth, int note, float velocity);
 
 void seq_init(SeqNoteFn out);
@@ -191,7 +196,7 @@ void seq_set_swing(float swing);
 void seq_set_song(bool on);
 void seq_set_arrangement(const SeqArrangement *a);
 void seq_get_arrangement(SeqArrangement *out);
-void seq_set_part_mute(int part, bool muted);  // part PARTS = the drums
+void seq_set_part_mute(int part, bool muted);  // part PARTS = the drums, PARTS + 1 = the shots
 // What the tape does in each pattern: the parts (same bits) it plays in place
 // of the live ones, and the tracks (bit t) that keep out of it. In a song the
 // rows say that for themselves.
@@ -224,6 +229,10 @@ void seq_set_drum(int step, int lane, bool on);
 // The same anywhere: a hit at `pos` (in SEQ_SUBs), and none from `from` up to `to`.
 void seq_put_drum(int pos, int lane);
 void seq_take_drums(int from, int to, int lane);
+// The SHOTS: pad `pad` starts at `pos` (in SEQ_SUBs); and those that start from
+// `from` up to `to` go. A pad starts once in a step.
+void seq_put_shot(int pos, int pad);
+void seq_take_shots(int from, int to, int pad);
 void seq_set_accent(int step, bool on);
 // The grid's synth row for one part: replace whatever that part starts on
 // `step` with `note` (one step long), or clear it (note NULL or count 0).
@@ -256,7 +265,7 @@ void seq_set_part_pattern(int part, const SeqPattern *p);
 
 // QUANTIZE (a SeqQuantize; 1/16 to start with): where live recording puts
 // things. And the same for what's in the current slot already: `part`'s notes,
-// or (PARTS) the drums, move to the nearest place on the grid (OFF: nothing).
+// or (PARTS) the drums, or (PARTS + 1) the shots, move to the nearest place on the grid (OFF: nothing).
 void seq_set_quantize(int q);
 int seq_quantize(void);
 void seq_quantize_part(int part, int q);
@@ -272,6 +281,7 @@ void seq_quantize_part(int part, int q);
 void seq_set_latency(int frames);
 void seq_set_input_delay(int frames);
 void seq_record_drum(int lane);
+void seq_record_shot(int pad);
 void seq_record_synth(int part, const SeqNote *note);
 void seq_record_release(int part, const SeqNote *note);
 

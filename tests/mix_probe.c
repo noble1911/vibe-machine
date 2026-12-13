@@ -9,6 +9,7 @@
 #include "amy.h"
 #include "mixer.h"
 #include "mix_setup.h"
+#include "shots.h"
 #include "sounds.h"
 
 #define BLOCKS(s) ((int)((s) * AMY_SAMPLE_RATE / AMY_BLOCK_SIZE))
@@ -390,6 +391,38 @@ int main(void) {
     mix_echo(0.0f);
     mix_verb(0.0f);
     render(1.0);
+
+    {   // The SHOTS: through their own strip, about as loud as the SAMPLER playing the same.
+        static int16_t d[SAMPLER_RATE];
+        for (int i = 0; i < SAMPLER_RATE; i++) d[i] = (int16_t)(29000 * sinf(i * 6.28318f * 261.63f / SAMPLER_RATE));
+        ShotPad p;
+        shot_pad_default(&p);
+        shots_set(0, &p);
+        shots_swap(0, d, SAMPLER_RATE);
+        shots_play(0, 1.0f, 1);
+        Measure shot = render(0.6);
+        check("SHOTS come out of their strip only", shot.peak[MIX_SHOTS] > 0.01f && shot.peak[0] + shot.peak[1] + shot.peak[2] + shot.peak[MIX_DRUMS] < 0.001f,
+              "%.3f, others %.3f", shot.peak[MIX_SHOTS], shot.peak[0] + shot.peak[1] + shot.peak[2] + shot.peak[MIX_DRUMS]);
+        int s = 0;
+        while (strcmp(sound_get(s)->name, "SAMPLER")) s++;
+        memcpy(pcm_load((uint16_t)sampler_preset(0), SAMPLER_RATE, SAMPLER_RATE, 1, 60.0f, 0, 0), d, sizeof(d));
+        load(0, s);
+        const Measure smp = play(part_synth(0), 60, 0.6);
+        check("...as loud as the SAMPLER, give or take", fabs(db(mono(&shot), mono(&smp))) < 4, "%+.1f dB (%.4f)", db(mono(&shot), mono(&smp)), mono(&shot));
+        s_strip[MIX_SHOTS].knob[MIX_PAN] = 0.0f;
+        s_strip[MIX_SHOTS].knob[MIX_TONE] = 0.1f;
+        apply(MIX_SHOTS, true);
+        shots_play(0, 1.0f, 1);
+        render(0.1);
+        const Measure left = render(0.4);
+        check("...panned and toned like any strip", left.rms[1] < left.rms[0] * 0.01 && left.rms[0] > 0, "L %.4f R %.4f", left.rms[0], left.rms[1]);
+        apply(MIX_SHOTS, false);
+        shots_play(0, 1.0f, 1);
+        render(0.1);
+        const Measure off = render(0.4);
+        check("...and muted", mono(&off) < 1e-4, "%.5f %.0f", mono(&off), 0);
+        shots_swap(0, NULL, 0);
+    }
 
     // How high the meters go for a loud part, so the UI can scale them.
     s_strip[1].level = 1.0f;

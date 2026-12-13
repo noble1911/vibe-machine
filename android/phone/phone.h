@@ -17,10 +17,11 @@ bool phone_back(void);     // Android's back button; false: leave the app
 
 typedef enum { TAB_PLAY, TAB_PATTERN, TAB_SOUND, TAB_FX, TAB_MIX, TAB_TAPE, TAB_SONGS, TABS } Tab;
 
-// The track being worked on: a part, or the drums. Play, Pattern and Sound
+// The track being worked on: a part, the drums, or the shots. Play, Pattern and Sound
 // all follow it.
-#define TRACKS (PARTS + 1)
+#define TRACKS (PARTS + 2)
 #define DRUMS PARTS
+#define SHOTS (PARTS + 1)
 typedef struct {
     Tab tab;
     int track;
@@ -47,14 +48,22 @@ void creatures_step(void);  // once a frame
 void creature(int sound, float x, float y, float size, uint32_t rgb, bool lively);
 void track_creature(int track, float x, float y, float size, uint32_t rgb);  // ...a track's: hops to its notes, asleep when muted
 void critter(int kind, int seed, float x, float y, float size, uint32_t rgb, float energy, bool asleep);  // ...any MotifKind, energy 0..1
-void band(float x, float w, float feet, float size);  // all four tracks' in a row
+int track_motif(int track);
+void band(float x, float w, float feet, float size);  // all the tracks' in a row
 void nobody(R r, const char *why);  // an empty list: one asleep, and what would fill it
 void drum_shape(int lane, float x, float y, float size, uint32_t rgb);  // the lane's shape, on its pad and wherever it's named (page_play.c)
 int drum_motif(int lane);
-int track_sound(int track);  // -1: the drums
+int track_sound(int track);  // -1: the drums, -2: the shots
 void phone_scene(R r);  // the theme's scene and the waveform, filling r
 bool phone_awake(void);  // KEEP SCREEN ON
 void phone_set_awake(bool on);
+
+// The SHOTS track (page_shots.c): what PLAY, PATTERN and SOUND show for it.
+void shots_strip(R r);
+void shots_pads(R r);
+void shots_grid(R r, int first, int n);
+void shots_overview(R i);
+void shots_sound(R r);
 
 // The row of track stickers: in the top bar when there's room (landscape),
 // else off the top of *r.
@@ -72,8 +81,9 @@ void sheet_open(SheetFn draw, float w, float h, const char *title);
 void sheet_close(void);
 bool sheet_shown(void);
 // The library, as a sheet: WAVs, and the other parts' takes (LOAD puts one on
-// the current part's SAMPLER), or saved sounds (to the current part).
-typedef enum { LIB_SAMPLES, LIB_SOUNDS } LibKind;
+// the current part's SAMPLER, or on the picked SHOTS pad), or saved sounds (to
+// the current part).
+typedef enum { LIB_SAMPLES, LIB_SOUNDS, LIB_SHOT } LibKind;
 void library_open(LibKind kind);
 void ask(const char *question, const char *yes, void (*fn)(void));
 void ask_text(const char *title, const char *initial, void (*done)(const char *text));

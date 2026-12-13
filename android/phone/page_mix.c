@@ -21,7 +21,7 @@ static void strip(R r, int k) {
     const uint32_t face = k == MASTER ? hue(4) : track_rgb(k);
     char name[20];
     if (k == MASTER) snprintf(name, sizeof(name), "MASTER");
-    else if (k == MIX_DRUMS) snprintf(name, sizeof(name), "DRUMS");
+    else if (k >= MIX_DRUMS) snprintf(name, sizeof(name), "%s", strip_name(k));
     else snprintf(name, sizeof(name), "%d %s", k + 1, sound_get(k == g_app.part ? g_app.sound : g_app.parts[k].sound)->name);
     if (button_now(ID(k), cut_top(&r, 40, 4), face, on, name)) {
         s_master = k == MASTER;
@@ -98,7 +98,7 @@ static void knobs(R r) {
 void page_mix(R r) {
     char label[40];
     if (s_master) snprintf(label, sizeof(label), "MASTER");
-    else if (g_phone.track == DRUMS) snprintf(label, sizeof(label), "DRUMS");
+    else if (g_phone.track >= DRUMS) snprintf(label, sizeof(label), "%s", strip_name(g_phone.track));
     else snprintf(label, sizeof(label), "TRACK %d: %s", g_phone.track + 1, sound_get(g_app.sound)->name);
     if (g_phone.wide) {
         track_row(&r);
@@ -110,5 +110,5 @@ void page_mix(R r) {
         knobs(section_bottom(&r, 3 * 44, label));
         r = panel(r, "LEVELS");
     }
-    for (int k = 0; k <= MASTER; k++) strip(col(r, MASTER + 1, k, GAP), k);
+    for (int k = 0; k <= MASTER; k++) strip(col(r, MASTER + 1, k, 4), k);
 }

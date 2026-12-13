@@ -135,6 +135,11 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 
 ## Log
 
+- 2026-12-13: from the user: a vocal one-shot costs a whole part, and is hard to
+  put down. The SHOTS are a fifth track on both: `source/shots.c` plays them
+  outside AMY and mixes them into bus `MIX_SHOTS`; the actions are `shot_*()` in
+  `core.c`, the phone's page `page_shots.c`, the 3DS's `draw_lanes()` and
+  `draw_shots_view()`. Not measured on a 3DS yet.
 - 2026-12-13: from the user: "you can't have 2" MIC sounds. MIC (one take for
   the song) and SAMPLE (one a part, but no editor) are now the SAMPLER: a take,
   START / END and CHOP for each part, and the library lists the other parts'

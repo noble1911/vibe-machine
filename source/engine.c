@@ -7,6 +7,7 @@
 #include "amy.h"
 #include "amy_split.h"
 #include "mixer.h"
+#include "shots.h"
 #include "sampler.h"
 #include "drums.h"
 #include "sounds.h"
@@ -379,6 +380,27 @@ bool engine_load_drum_sample(int lane, const int16_t *data, int frames, int rate
     return ram != NULL;
 }
 
+bool engine_load_shot(int pad, const int16_t *data, int frames) {
+    int16_t *copy = NULL;
+    if (frames > SHOT_MAX_FRAMES) frames = SHOT_MAX_FRAMES;
+    if (data && frames > 0) {
+        copy = malloc((size_t)frames * sizeof(int16_t));  // (outside the lock: it can be 256 KB)
+        if (!copy) return false;
+        memcpy(copy, data, (size_t)frames * sizeof(int16_t));
+    }
+    amy_enter();
+    int16_t *was = shots_swap(pad, copy, copy ? frames : 0);
+    amy_leave();
+    free(was);
+    return true;
+}
+
+void engine_set_shot(int pad, const struct ShotPad *p) {
+    amy_enter();
+    shots_set(pad, p);
+    amy_leave();
+}
+
 // AMY's Gamma9001 drum banks, read whole from romfs into memory it keeps
 // pointing at for good.
 static void load_drum_banks(void) {
@@ -404,6 +426,12 @@ void engine_note_on(int synth, int note, float velocity) {
         drum_hit(note, velocity);
         return;
     }
+    if (synth == SYNTH_SHOTS) {  // (AMY's notes are heard from the next block on: with them)
+        amy_enter();
+        shots_play(note, velocity, 1);
+        amy_leave();
+        return;
+    }
     amy_event e = amy_default_event();
     e.synth = (uint8_t)synth;
     sampler_note(&e, synth, note);
@@ -413,6 +441,13 @@ void engine_note_on(int synth, int note, float velocity) {
 
 void engine_note_off(int synth, int note) {
     if (synth == SYNTH_DRUMS) return;  // drums are one-shots: they play to their end
+    if (synth == SYNTH_SHOTS) {
+        if (note != SHOTS_ALL) return;  // (so are these)
+        amy_enter();
+        shots_stop();
+        amy_leave();
+        return;
+    }
     amy_event e = amy_default_event();
     e.synth = (uint8_t)synth;
     sampler_note(&e, synth, note);

@@ -8,15 +8,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "sampler.h"
-
 #define RING_SIZE 0x30000
 
 static u8 *s_ring;
 static u32 s_ring_data, s_ring_pos;
 static bool s_ok, s_recording;
-static int16_t s_take[SAMPLER_MAX_FRAMES];
-static int s_frames;
+static int16_t s_take[MIC_MAX_FRAMES];
+static int s_frames, s_max;
 static float s_level;
 
 bool mic_init(void) {
@@ -40,8 +38,9 @@ void mic_exit(void) {
     s_ok = false;
 }
 
-void mic_start(void) {
+void mic_start(int max_frames) {
     if (!s_ok || s_recording) return;
+    s_max = max_frames < MIC_MAX_FRAMES ? max_frames : MIC_MAX_FRAMES;
     s_frames = 0;
     s_level = 0.0f;
     s_ring_pos = 0;
@@ -53,7 +52,7 @@ bool mic_poll(void) {
     if (!s_recording) return false;
     u32 end = micGetLastSampleOffset() & ~1u;  // whole 16-bit samples only
     int peak = 0;
-    while (s_ring_pos != end && s_frames < SAMPLER_MAX_FRAMES) {
+    while (s_ring_pos != end && s_frames < s_max) {
         int16_t v;
         memcpy(&v, s_ring + s_ring_pos, 2);
         s_take[s_frames++] = v;
@@ -62,7 +61,7 @@ bool mic_poll(void) {
     }
     float lvl = peak / 32768.0f;
     s_level = lvl > s_level ? lvl : s_level * 0.85f;
-    return s_frames < SAMPLER_MAX_FRAMES;
+    return s_frames < s_max;
 }
 
 int16_t *mic_stop(int *frames) {

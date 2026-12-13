@@ -43,14 +43,13 @@ static void track_head(R r, int k) {
 static void rider(int k, float x, float y, float size) {
     const TapeStatus *tp = &g_app.tape;
     const int parts = g_app.tape_on[k].parts;
-    int who = DRUMS;
+    int who = (parts >> SHOTS) & 1 ? SHOTS : DRUMS;
     for (int p = PARTS - 1; p >= 0; p--)
         if ((parts >> p) & 1) who = p;
     if ((parts >> DRUMS) & 1) who = DRUMS;
-    const int sound = track_sound(who);
     const bool asleep = tp->muted[k] || !tp->playing;
     const float e = asleep ? 0 : fminf(1, 2 * tape_peak(k, (int)(tp->seconds * TAPE_RATE / TAPE_PEAK_BLOCK)));
-    critter(sound < 0 ? MO_CIRCLE : sound_get(sound)->motif, sound + 1, x, y, size, hue(k), e, asleep);
+    critter(track_motif(who), track_sound(who) + 1, x, y, size, hue(k), e, asleep);
 }
 
 static void lanes(R r) {
@@ -191,7 +190,7 @@ static void bounce_going(R r) {
     for (int k = MIX_STRIPS - 1; k >= 0; k--)
         if ((src >> k) & 1) rgb = track_rgb(k);
     const u32 ink = opaque(t->on_bg);
-    char line[48], name[24];
+    char line[48], name[32];
     bounce_name(src, name, sizeof(name));
     snprintf(line, sizeof(line), "%s > TAPE %d", name, g_app.bounce_track + 1);
     text(r.x + r.w / 2, cut_top(&r, 30, 8).y + 15, 22, ink, CENTER, r.w, line);
@@ -213,12 +212,12 @@ static void bounce_sheet(R r) {
     const int src = g_app.bounce_src, track = g_app.bounce_track;
     const R foot = cut_bottom(&r, 48, 10);
     R what = wide ? cut_left(&r, r.w * 0.4f, 14) : cut_top(&r, 18 + 42 * 2 + 4, 12);
-    char line[64], name[24];
+    char line[80], name[32];
     snprintf(line, sizeof(line), "1. RECORD FROM PATTERN %c: ANY MIX OF THESE", 'A' + g_app.seq.slot);
     label_at(cut_top(&what, 14, 4), line);
     for (int k = 0; k <= MIX_STRIPS; k++) {
         const bool all = k == MIX_STRIPS, on = src & (all ? TAPE_HAS_MIX : 1 << k);
-        const R c = k < PARTS ? col(row(what, 2, 0, 4), PARTS, k, 4) : col(row(what, 2, 1, 4), 2, k - PARTS, 4);
+        const R c = k < PARTS ? col(row(what, 2, 0, 4), PARTS, k, 4) : col(row(what, 2, 1, 4), MIX_STRIPS + 1 - PARTS, k - PARTS, 4);
         const uint32_t rgb = all ? hue(4) : track_rgb(k);
         if (all ? button(ID(k), c, rgb, on, "EVERYTHING") : creature_button(ID(k), c, rgb, on, 0, k, strip_name(k))) bounce_pick(k);
         const bool none = bounce_empty(all ? TAPE_HAS_MIX : 1 << k);
