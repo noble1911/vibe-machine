@@ -1128,7 +1128,8 @@ play / stop and close for a moment. Back closes it too.
   draw its wave), with a row of keys under it to hear what you're doing.
   **SHAPE**, **FILTER**, **LFO** and **VOICE** are the 3DS's
   [EDIT](#edit-shaping-any-sound) sheets. **SAVED** keeps sounds and
-  brings them back. **MIC** is the [sampler](#8-the-sampler-mic): the first
+  brings them back. **MIC** and **DRAW** take the whole page, to leave room for
+  the wave: **SOUNDS** there has the other sounds. **MIC** is the [sampler](#8-the-sampler-mic): the first
   time you touch RECORD, Android asks to let the app use the microphone;
   allow it and touch RECORD again. On the DRUMS track this is the kit.
 - **FX**: **PAD** is the XY pad, **PUNCH** the sixteen punch-in effects;

@@ -135,6 +135,9 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 
 ## Log
 
+- 2026-12-13: from the user: chopping was impossible, the take had no room under
+  the sounds (and none at all once chopped). MIC and DRAW have the whole page;
+  the sounds are on a sheet there.
 - 2026-12-12: the charm, finished: creatures on FX, the mixer's faders, the tape's
   playhead, the songs, HOME, the kit and the full-screen stage; shapes on the
   drum rows; tags and a line in place of the panels' boxes, so the confetti
