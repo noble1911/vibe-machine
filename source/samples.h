@@ -1,5 +1,5 @@
 // samples.h -- the sample library: WAV files in one folder on the SD card
-// (STORAGE_DIR "/samples"). The MIC sound's take is saved there by name,
+// (STORAGE_DIR "/samples"). A part's SAMPLER take is saved there by name,
 // and any 16-bit WAV copied in from a computer shows up too (any rate,
 // mono or stereo: main.c resamples it on load).
 // Plain stdio / dirent, so tests/ can run it on the build machine.

@@ -199,21 +199,18 @@ int main(void) {
     c.platform.multithread = 0;
     c.features.default_synths = 1;
     amy_start(c);
-    {   // the MIC sound plays this memory preset (the app loads it at boot)
+    {   // the SAMPLER plays this memory preset (the app loads it at boot)
         static int16_t boing[SAMPLER_RATE];
         int n = sampler_boing(boing, SAMPLER_RATE);
         int16_t *ram = pcm_load(SAMPLER_PRESET, (uint32_t)n, SAMPLER_RATE, 1, 60.0f, 0, 0);
         memcpy(ram, boing, (size_t)n * sizeof(int16_t));
     }
-    {   // ORGAN and VOX's wavetables, and SAMPLE's sample for part 1 (as the app loads them)
+    {   // ORGAN and VOX's wavetables (as the app loads them)
         static int16_t organ[ORGAN_CYCLES * TABLE_CYCLE], vox[VOX_CYCLES * TABLE_CYCLE];
         tables_organ(organ);
         tables_vox(vox);
         memcpy(pcm_load(ORGAN_PRESET, ORGAN_CYCLES * TABLE_CYCLE, 44100, 1, 60.0f, 0, 0), organ, sizeof(organ));
         memcpy(pcm_load(VOX_PRESET, VOX_CYCLES * TABLE_CYCLE, 44100, 1, 60.0f, 0, 0), vox, sizeof(vox));
-        static int16_t boing[SAMPLER_RATE];
-        const int n = sampler_boing(boing, SAMPLER_RATE);
-        memcpy(pcm_load(PART_SAMPLE_PRESET, (uint32_t)n, SAMPLER_RATE, 1, 60.0f, 0, 0), boing, (size_t)n * sizeof(int16_t));
     }
     {   // the DRAW sound's wave for part 1 (preset DRAW_PRESET): a saw
         DrawWave w;
@@ -293,7 +290,7 @@ int main(void) {
             int16_t *ram = pcm_load(SAMPLER_PRESET + 1 + k, (uint32_t)len, SAMPLER_RATE, 1, 60.0f, 0, 0);
             memcpy(ram, take + first, (size_t)len * sizeof(int16_t));
         }
-        load(sound_mic_index());
+        load(sound_sampler_index());
         double hz[2];
         for (int key = 0; key < 2; key++) {
             const int pitch = key == 0 ? 60 : 62;  // the C and D keys
@@ -506,7 +503,8 @@ int main(void) {
             e.unison = 2;
             load_edit(i, &e);
             Measure m = play(0.4);
-            CHECK(m.rms > 0.004 && m.rms < 0.5, "  %-8s edited: rms %.4f", sound_get(i)->name, m.rms);
+            // (SQUELCH's filter nearly closes: 0.0040 to 0.0049, by where the LFO is)
+            CHECK(m.rms > 0.002 && m.rms < 0.5, "  %-8s edited: rms %.4f", sound_get(i)->name, m.rms);
         }
         // --- DRUMS -------------------------------------------------------------
         printf("\nDRUMS (rms of each lane's hit)\n");

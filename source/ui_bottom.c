@@ -373,7 +373,7 @@ static void draw_songs_page(const AppState *app) {
         ui_text(SONG_LIST_X + SONG_LIST_W / 2.0f, SONG_LIST_Y0 + 60, 0.45f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter,
                 app->lib_presets ? "no sounds saved yet" : smp ? "no samples yet" : "no songs yet");
         ui_text(SONG_LIST_X + SONG_LIST_W / 2.0f, SONG_LIST_Y0 + 78, 0.36f, rgba(ink_on(t, t->card), 0xA0), C2D_AlignCenter,
-                app->lib_presets ? "SAVE AS keeps this part's sound" : smp ? "SAVE AS keeps the MIC take"
+                app->lib_presets ? "SAVE AS keeps this part's sound" : smp ? "SAVE AS keeps this part's sample"
                                                                            : "tap SAVE AS to keep this one");
         if (smp && !app->lib_presets)
             ui_text(SONG_LIST_X + SONG_LIST_W / 2.0f, SONG_LIST_Y0 + 94, 0.32f, rgba(ink_on(t, t->card), 0xA0),
@@ -977,7 +977,7 @@ static void draw_kit_view(const AppState *app) {
                 drum_lane_sample_name(k, l));
         if ((k->edited >> l) & 1u) sh_rect(x + 2, y + KIT_LANE_H - 3, 4, 2, c);  // changed from the stock kit
     }
-    // The picked lane: its sample, MIC, TUNE and LEVEL.
+    // The picked lane: its sample, SMPL, TUNE and LEVEL.
     const int l = app->kit_lane;
     kit_arrow(KIT_PREV_X, KIT_SMP_Y, KIT_SMP_H, true, colourful(t, 2));
     kit_arrow(KIT_SNEXT_X, KIT_SMP_Y, KIT_SMP_H, false, colourful(t, 2));
@@ -988,7 +988,7 @@ static void draw_kit_view(const AppState *app) {
             drum_lane_bank_name(k, l));
     sticker(KIT_MIC_X, KIT_SMP_Y, KIT_MIC_W, KIT_SMP_H, colourful(t, 0), false, 0);
     ui_text(KIT_MIC_X + KIT_MIC_W / 2.0f, KIT_SMP_Y + 0.5f, 0.32f, rgba(ink_on(t, colourful(t, 0)), 0xFF), C2D_AlignCenter,
-            "MIC");
+            "SMPL");
     for (int s = 0; s < 2; s++) {
         const float x = s ? KIT_LEVEL_X : KIT_TUNE_X;
         const float v = s ? k->lane[l].level / (float)DRUM_LEVEL_MAX : (k->lane[l].tune + DRUM_TUNE_MAX) / (2.0f * DRUM_TUNE_MAX);
@@ -1034,19 +1034,20 @@ static void draw_bank_grid(const AppState *app, const Sound *s) {
 // CHOP off, bit 0 means "the region is sounding".
 static unsigned live_slices(const AppState *app) {
     unsigned m = 0;
+    const int slices = app->sample_edit[app->part].slices;
     for (int p = 0; p < 128; p++)
         if ((app->live_pitch[p >> 3] >> (p & 7)) & 1u)
-            m |= 1u << (app->sample_edit.slices ? sampler_slice_of_pitch(p, app->sample_edit.slices) : 0);
+            m |= 1u << (slices ? sampler_slice_of_pitch(p, slices) : 0);
     return m;
 }
 
-// MIC: the sample editor. The take, START..END bright and the rest dimmed,
+// SAMPLER: the part's take, START..END bright and the rest dimmed,
 // slice lines when chopped, and handles to drag.
 static void draw_sampler(const AppState *app, const Sound *s) {
     const Theme *t = ui_theme();
     const u32 ink = rgba(t->ink, 0xFF);
     const uint32_t lab = ink_on(t, t->card);
-    const SampleEdit *e = &app->sample_edit;
+    const SampleEdit *e = &app->sample_edit[app->part];
     if (e->slices) {  // chopped: the slices can go onto the drum lanes
         sticker(SMP_TOKIT_X, SYN_DICE_Y, SMP_TOKIT_W, 16, colourful(t, 3), false, 0);
         sh_tri(SMP_TOKIT_X + 8, SYN_DICE_Y + 8, 4, 0.0f, rgba(ink_on(t, colourful(t, 3)), 0xFF));
@@ -1085,7 +1086,7 @@ static void draw_sampler(const AppState *app, const Sound *s) {
     }
     const float bw = w / SAMPLER_OVERVIEW;
     for (int i = 0; i < SAMPLER_OVERVIEW; i++) {
-        const float a = app->take_overview[i] * (h / 2.0f - 3.0f), bx = x0 + i * bw;
+        const float a = app->take_overview[app->part][i] * (h / 2.0f - 3.0f), bx = x0 + i * bw;
         const bool in = bx + bw > sx && bx < ex;
         sh_rect(bx, mid - a, bw * 0.75f, 2 * a + 1, rgba(t->ink, in ? 0xE0 : 0x40));
     }
@@ -1122,7 +1123,7 @@ static void draw_sampler(const AppState *app, const Sound *s) {
 }
 
 static void draw_creature_pad(const AppState *app, const Sound *s) {
-    if (app->sound == sound_mic_index()) {
+    if (app->sound == sound_sampler_index()) {
         draw_sampler(app, s);
         return;
     }
@@ -1131,22 +1132,7 @@ static void draw_creature_pad(const AppState *app, const Sound *s) {
     const float x0 = SYN_PAD_X + 8, y0 = SYN_PAD_Y + 20, w = SYN_PAD_W - 16, h = SYN_PAD_H - 28;
     sh_grid(x0, y0, w, h, 13, rgba(t->ink, 0x16));
     ui_text(SYN_PAD_X + 6, SYN_PAD_Y + 2, 0.4f, rgba(ink_on(t, t->card), 0xFF), 0, "%s", s->name);
-    if (app->sound == sound_sample_index()) {  // SAMPLE: where its sample comes from, and how long it is
-        static const char *const src[2] = {"MIC", "LIB"};
-        for (int i = 0; i < 2; i++) {
-            const float cx = DRAW_CHIP_X + i * DRAW_CHIP_PITCH;
-            sh_card(cx, DRAW_CHIP_Y, DRAW_CHIP_W, DRAW_CHIP_H, rgba(colourful(t, i), 0xFF), rgba(t->ink, 0xFF), 1.5f);
-            ui_text(cx + DRAW_CHIP_W / 2.0f, DRAW_CHIP_Y + 0.5f, 0.3f, rgba(ink_on(t, colourful(t, i)), 0xFF),
-                    C2D_AlignCenter, "%s", src[i]);
-        }
-        const float secs = app->part_sample_secs[app->part];
-        if (secs > 0.0f)
-            ui_text(SYN_DICE_X - 4, SYN_PAD_Y + 3, 0.32f, rgba(ink_on(t, t->card), 0x90), C2D_AlignRight, "%.1fs", secs);
-        else
-            ui_text(SYN_DICE_X - 4, SYN_PAD_Y + 3, 0.32f, rgba(ink_on(t, t->card), 0x90), C2D_AlignRight, "boing");
-    } else if (app->sound != sound_mic_index()) {
-        ui_text(SYN_DICE_X - 4, SYN_PAD_Y + 3, 0.32f, rgba(ink_on(t, t->card), 0x90), C2D_AlignRight, "%s", s->blurb);
-    }
+    ui_text(SYN_DICE_X - 4, SYN_PAD_Y + 3, 0.32f, rgba(ink_on(t, t->card), 0x90), C2D_AlignRight, "%s", s->blurb);
 
     const float cx = x0 + app->macro[0] * w, cy = y0 + (1.0f - app->macro[1]) * h;
     // Crosshair to the axes, as dashed lines in the axis colours.

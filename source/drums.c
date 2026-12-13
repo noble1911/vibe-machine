@@ -63,7 +63,7 @@ const char *drum_lane_sample_name(const DrumKit *k, int lane) {
 }
 
 const char *drum_lane_bank_name(const DrumKit *k, int lane) {
-    if (own(k, lane)) return "FROM MIC";
+    if (own(k, lane)) return "SAMPLER";
     const int s = sample_index(k->lane[lane].preset);
     return s >= 0 ? kDrumBanks[kDrumSamples[s].bank] : "";
 }

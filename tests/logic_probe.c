@@ -62,9 +62,12 @@ int main(void) {
     a.solo = 0x4;
     const int8_t srcs[TAPE_TRACKS] = {-1, MIX_DRUMS, 0, 2};
     memcpy(a.tape_source, srcs, sizeof(srcs));
-    a.sample_edit = (SampleEdit){0.125f, 0.875f, 8, {0}};
-    sampler_edit_even(&a.sample_edit);
-    a.sample_edit.cut[2] = 0.33f;  // one cut moved by hand
+    for (int k = 0; k < PARTS; k++) {  // each part's take, trimmed and chopped its own way
+        SampleEdit *e = &a.parts[k].take;
+        e->start = 0.125f + 0.05f * k, e->end = 0.875f, e->slices = (uint8_t)(k == 1 ? 0 : 8 - 4 * (k == 2));
+        sampler_edit_even(e);
+    }
+    a.parts[0].take.cut[2] = 0.33f;  // one cut moved by hand
     a.arr.count = 3;
     a.arr.loop = true;
     a.arr.rows[0] = (SeqArrRow){0, 4, 0};
@@ -117,7 +120,7 @@ int main(void) {
         fclose(v18);
         uint16_t head[2];
         memcpy(head, file + 4, 4);
-        const size_t tape_bytes = 2 + TAPE_TRACKS + 1 + 2 * (SEQ_SLOTS * 8 + (size_t)lates * 4) + TAPE_TRACKS * 4, punch_bytes = SEQ_SLOTS * SEQ_STEPS_MAX * 2;
+        const size_t tape_bytes = 2 + TAPE_TRACKS + 1 + 2 * (SEQ_SLOTS * 8 + (size_t)lates * 4) + TAPE_TRACKS * 4 + PARTS * (9 + 4 * (SAMPLER_MAX_SLICES - 1)), punch_bytes = SEQ_SLOTS * SEQ_STEPS_MAX * 2;
         {   // A version-18 song from before the tape had a tempo: just shorter.
             const size_t pay18 = head[1] - tape_bytes;
             uint16_t h18[2] = {18, (uint16_t)pay18};
@@ -130,6 +133,8 @@ int main(void) {
             fwrite(&h, 4, 1, o);
             fclose(o);
             SaveState old, want = a;
+            for (int k = 1; k < PARTS; k++) want.parts[k].take = a.parts[0].take;  // (one for them all, then)
+            want.takes_shared = true;
             want.tape_bpm = 0;
             want.quantize = SEQ_Q_16TH;
             for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].late, 0, sizeof(want.slots[i].late)), memset(want.slots[i].again, 0, sizeof(want.slots[i].again));
@@ -151,6 +156,8 @@ int main(void) {
         fwrite(file, 1, 8 + pay + 4, v17);
         fclose(v17);
         SaveState old, want = a;
+        for (int k = 1; k < PARTS; k++) want.parts[k].take = a.parts[0].take;  // (one for them all, then)
+        want.takes_shared = true;
         want.tape_bpm = 0;
         want.quantize = SEQ_Q_16TH;
         for (int i = 0; i < SEQ_SLOTS; i++) memset(want.slots[i].late, 0, sizeof(want.slots[i].late)), memset(want.slots[i].again, 0, sizeof(want.slots[i].again));

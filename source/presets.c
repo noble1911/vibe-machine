@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "sounds.h"
 #include "storage.h"  // storage_write_file: a preset is never half-written
 
 #define VERSION 1
@@ -88,7 +89,7 @@ static bool load_one(const char *path, void *out_) {
     get(&b, &p.edit.unison, 1);
     get(&b, p.wave.pt, DRAW_POINTS);
     if (!b.ok || v != VERSION || b.n != n - 4) return false;
-    p.sound = ints[0];
+    p.sound = ints[0] == SOUND_OLD_SAMPLE ? SOUND_SAMPLER : ints[0];
     p.patch = ints[1];
     edit_clamp(&p.edit);
     *out = p;

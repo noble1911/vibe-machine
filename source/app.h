@@ -125,21 +125,21 @@ typedef struct {
     int punch_touch;            // the pad under the stylus, or -1
     bool punch_hold;            // PUNCH's HOLD: pads stay on after the stylus lifts
     uint16_t punch_latched;     // pads left on by it
-    // MIC sampler
+    // The SAMPLER: each part has a take of its own
     bool mic_ok;                // microphone service available
     bool mic_rec;               // recording right now
     float mic_level;            // live input level, 0..1
-    float mic_secs;             // length of the take so far / of the loaded take
-    float take_overview[SAMPLER_OVERVIEW];  // waveform of the loaded take
-    SampleEdit sample_edit;     // the MIC sound's START / END / CHOP
-    int smp_grab;               // MIC editor: 0, 1 START / 2 END being dragged, 3 + m a slider,
+    float mic_secs;             // length of the take so far
+    float take_overview[PARTS][SAMPLER_OVERVIEW];  // waveform of each part's take
+    SampleEdit sample_edit[PARTS];  // ...and its START / END / CHOP
+    int smp_grab;               // SAMPLER: 0, 1 START / 2 END being dragged, 3 + m a slider,
                                 // SMP_GRAB_CUT + k CHOP's cut k
 #define SMP_GRAB_CUT 10
     int smp_flash, smp_flash_frames;  // a slice (or -1: the region) just auditioned
     bool lib_samples;           // the SONGS page is showing the sample library (or, with lib_presets, sounds)
     bool lib_presets;           // ... the saved sounds (PRESETS)
-    int lib_part;               // samples library opened from a part's SAMPLE sound: LOAD goes there (else -1)
-    float part_sample_secs[3];  // each part's SAMPLE: how long it is (0: the boing)
+    int lib_takes;              // the samples library's first rows: the other parts' takes, to copy
+    float take_secs[PARTS];     // how long each part's take is (0: the boing, it has none)
 
     // TAPE page
     TapeStatus tape;            // read back from the tape each frame

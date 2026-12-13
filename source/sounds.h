@@ -39,12 +39,13 @@ const Sound *sound_get(int index);
 // `synth`, to t (0..1). Returns false if the sound has no such macro.
 bool sound_macro_wire(int index, int m, float t, int synth, char *out, size_t len);
 
-// Index of the MIC sound (the one that plays the microphone take).
-int sound_mic_index(void);
-// Index of the SAMPLE sound: each part plays its own sample, memory preset
-// PART_SAMPLE_PRESET + part.
-#define PART_SAMPLE_PRESET 250
-int sound_sample_index(void);
+// Index of the SAMPLER: each part plays its own take (sampler_preset()).
+#define SOUND_SAMPLER 9  // (for files, which don't link the sounds themselves)
+int sound_sampler_index(void);
+// It used to be two sounds: MIC, with one take for the whole song, at the
+// SAMPLER's place, and SAMPLE, a part's own, here. Files from then still say
+// so (storage.c, presets.c), so the next new sound can't have this number.
+#define SOUND_OLD_SAMPLE 20
 // The SYNTH page shows the sounds in pages of SOUNDS_PER_PAGE tiles.
 #define SOUNDS_PER_PAGE 11
 

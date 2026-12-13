@@ -269,7 +269,7 @@ static void sample_sheet(R r) {
     snprintf(line, sizeof(line), "%s IS IN YOUR SAMPLES.", g_app.tape_sample);
     const R top = cut_top(&r, 40, 6);
     text(top.x + 4, top.y + 10, 14, opaque(t->on_bg), LEFT, top.w - 8, line);
-    text(top.x + 4, top.y + 30, 12, opaque(t->on_bg), LEFT, top.w - 8, "PLAY IT ON A PART (ITS SOUND BECOMES THE SAMPLE)?");
+    text(top.x + 4, top.y + 30, 12, opaque(t->on_bg), LEFT, top.w - 8, "PLAY IT ON A PART (ITS SOUND BECOMES THE SAMPLER)?");
     const R parts = cut_top(&r, 48, GAP);
     for (int k = 0; k < PARTS; k++) {
         char label[24];

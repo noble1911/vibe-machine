@@ -358,7 +358,7 @@ static void home_touch(int x, int y) {
 static unsigned s_slot_frames;
 static unsigned s_part_hold_frames;
 
-// --------------------------------------------------- MIC sample editor ----
+// ------------------------------------------------------- the SAMPLER ----
 
 static void sampler_drag(int x) {
     if (g_app.smp_grab >= 3 && g_app.smp_grab < SMP_GRAB_CUT)
@@ -367,9 +367,9 @@ static void sampler_drag(int x) {
         take_drag(g_app.smp_grab, ui_sampler_pos(x));
 }
 
-// MIC editor touches; false if (x, y) isn't on it.
+// SAMPLER touches; false if (x, y) isn't on it.
 static bool sampler_begin(int x, int y) {
-    const SampleEdit *e = &g_app.sample_edit;
+    const SampleEdit *e = &g_app.sample_edit[g_app.part];
     const int hit = ui_hit_sampler(x, y);
     if (hit == SMP_HIT_NONE) return false;
     s_touch = TOUCH_IGNORE;
@@ -579,7 +579,7 @@ static void kit_touch(int x, int y) {
         kit_step(s_kit_step_dir);
         s_touch = TOUCH_KIT_STEP;
     } else if (hit == KIT_HIT_MIC) {  // the MIC take's START..END onto this lane
-        kit_lane_from_mic();
+        kit_lane_from_sampler();
     } else if (hit == KIT_HIT_TUNE || hit == KIT_HIT_LEVEL) {
         g_app.kit_grab = hit == KIT_HIT_TUNE ? 1 : 2;
         kit_slider(x);
@@ -751,7 +751,7 @@ static void touch_begin(int x, int y) {
         return;
     }
     if (g_app.page == PAGE_SYNTH && edit_touch(x, y)) return;
-    if (g_app.page == PAGE_SYNTH && g_app.sound == sound_mic_index() && ui_hit_synth_rec(x, y)) {
+    if (g_app.page == PAGE_SYNTH && g_app.sound == sound_sampler_index() && ui_hit_synth_rec(x, y)) {
         mic_begin();
         s_touch = TOUCH_REC;
         return;
@@ -770,7 +770,7 @@ static void touch_begin(int x, int y) {
         s_touch = TOUCH_IGNORE;
         return;
     }
-    if (g_app.page == PAGE_SYNTH && g_app.sound == sound_mic_index() && sampler_begin(x, y)) return;
+    if (g_app.page == PAGE_SYNTH && g_app.sound == sound_sampler_index() && sampler_begin(x, y)) return;
     if (g_app.page == PAGE_SYNTH) {
         int tile = ui_hit_sound_tile(x, y, g_app.syn_page);
         if (tile >= 0) {
@@ -780,14 +780,6 @@ static void touch_begin(int x, int y) {
             if (sound_get(g_app.sound)->kind == SOUND_BANK) {
                 s_touch = TOUCH_BANK;
                 s_paint_step = -1;
-            } else if (g_app.sound == sound_sample_index() && ui_hit_draw_shape(x, y) == 0) {
-                // MIC: the MIC sound's sample (START..END) becomes this part's.
-                part_sample_from_mic();
-                s_touch = TOUCH_IGNORE;
-            } else if (g_app.sound == sound_sample_index() && ui_hit_draw_shape(x, y) == 1) {
-                open_library(true);  // LIB: a WAV for this part
-                g_app.lib_part = g_app.part;
-                s_touch = TOUCH_IGNORE;
             } else if (g_app.sound == sound_draw_index() && ui_hit_draw_shape(x, y) >= 0) {
                 draw_preset(&g_app.parts[g_app.part].wave, ui_hit_draw_shape(x, y));
                 upload_wave(g_app.part);
@@ -1620,7 +1612,7 @@ static const StoryEv kStory[] = {
     ROLL(8, 55, 8), ROLL(8, 59, 8), ROLL(8, 62, 8),
     WAITSEC(3),
 
-    CAP(27, "MIC SAMPLER: START, END, CHOP"),
+    CAP(27, "SAMPLER: START, END, CHOP"),
     TAP(PICKX(2), PICKY),
     TAP(TABX(PAGE_SYNTH), TABY),
     TAP(TILEX(T_MIC), TILEY(T_MIC)),
@@ -2040,7 +2032,7 @@ int main(void) {
         // Debug attract mode (make DEMO=1): silent, starts the sequencer and
         // rotates themes, flipping to the SEQ page half the time.
         if (g_app.frame == 1) {
-            select_sound(sound_mic_index() - 1);  // the first SYNTH visit lands on MIC
+            select_sound(sound_sampler_index() - 1);  // the first SYNTH visit lands on the SAMPLER
             for (int i = 1; i < 4; i++) {  // a little song: A, then three rolled variations
                 SeqPattern pat;
                 dice_groove(&pat, 777u * i, 0);
@@ -2091,9 +2083,9 @@ int main(void) {
                 set_macro(0, px);
                 set_macro(1, py);
             }
-            // Pretend to record when the MIC sound comes round, for screenshots.
+            // Pretend to record when the SAMPLER comes round, for screenshots.
             unsigned f = g_app.frame % 120;
-            g_app.mic_rec = g_app.page == PAGE_SYNTH && g_app.sound == sound_mic_index() && f > 30 && f < 100;
+            g_app.mic_rec = g_app.page == PAGE_SYNTH && g_app.sound == sound_sampler_index() && f > 30 && f < 100;
             g_app.mic_level = fabsf(sinf(g_app.frame * 0.4f)) * 0.8f;
             if (g_app.mic_rec) g_app.mic_secs = (f - 30) / 60.0f;
             g_app.fx_sel = (int)((g_app.frame / 480) % FX_COUNT);

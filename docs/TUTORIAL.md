@@ -22,7 +22,7 @@ guide tells you what each thing does.
 [SEQ](#5-the-seq-page-making-beats) ·
 [Parts](#6-parts-three-instruments-at-once) ·
 [SYNTH](#7-the-synth-page-choosing-and-shaping-sounds) ·
-[Sampler](#8-the-sampler-mic) ·
+[Sampler](#8-the-sampler) ·
 [MIX](#9-the-mix-page-balancing-the-parts) ·
 [FX](#10-the-fx-page-performance-effects) ·
 [TAPE](#11-the-tape-page-recording-tracks) ·
@@ -78,7 +78,7 @@ this tutorial that explains it in depth.
     ([MIXDOWN](#mixdown-your-song-as-a-wav))
 
 **Going further:** record your voice into the
-[sampler](#8-the-sampler-mic) and **CHOP** it into slices; layer
+[sampler](#8-the-sampler) and **CHOP** it into slices; layer
 performances on the [tape](#11-the-tape-page-recording-tracks); play the FX
 live during the mixdown. Hold ✕ on SEQ to **undo** your last pattern edits.
 
@@ -199,7 +199,7 @@ glide from note to note.
   (the keys show their names: Am, Bdim, F…), the piano roll's scale view
   shows only its notes, and the dice and the
   [ready-made patterns](#ready-made-patterns) stay in it. Notes you've already
-  written stay as they are, except a chopped MIC part's: those pick
+  written stay as they are, except a chopped SAMPLER part's: those pick
   slices, so they move to the same steps of the new scale and a break you
   programmed keeps playing the same slices.
 - **ARP**: the **arpeggiator**. Tap **ARP** to turn it on; then whatever you
@@ -453,7 +453,7 @@ on part 2 and a BELL lead on part 3, all playing together. They start as
 
 ![SYNTH page with the PLUCK creature](images/synth-creature.png)
 
-On the left, the **sound tiles**, each with its own mascot: **21 sounds on
+On the left, the **sound tiles**, each with its own mascot: **20 sounds on
 two pages**. The last tile (**1/2 ▶**) turns the page; a dot on it means
 the sound playing is on the other page. Tap a tile to switch sound;
 **SELECT** cycles through them all too. Along the bottom: **EDIT** opens the
@@ -477,7 +477,7 @@ The crosshairs show where it is, and its eyes follow your stylus. The
 | **SUPERSAW** | Five detuned saws, huge chords | SPREAD: tight → wide and lush | CUTOFF: muffled → bright |
 | **FOLD** | Wavefolded, crunchy lead | FOLD: soft → snarling | CRUSH: clean → bitcrushed |
 | **WAVY** | Slowly morphing wavetables | MORPH: where in the table | TABLE: which of five tables |
-| **MIC** | Your microphone recording, on the keys | DECAY: short chops → plays to the end | TONE: dark → bright |
+| **SAMPLER** | Your voice, or any sample, on the keys ([section 8](#8-the-sampler)) | DECAY: short chops → plays to the end | TONE: dark → bright |
 | **DRAW** | A wave you draw yourself (see below) | — the pad is the drawing | |
 
 **Page 2:**
@@ -493,14 +493,6 @@ The crosshairs show where it is, and its eyes follow your stylus. The
 | **MALLET** | Marimba, kalimba, wood blocks | TONE: wood → metal | DECAY: short → ringing |
 | **E.PIANO** | A soft electric-piano tine | BARK: mellow → biting | TINE: changes the tine's character, in steps |
 | **ZAP** | Lasers, pew-pews, sci-fi toms | SWEEP: a blip → a dive | LENGTH: short → long |
-| **SAMPLE** | A sample of your own on this part (see below) | DECAY | TONE |
-
-**SAMPLE** gives each part a sample of its own, separate from MIC: tap
-**MIC** (in the pad's header) to copy the MIC sound's sample (between its S
-and E handles), or **LIB** to load a WAV from the library straight into this
-part. Middle C plays it at its own pitch; the other keys play it higher or
-lower. Each part's sample is saved with the song (`part1.wav`…`part3.wav`).
-Until you give it one, it plays the boing.
 
 ### The Juno and DX7 banks
 
@@ -556,7 +548,7 @@ sound by accident costs nothing.
     apart by **DETUNE**: thicker and wider. To keep the 3DS from running out
     of breath, the sound gets fewer voices as you add copies (a 4-voice
     sound at x2 plays two notes at once). The FM, KS and sample sounds
-    (DX7, BELL, PLUCK, BREEZE, MIC) can't do unison.
+    (DX7, BELL, PLUCK, BREEZE, SAMPLER) can't do unison.
   - **BRIGHT**: on the **DX7**, how hard its FM modulators hit: dull and
     round at the left, glassy and cutting at the right. On the filtered
     sounds it moves the cutoff.
@@ -577,11 +569,15 @@ as it is now (the sound, patch, macros, EDIT and DRAW wave) under a name;
 remove one; **BACK** returns to SYNTH. They're small files in
 `3ds/vibe-machine/presets/`, so you can copy them between SD cards.
 
-## 8. The sampler: MIC
+## 8. The sampler
 
-The **MIC** sound plays a sample: your voice, a sound you tapped into the
+The **SAMPLER** plays a sample: your voice, a sound you tapped into the
 microphone, a bar of the tape, or a WAV from the library. Tap the
-**MIC** tile on **SYNTH** and the pad becomes a **sample editor**.
+**SMPL** tile on **SYNTH** and the pad becomes a **sample editor**.
+
+**Each part has its own**: its own recording, start, end and chop. So part 1
+can be a chopped vocal while part 2 hums the bass and part 3 beatboxes; pick
+the part first, then record.
 
 **Getting a sample in:**
 
@@ -592,6 +588,9 @@ microphone, a bar of the tape, or a WAV from the library. Tap the
   **TOOLS** → **SAVE BAR**. That bar of the picked track goes into the sample
   library ("TAPE 1 BAR 3"), and you can put it straight onto a part.
 - **LIB** (the floppy): the **sample library**. Pick one and tap **LOAD**.
+- **From another part**: the library's first rows are the other parts'
+  samples ("PART 1'S SAMPLE"). **LOAD** copies one to this part, with its
+  handles and CHOP, to take somewhere else.
 
 **Editing it:**
 
@@ -620,14 +619,18 @@ microphone, a bar of the tape, or a WAV from the library. Tap the
   whole slice. **TONE**: dark to bright.
 
 **The library** (LIB): **SAVE AS** saves the part between the handles
-under a name; **LOAD** puts a saved sample into MIC; **DELETE** (hold)
+under a name; **LOAD** puts a saved sample on this part; **DELETE** (hold)
 removes one; **BACK** returns to the editor. Samples are ordinary WAV files
 in `sdmc:/3ds/vibe-machine/samples/`, so you can copy your own in from a
 computer: any 16-bit WAV, mono or stereo, any sample rate (the first 4
 seconds are used).
 
-The current sample, its handles and CHOP are saved with your song. Until you
-record or load one, MIC plays a cartoon "boing".
+Each part's sample, its handles and CHOP are saved with your song. Until you
+record or load one, the SAMPLER plays a cartoon "boing".
+
+Up to v0.3.4 there were two sounds: MIC, with one sample for the whole song,
+and SAMPLE. Songs from then still open and sound the same: every part that was
+on MIC gets its own copy of that sample, and SAMPLE's are on the SAMPLER.
 
 ### The drum kit
 
@@ -644,9 +647,10 @@ Tap **KIT** (bottom right of the sound tiles) and the pad shows the drums.
   - **◀ sample ▶** steps through all **155 drum samples**, from every kit
     (hold to run through them). Any lane can play anything: a 909 kick
     with Linn hats and a conga for a tom.
-  - **MIC** puts the MIC sound's sample (the part between its S and E
-    handles) on the lane: record a clap, a knock or a beatbox snare, or
-    load a WAV into MIC from the library first.
+  - **SMPL** puts the SAMPLER's sample (what's between its S and E handles)
+    on the lane: record a clap, a knock or a beatbox snare, or load a WAV
+    first. It's the sample of the part you were on or, if that has none, the
+    first part's that does.
   - **TUNE** (±24 semitones) and **LEVEL** (0–200%).
   - A changed kit says **(YOURS)**; a dot marks the lanes you changed.
     Stepping to another kit starts again from that kit.
@@ -838,8 +842,8 @@ to put something on it:
 - **[Record](#recording-a-track)** yourself playing, on top of whatever's
   going.
 
-(For recording a sound to play on the keys, use the **MIC** sound:
-[section 8](#8-the-sampler-mic).)
+(For recording a sound to play on the keys, use the **SAMPLER**:
+[section 8](#8-the-sampler).)
 
 Next to each track's number is **what's on it**: **EMPTY**, **PART 1**, **D+2**
 (the drums and part 2), **ALL** or **TAKE** (something you played).
@@ -920,7 +924,7 @@ goes round once from where you came in, then plays.
 
 **TOOLS** → **SAVE BAR** saves the bar under the playhead on the picked track to
 your samples, named after where it came from. **>1**, **>2** and **>3** next to
-it then put it on that part: its sound becomes SAMPLE, playing that bar from any
+it then put it on that part: its sound becomes the SAMPLER, playing that bar from any
 key.
 
 ### Changing the tempo
@@ -976,7 +980,7 @@ Open it from **SONGS** (the floppy disk) on the SOUND page.
 
 A song keeps **everything**: all eight patterns, song mode, swing, tempo,
 each part's sound and macros, the mixer, the sliders, the FX
-settings, **all four tape tracks and your MIC take**.
+settings, **all four tape tracks and each part's sample**.
 
 The top screen shows the song's name, with `*` while there are unsaved
 changes. Separately, whatever you're doing is autosaved as you go, so
@@ -1022,7 +1026,7 @@ fly out at you.
 4. Drag the speed strip to **REV** and listen to it backwards.
 
 **Your voice as an instrument**
-1. SYNTH → MIC → hold REC and sing "ooh" for a second.
+1. SYNTH → SMPL → hold REC and sing "ooh" for a second.
 2. Hold L and play chords, a choir of you.
 3. Drag the mascot right to start each note mid-word for a stuttery feel.
 
@@ -1051,7 +1055,7 @@ fly out at you.
 - **"NO AUDIO: DSP firmware missing"**: the 3DS needs `dspfirm.cdc` in
   `sdmc:/3ds/`. Run the DSP1 homebrew once. In Azahar, run
   `sh tools/azahar-sd-setup.sh` instead.
-- **MIC says N/A**: the microphone service didn't start. Restart the app.
+- **REC says N/A**: the microphone service didn't start. Restart the app.
 - **The CPU meter is high or there are gaps**: JUNO and DX7 are the heavy
   sounds, and long notes that ring over each other (strings, pads with a
   slow release) pile up. Two JUNO parts with a lighter third are
@@ -1129,8 +1133,9 @@ play / stop and close for a moment. Back closes it too.
   draw its wave), with a row of keys under it to hear what you're doing.
   **SHAPE**, **FILTER**, **LFO** and **VOICE** are the 3DS's
   [EDIT](#edit-shaping-any-sound) sheets. **SAVED** keeps sounds and
-  brings them back. **MIC** and **DRAW** take the whole page, to leave room for
-  the wave: **SOUNDS** there has the other sounds. **MIC** is the [sampler](#8-the-sampler-mic): the first
+  brings them back. **SAMPLER** and **DRAW** take the whole page, to leave room for
+  the wave: **SOUNDS** there has the other sounds. Each part has a
+  [sample](#8-the-sampler) of its own, and **SAMPLES** there can copy another part's. The first
   time you touch RECORD, Android asks to let the app use the microphone;
   allow it and touch RECORD again. On the DRUMS track this is the kit.
 - **FX**: **PAD** is the XY pad, **PUNCH** the sixteen punch-in effects;
