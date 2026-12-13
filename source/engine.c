@@ -103,24 +103,25 @@ static void balance_cores(uint32_t ticks0, int oscs0, uint32_t ticks1, int oscs1
         s_core1_share = (float)(int)(want * 20.0f + 0.5f) / 20.0f;
 }
 
-// MIC: which parts play it, and how many slices it's chopped into. Read by
-// note on/off from both threads (the sequencer calls in from the audio one).
-static volatile bool s_part_mic[PARTS];
-static volatile int s_slices;
+// The SAMPLER: which parts play it, and how many slices each one's take is
+// chopped into. Read by note on/off from both threads (the sequencer calls in
+// from the audio one).
+static volatile bool s_part_sampler[PARTS];
+static volatile int s_slices[PARTS];
 
-// A note on a part playing MIC always names the sample preset, so voices
-// never keep a slice's preset after CHOP is turned off. With CHOP on, the
-// key picks the slice and the slice plays at its own pitch.
-static void mic_note(amy_event *e, int synth, int note) {
+// A note on a part playing the SAMPLER always names its preset, so voices
+// never keep a slice's after CHOP is turned off. With CHOP on, the key picks
+// the slice and the slice plays at its own pitch.
+static void sampler_note(amy_event *e, int synth, int note) {
     e->midi_note = (float)note;
     const int part = synth - part_synth(0);
-    if (part < 0 || part >= PARTS || !s_part_mic[part]) return;
-    const int slices = s_slices;
+    if (part < 0 || part >= PARTS || !s_part_sampler[part]) return;
+    const int slices = s_slices[part];
     if (slices > 0) {
-        e->preset = (uint16_t)(SAMPLER_PRESET + 1 + sampler_slice_of_pitch(note, slices));
+        e->preset = (uint16_t)(sampler_preset(part) + 1 + sampler_slice_of_pitch(note, slices));
         e->midi_note = SAMPLER_SLICE_NOTE;
     } else {
-        e->preset = SAMPLER_PRESET;
+        e->preset = (uint16_t)sampler_preset(part);
     }
 }
 
@@ -314,12 +315,7 @@ void engine_init(void) {
     e.echo_feedback = 0.45f;
     send_locked(&e);
 
-    // Each part's sound is loaded by main.c (engine_load_sound) at startup.
-
-    // The MIC sound's placeholder until something is recorded.
-    static int16_t boing[SAMPLER_RATE];
-    int n = sampler_boing(boing, SAMPLER_RATE);
-    engine_load_sample(boing, n, SAMPLER_RATE, NULL);
+    // Each part's sound and take are loaded by core.c at startup.
 }
 
 void engine_exit(void) {
@@ -374,15 +370,6 @@ void engine_set_kit(const DrumKit *k) {
     amy_leave();
 }
 
-bool engine_load_part_sample(int part, const int16_t *data, int frames, int rate) {
-    if (part < 0 || part >= PARTS || frames <= 0) return false;
-    amy_enter();
-    int16_t *ram = pcm_load((uint16_t)(PART_SAMPLE_PRESET + part), (uint32_t)frames, (uint32_t)rate, 1, 60.0f, 0, 0);
-    if (ram) memcpy(ram, data, (size_t)frames * sizeof(int16_t));
-    amy_leave();
-    return ram != NULL;
-}
-
 bool engine_load_drum_sample(int lane, const int16_t *data, int frames, int rate) {
     if (lane < 0 || lane >= DRUM_LANES || frames <= 0) return false;
     amy_enter();
@@ -419,7 +406,7 @@ void engine_note_on(int synth, int note, float velocity) {
     }
     amy_event e = amy_default_event();
     e.synth = (uint8_t)synth;
-    mic_note(&e, synth, note);
+    sampler_note(&e, synth, note);
     e.velocity = velocity;
     send_locked(&e);
 }
@@ -428,7 +415,7 @@ void engine_note_off(int synth, int note) {
     if (synth == SYNTH_DRUMS) return;  // drums are one-shots: they play to their end
     amy_event e = amy_default_event();
     e.synth = (uint8_t)synth;
-    mic_note(&e, synth, note);
+    sampler_note(&e, synth, note);
     e.velocity = 0.0f;
     send_locked(&e);
 }
@@ -511,7 +498,7 @@ static void engine_load_sound_in(int part, int sound, int patch, const SynthEdit
         edit = &none;
     }
     if (part >= 0 && part < PARTS) {
-        s_part_mic[part] = sound == sound_mic_index();
+        s_part_sampler[part] = sound == sound_sampler_index();
         s_part_sound[part] = sound;
         s_part_patch[part] = patch;
         s_part_key[part] = sound_edit_key(sound, edit);
@@ -532,13 +519,13 @@ static void engine_load_sound_in(int part, int sound, int patch, const SynthEdit
         sound_edit_patch(sound, edit, body, sizeof(body));
         snprintf(msg, sizeof(msg), "i%div%du%s", synth, sound_edit_voices(sound, edit), body);
         wire_locked(msg);
-        // Each part draws its own wave, and plays its own SAMPLE.
+        // Each part draws its own wave, and plays its own take.
         if (sound == sound_draw_index()) {
             snprintf(msg, sizeof(msg), "i%dv0p%d", synth, DRAW_PRESET + part);
             wire_locked(msg);
         }
-        if (sound == sound_sample_index()) {
-            snprintf(msg, sizeof(msg), "i%dv0p%d", synth, PART_SAMPLE_PRESET + part);
+        if (sound == sound_sampler_index()) {
+            snprintf(msg, sizeof(msg), "i%dv0p%d", synth, sampler_preset(part));
             wire_locked(msg);
         }
     }
@@ -577,15 +564,11 @@ static bool load_preset(int preset, const int16_t *data, int frames, int rate) {
     return ram != NULL;
 }
 
-bool engine_load_sample(const int16_t *data, int frames, int rate, const SampleEdit *edit) {
-    if (frames <= 0) return false;
-    SampleEdit ed;
-    if (edit)
-        ed = *edit;
-    else
-        sampler_edit_default(&ed);
+bool engine_load_sample(int part, const int16_t *data, int frames, int rate, const SampleEdit *edit) {
+    if (part < 0 || part >= PARTS || frames <= 0) return false;
+    SampleEdit ed = *edit;
     sampler_edit_clamp(&ed);
-    for (int part = 0; part < PARTS; part++) {  // any part may be playing the MIC take
+    if (s_part_sampler[part]) {  // it may be playing
         amy_event off = amy_default_event();
         off.synth = (uint8_t)part_synth(part);
         off.velocity = 0.0f;  // note-off for every voice of the synth
@@ -593,13 +576,13 @@ bool engine_load_sample(const int16_t *data, int frames, int rate, const SampleE
     }
     int first, n = sampler_region(&ed, frames, -1, &first);
     amy_enter();
-    bool ok = load_preset(SAMPLER_PRESET, data + first, n, rate);
+    bool ok = load_preset(sampler_preset(part), data + first, n, rate);
     for (int k = 0; ok && k < ed.slices; k++) {
         int sn = sampler_region(&ed, frames, k, &first);
-        ok = load_preset(SAMPLER_PRESET + 1 + k, data + first, sn > 0 ? sn : 1, rate);
+        ok = load_preset(sampler_preset(part) + 1 + k, data + first, sn > 0 ? sn : 1, rate);
     }
     amy_leave();
-    if (ok) s_slices = ed.slices;
+    if (ok) s_slices[part] = ed.slices;
     return ok;
 }
 

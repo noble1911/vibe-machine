@@ -208,8 +208,8 @@ typedef enum { SYN_HIT_NONE = -1, SYN_HIT_PRESETS, SYN_HIT_EDIT, SYN_HIT_KIT, SY
 int ui_sound_pages(void);
 
 // KIT view (in the SYNTH pad): the kit along the top (◀ name ▶), the eight
-// lanes (tap: pick and hear), then the picked lane's sample (◀ name ▶, MIC:
-// the MIC take) and its TUNE and LEVEL.
+// lanes (tap: pick and hear), then the picked lane's sample (◀ name ▶, SMPL:
+// the SAMPLER's take) and its TUNE and LEVEL.
 #define KIT_HEAD_Y 29
 #define KIT_HEAD_H 16
 #define KIT_ARROW_W 20
@@ -291,7 +291,7 @@ typedef enum {
 #define DRAW_CHIP_Y (SYN_PAD_Y + 3)
 #define DRAW_CHIP_H 13
 int ui_hit_draw_shape(int x, int y);  // 0..3, or -1
-// SYNTH page, MIC sound: the sample editor in place of the creature pad.
+// SYNTH page, SAMPLER: the sample editor in place of the creature pad.
 // CHOP and LIB stickers beside REC; the take with START / END handles; DECAY
 // and TONE sliders underneath.
 #define SMP_TOKIT_X (SYN_PAD_X + 4)  // where the name is, when chopped
@@ -598,8 +598,8 @@ void ui_edit_pad_pos(int x, int y, float *nx, float *ny);
 float ui_edit_slider(int x, int x0, int w);
 bool ui_in_synth_pad(int x, int y);
 bool ui_hit_synth_dice(int x, int y);
-bool ui_hit_synth_rec(int x, int y);  // the MIC sound's REC sticker
-int ui_hit_sampler(int x, int y);       // the rest of the MIC editor: an SmpHit
+bool ui_hit_synth_rec(int x, int y);  // the SAMPLER's REC sticker
+int ui_hit_sampler(int x, int y);       // the rest of the SAMPLER: an SmpHit
 float ui_sampler_pos(int x);            // position along the take, 0..1
 float ui_sampler_slider(int x, int m);  // slider m's value for a touch at x
 int ui_hit_bank_cell(int x, int y);  // 0..127, or -1

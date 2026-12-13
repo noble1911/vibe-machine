@@ -97,18 +97,17 @@ void apply_kit(void);  // after changing g_app.kit
 void kit_hear(int lane);
 void kit_step(int dir);    // the picked lane's next / previous sample
 void kit_change(int dir);  // the next / previous stock kit
-void kit_lane_from_mic(void);
+void kit_lane_from_sampler(void);
 
-// ---------------------------------------------------- the MIC sound's sampler
+// --------------------------------------------------- the SAMPLER: this part's
 void mic_begin(void);
 void mic_end(void);
 void chop_cycle(void);   // off -> 4 -> 8 -> off, cut at the hits
-void reload_take(void);  // after changing g_app.sample_edit
+void reload_take(void);  // after changing this part's g_app.sample_edit
 void slices_to_kit(void);
 void take_hear(float pos);  // the slice under pos (0..1), or the whole region
 void take_drag(int grab, float pos);  // g_app.smp_grab's START / END / cut to pos
 void take_drop(int grab);             // ...let go: onto a zero crossing
-void part_sample_from_mic(void);
 
 // ----------------------------------------------------------------- transport
 void start_pressed(void);   // play / stop (with SEQ LINK, the tape too)

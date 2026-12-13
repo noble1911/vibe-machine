@@ -135,6 +135,10 @@ Done when: `main.c` only maps 3DS input to core actions and draws; CI green.
 
 ## Log
 
+- 2026-12-13: from the user: "you can't have 2" MIC sounds. MIC (one take for
+  the song) and SAMPLE (one a part, but no editor) are now the SAMPLER: a take,
+  START / END and CHOP for each part, and the library lists the other parts'
+  to copy. Older songs convert as they load (`load_takes()`, `share_take()`).
 - 2026-12-13: the bounce takes any mix of parts and drums (3DS too):
   `bounce_src` is a set of bits, and `bounce_pick()` switches one.
 - 2026-12-13: from the user: chopping was impossible, the take had no room under

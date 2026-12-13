@@ -168,9 +168,10 @@ static void encode(Writer *w, const SaveState *st) {
     }
     put(w, &st->solo, 1);
     put(w, st->tape_source, sizeof(st->tape_source));  // version 9
-    put(w, &st->sample_edit.start, sizeof(float));      // version 10
-    put(w, &st->sample_edit.end, sizeof(float));
-    put(w, &st->sample_edit.slices, 1);
+    const SampleEdit *take = &st->parts[0].take;  // version 10 (one for the song; every part's is at the end)
+    put(w, &take->start, sizeof(float));
+    put(w, &take->end, sizeof(float));
+    put(w, &take->slices, 1);
     uint8_t loop = st->arr.loop;  // version 11
     put(w, &st->arr.count, 1);
     put(w, &loop, 1);
@@ -196,7 +197,7 @@ static void encode(Writer *w, const SaveState *st) {
         put(w, &pe->morph, sizeof(float));
         put(w, st->parts[k].wave.pt, DRAW_POINTS);
     }
-    put(w, st->sample_edit.cut, sizeof(st->sample_edit.cut));  // version 17
+    put(w, take->cut, sizeof(take->cut));  // version 17
     put(w, &st->kit.kit, 1);
     put(w, &st->kit.edited, 1);
     for (int k = 0; k < DRUM_LANES; k++) {
@@ -226,6 +227,13 @@ static void encode(Writer *w, const SaveState *st) {
         const uint8_t on[3] = {st->tape_on[t].parts, st->tape_on[t].slot, st->tape_on[t].live};
         put(w, on, 3);
     }
+    for (int k = 0; k < PARTS; k++) {  // each part's take
+        const SampleEdit *e = &st->parts[k].take;
+        put(w, &e->start, sizeof(float));
+        put(w, &e->end, sizeof(float));
+        put(w, &e->slices, 1);
+        put(w, e->cut, sizeof(e->cut));
+    }
 }
 
 static void get_some(Reader *r, uint32_t v[SEQ_STEPS_MAX]) {
@@ -246,8 +254,23 @@ static void get_edit(Reader *r, SynthEdit *e) {
     edit_clamp(e);
 }
 
+// From before each part had a take of its own.
+static void share_take(SaveState *st, const SampleEdit *e) {
+    st->takes_shared = true;
+    for (int k = 0; k < PARTS; k++) {
+        st->parts[k].take = *e;
+        if (st->parts[k].sound != SOUND_OLD_SAMPLE) continue;
+        st->parts[k].sound = SOUND_SAMPLER;
+        sampler_edit_default(&st->parts[k].take);  // SAMPLE played all of it
+        st->takes_own |= (uint8_t)(1u << k);
+    }
+}
+
 // version 1 files hold one pattern (no accents); it becomes slot A.
 static void decode(Reader *r, SaveState *st, int version) {
+    SampleEdit shared;
+    memset(&shared, 0, sizeof(shared));  // (padding too: states are compared with memcmp)
+    sampler_edit_default(&shared);
     int32_t ints[5];
     get(r, ints, sizeof(ints));
     st->theme = ints[0];
@@ -262,7 +285,6 @@ static void decode(Reader *r, SaveState *st, int version) {
     for (int k = 0; k < MIX_STRIPS; k++) mixer_strip_default(&st->mix[k]);
     st->solo = 0;
     for (int t = 0; t < TAPE_TRACKS; t++) st->tape_source[t] = TAPE_SRC_ALL, st->tape_on[t].slot = TAPE_ANY_SLOT;
-    sampler_edit_default(&st->sample_edit);
     st->old_mic_macros = version < 10;
     get(r, st->params, sizeof(st->params));
     get(r, st->fx_x, sizeof(st->fx_x));
@@ -273,6 +295,7 @@ static void decode(Reader *r, SaveState *st, int version) {
     st->swing = 0.0f;
     if (version == 1) {
         get_pattern(r, &st->slots[0], 1);
+        share_take(st, &shared);
         return;
     }
     int32_t slot;
@@ -331,13 +354,12 @@ static void decode(Reader *r, SaveState *st, int version) {
             if (st->tape_source[t] < TAPE_SRC_ALL || st->tape_source[t] >= MIX_STRIPS) r->ok = false;
     }
     if (version >= 10) {
-        get(r, &st->sample_edit.start, sizeof(float));
-        get(r, &st->sample_edit.end, sizeof(float));
-        get(r, &st->sample_edit.slices, 1);
-        SampleEdit e = st->sample_edit;
+        get(r, &shared.start, sizeof(float));
+        get(r, &shared.end, sizeof(float));
+        get(r, &shared.slices, 1);
+        SampleEdit e = shared;
         sampler_edit_clamp(&e);
-        if (e.start != st->sample_edit.start || e.end != st->sample_edit.end || e.slices != st->sample_edit.slices)
-            r->ok = false;  // out of range: damaged
+        if (e.start != shared.start || e.end != shared.end || e.slices != shared.slices) r->ok = false;  // out of range: damaged
     }
     if (version >= 11) {
         uint8_t loop;
@@ -395,7 +417,7 @@ static void decode(Reader *r, SaveState *st, int version) {
     // CHOP's cuts (17); older songs chopped into equal slices.
     drum_kit_stock(&st->kit, 0);
     if (version >= 17) {
-        get(r, st->sample_edit.cut, sizeof(st->sample_edit.cut));
+        get(r, shared.cut, sizeof(shared.cut));
         get(r, &st->kit.kit, 1);
         get(r, &st->kit.edited, 1);
         for (int k = 0; k < DRUM_LANES; k++) {
@@ -405,9 +427,10 @@ static void decode(Reader *r, SaveState *st, int version) {
         }
         drum_kit_clamp(&st->kit);
     } else {
-        sampler_edit_even(&st->sample_edit);
+        sampler_edit_even(&shared);
     }
-    sampler_edit_clamp(&st->sample_edit);
+    sampler_edit_clamp(&shared);
+    share_take(st, &shared);
     if (version >= 18)  // PUNCH-ins (older songs have none: get_pattern cleared them)
         for (int i = 0; i < SEQ_SLOTS; i++)
             for (int s = 0; s < SEQ_STEPS_MAX; s++) {
@@ -439,6 +462,17 @@ static void decode(Reader *r, SaveState *st, int version) {
                 get(r, on, 3);
                 st->tape_on[t] = (TapeLabel){on[0], on[1] < SEQ_SLOTS ? on[1] : TAPE_ANY_SLOT, on[2]};
                 if (st->tape_tail[t] > TAPE_LOOP_MAX) st->tape_tail[t] = 0;
+            }
+        }
+        if (r->ok && r->pos < r->n) {
+            st->takes_shared = false;
+            for (int k = 0; k < PARTS; k++) {
+                SampleEdit *e = &st->parts[k].take;
+                get(r, &e->start, sizeof(float));
+                get(r, &e->end, sizeof(float));
+                get(r, &e->slices, 1);
+                get(r, e->cut, sizeof(e->cut));
+                sampler_edit_clamp(e);
             }
         }
     }

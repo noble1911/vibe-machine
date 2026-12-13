@@ -84,8 +84,8 @@ static void song_buttons(R r) {
 
 static void extras(R r) {
     const R a = row(r, 2, 0, GAP), b = row(r, 2, 1, GAP);
-    if (button(ID(0), col(a, 2, 0, GAP), hue(4), ACT, "SAMPLES")) library_open(LIB_SAMPLES, -1);
-    if (button(ID(1), col(a, 2, 1, GAP), hue(4), ACT, "SAVED SOUNDS")) library_open(LIB_SOUNDS, -1);
+    if (button(ID(0), col(a, 2, 0, GAP), hue(4), ACT, "SAMPLES")) library_open(LIB_SAMPLES);
+    if (button(ID(1), col(a, 2, 1, GAP), hue(4), ACT, "SAVED SOUNDS")) library_open(LIB_SOUNDS);
     if (button(ID(2), b, hue(0), ACT, "MAIN MENU: MIXES, THEMES, OPTIONS")) home_open(HOME_MENU);
 }
 

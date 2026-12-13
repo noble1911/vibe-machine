@@ -494,7 +494,6 @@ void ask_text(const char *title, const char *initial, void (*done)(const char *)
 // ------------------------------------------------------------ the library
 
 static Scroll s_lib_scroll;
-static int s_lib_part;
 static LibKind s_lib_kind;
 static char s_lib_name[SONG_NAME_MAX + 1];
 
@@ -507,7 +506,7 @@ static void lib_row(int i, R r, bool pressed) {
 }
 static void lib_save(void) {
     s_lib_kind == LIB_SOUNDS ? save_preset(s_lib_name) : save_sample(s_lib_name);
-    library_open(s_lib_kind, s_lib_part);
+    library_open(s_lib_kind);
 }
 static void lib_named(const char *name) {
     snprintf(s_lib_name, sizeof(s_lib_name), "%s", name);
@@ -521,27 +520,29 @@ static void lib_named(const char *name) {
 }
 static void lib_delete(void) {
     song_hold_done(SONG_HIT_DELETE);
-    library_open(s_lib_kind, s_lib_part);
+    library_open(s_lib_kind);
 }
 static void lib_sheet(R r) {
     const Theme *t = ui_theme();
     const bool sounds = s_lib_kind == LIB_SOUNDS;
     R foot = cut_bottom(&r, 44, 8);
-    if (button(ID(0), cut_left(&foot, foot.w * 0.5f, GAP), hue(3), ACT, sounds ? "SAVE THIS SOUND" : "SAVE THE MIC'S")) {
+    char keep[24];
+    snprintf(keep, sizeof(keep), sounds ? "SAVE THIS SOUND" : "SAVE PART %d'S", g_app.part + 1);
+    const bool any = sounds || g_app.take_secs[g_app.part] > 0;
+    if (button(ID(0), cut_left(&foot, foot.w * 0.5f, GAP), hue(3), any ? ACT : OFF, keep) && any) {
         char name[SONG_NAME_MAX + 1];
         song_random_name((uint32_t)svcGetSystemTick(), name);
         ask_text(sounds ? "NAME THE SOUND" : "NAME THE SAMPLE", name, lib_named);
         return;
     }
-    const bool sel = g_app.song_sel >= 0 && g_app.song_sel < g_app.song_count;
-    if (button(ID(1), col(foot, 2, 0, GAP), hue(0), sel ? ACT : OFF, "DELETE") && sel) {
+    const bool sel = g_app.song_sel >= 0 && g_app.song_sel < g_app.song_count, file = sel && g_app.song_sel >= g_app.lib_takes;
+    if (button(ID(1), col(foot, 2, 0, GAP), hue(0), file ? ACT : OFF, "DELETE") && file) {
         char q[48];
         snprintf(q, sizeof(q), "DELETE %s?", g_app.songs[g_app.song_sel].name);
         ask(q, "DELETE", lib_delete);
         return;
     }
     if (button(ID(2), col(foot, 2, 1, GAP), hue(1), sel ? ACT : OFF, "LOAD") && sel) {
-        g_app.lib_part = s_lib_part;
         sounds ? load_preset_file(g_app.song_sel) : load_sample(g_app.song_sel);
         g_app.page = PAGE_SYNTH;
         sheet_close();
@@ -554,15 +555,13 @@ static void lib_sheet(R r) {
     const int hit = list(ID(3), in, &s_lib_scroll, g_app.song_count, 42, lib_row);
     if (hit >= 0) g_app.song_sel = hit;
 }
-void library_open(LibKind kind, int part) {
+void library_open(LibKind kind) {
     const Page page = g_app.page;
     s_lib_kind = kind;
-    s_lib_part = part;
     const int sel = g_app.song_sel;
     kind == LIB_SOUNDS ? open_presets() : open_library(true);
     if (sheet_shown()) g_app.song_sel = sel < g_app.song_count ? sel : -1;
     else s_lib_scroll = (Scroll){0};
-    g_app.lib_part = part;
     g_app.page = page;
     sheet_open(lib_sheet, 420, 440, kind == LIB_SOUNDS ? "SAVED SOUNDS" : "SAMPLES");
 }

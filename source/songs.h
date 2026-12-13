@@ -2,7 +2,7 @@
 //
 // A song is a folder under STORAGE_DIR "/songs": the instrument state
 // (song.vms, the same format as the autosave) plus its tape tracks
-// (tape1..4.wav) and MIC take (mic.wav), which main.c writes with wav.c.
+// (tape1..4.wav) and each part's SAMPLER take (part1..3.wav; older songs: mic.wav), which core.c writes with wav.c.
 // Plain stdio / dirent, so tests/ can run it on the build machine.
 #pragma once
 

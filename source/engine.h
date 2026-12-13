@@ -45,22 +45,18 @@ void engine_load_wave(int part, const int16_t *cycle, int n);
 // The drum kit: each lane's sample, tuning and level (drums.h).
 #include "drums.h"
 void engine_set_kit(const DrumKit *k);
-// The SAMPLE sound's sample for a part (PART_SAMPLE_PRESET + part): middle
-// C plays it at its own pitch.
-bool engine_load_part_sample(int part, const int16_t *data, int frames, int rate);
 // A lane's own sample (for DRUM_USER_PRESET + lane), mono at `rate` Hz.
 bool engine_load_drum_sample(int lane, const int16_t *data, int frames, int rate);
 // Pitch bend, in semitones (+-2 at full tilt), on every part.
 void engine_pitch_bend(float semitones);
 // Set macro m (0..1) of the CUSTOM sound a part is playing.
 void engine_set_macro(int part, int sound, int m, float value);
-// Replace the MIC sound's sample (mono, `rate` Hz). Silences the lead
-// synth first so no voice is playing the old buffer.
-// The whole take goes in with its edit (sampler.h): the START..END region
-// becomes the pitched sample, and with CHOP on each slice is loaded too,
-// and parts playing MIC play one slice per key.
+// Replace the take a part's SAMPLER plays (mono, `rate` Hz), silencing the
+// part first so no voice is playing the old one. The whole take goes in with
+// its edit (sampler.h): the START..END region becomes the pitched sample, and
+// with CHOP on each slice is loaded too, one per key.
 #include "sampler.h"
-bool engine_load_sample(const int16_t *data, int frames, int rate, const SampleEdit *edit);
+bool engine_load_sample(int part, const int16_t *data, int frames, int rate, const SampleEdit *edit);
 // value is normalised 0..1; the engine maps it to the real range.
 void engine_set_param(EngineParam param, float value);  // on the master bus
 // A MIX page strip (mixer.h): level, pan, DRIVE, CRUSH, TONE, and whether it

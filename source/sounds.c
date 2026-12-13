@@ -12,6 +12,7 @@
 // Commands are separated by Z.
 
 #include "sounds.h"
+#include "sampler.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -32,8 +33,8 @@ enum { M_TRI = 0, M_TRI_OUTLINE, M_TRI_STRIPED, M_TRI_DOTTED, M_CIRCLE, M_RING, 
 #define STR_(x) #x
 #define STR(x) STR_(x)
 
-enum { S_JUNO, S_DX7, S_PLUCK, S_SQUELCH, S_BELL, S_BREEZE, S_SUPERSAW, S_FOLD, S_WAVY, S_MIC, S_DRAW,
-       S_CHIP, S_BOOM, S_ORGAN, S_VOX, S_REESE, S_STRINGS, S_MALLET, S_EPIANO, S_ZAP, S_SAMPLE, S_COUNT };
+enum { S_JUNO, S_DX7, S_PLUCK, S_SQUELCH, S_BELL, S_BREEZE, S_SUPERSAW, S_FOLD, S_WAVY, S_SAMPLER, S_DRAW,
+       S_CHIP, S_BOOM, S_ORGAN, S_VOX, S_REESE, S_STRINGS, S_MALLET, S_EPIANO, S_ZAP, S_COUNT };  // (the next one: see SOUND_OLD_SAMPLE)
 
 static const Sound kSounds[S_COUNT] = {
     [S_JUNO] = {"JUNO", "JUNO", "128 vintage poly patches", M_TRI, SOUND_BANK, 0, 128, 6, 2.2f, 0, {0, 0}, {0, 0}},
@@ -62,11 +63,11 @@ static const Sound kSounds[S_COUNT] = {
     [S_WAVY] = {"WAVY", "WAVY", "morphing wavetables", M_TRI_DOTTED, SOUND_CUSTOM, 0, 0, 4, 1.6f,
                 "v1w0f0.25,0a1,,0,0Zv0w19p" STR(WT_BASE) "L1d0.5,,,,,0.45A20,1,500,0.7,400,0",
                 {"MORPH", "TABLE"}, {0.5f, 0.0f}},
-    // Plays AMY memory PCM preset 200 (SAMPLER_PRESET): the take's START..END
-    // region (or, chopped, a slice per key: see engine.c).
-    [S_MIC] = {"MIC", "MIC", "your voice, on the keys", M_RING, SOUND_CUSTOM, 0, 0, 4, 2.0f,
-               "v0w7p200F9000,0.2G1R0.8A2,1,30,1,250,0",
-               {"DECAY", "TONE"}, {1.0f, 0.85f}},
+    // Plays the part's own take (sampler_preset(); engine.c names it): its
+    // START..END region or, chopped, a slice per key.
+    [S_SAMPLER] = {"SAMPLER", "SMPL", "your voice, on the keys", M_RING, SOUND_CUSTOM, 0, 0, 4, 2.7f,
+                   "v0w7p" STR(SAMPLER_PRESET) "F9000,0.2G1R0.8A2,1,30,1,250,0",
+                   {"DECAY", "TONE"}, {1.0f, 0.85f}},
     // One drawn cycle (DRAW_PRESET + part), played as a wavetable: in tune
     // on every key, and it can be redrawn while a note sounds.
     [S_DRAW] = {"DRAW", "DRAW", "a wave you draw yourself", M_CROSS, SOUND_CUSTOM, 0, 0, 4, 1.4f,
@@ -111,11 +112,6 @@ static const Sound kSounds[S_COUNT] = {
     [S_ZAP] = {"ZAP", "ZAP", "lasers and sci-fi toms", M_BOLT, SOUND_CUSTOM, 0, 0, 4, 4.0f,
                "v0w0f,,,,5B0,1,140,0,0,0A0,1,220,0,60,0",
                {"SWEEP", "LENGTH"}, {0.6f, 0.3f}},
-    // Any WAV from the library (or the MIC sample), its own per part:
-    // memory preset PART_SAMPLE_PRESET + part.
-    [S_SAMPLE] = {"SAMPLE", "SMPL", "your own sample, on keys", M_CROSS, SOUND_CUSTOM, 0, 0, 4, 2.7f,
-                  "v0w7p250F9000,0.2G1R0.8A2,1,30,1,250,0",
-                  {"DECAY", "TONE"}, {1.0f, 0.85f}},
 };
 
 int sound_count(void) { return S_COUNT; }
@@ -170,15 +166,15 @@ bool sound_macro_wire(int index, int m, float t, int synth, char *out, size_t le
         // WAVY: position within the table, which of the five tables.
         case S_WAVY * 2 + 0: snprintf(out, len, "i%dv0d%.3f", synth, t); return true;
         case S_WAVY * 2 + 1: snprintf(out, len, "i%dv0p%d", synth, WT_BASE + (int)(t * 4.99f)); return true;
-        // MIC: how long each note lasts while held (short = tight chops; at
+        // SAMPLER: how long each note lasts while held (short = tight chops; at
         // the top it plays to the end), and a low-pass tone.
-        case S_MIC * 2 + 0:
+        case S_SAMPLER * 2 + 0:
             if (t > 0.97f)
                 snprintf(out, len, "i%dv0A2,1,30,1,250,0", synth);
             else
                 snprintf(out, len, "i%dv0A2,1,%d,0,120,0", synth, (int)expo(t, 40.0f, 3000.0f));
             return true;
-        case S_MIC * 2 + 1: snprintf(out, len, "i%dv0F%.0f", synth, expo(t, 300.0f, 12000.0f)); return true;
+        case S_SAMPLER * 2 + 1: snprintf(out, len, "i%dv0F%.0f", synth, expo(t, 300.0f, 12000.0f)); return true;
         // DRAW: a low-pass over the drawn wave, and how slowly it fades in.
         case S_DRAW * 2 + 0: snprintf(out, len, "i%dv0F%.0f", synth, expo(t, 150.0f, 14000.0f)); return true;
         case S_DRAW * 2 + 1:
@@ -229,20 +225,12 @@ bool sound_macro_wire(int index, int m, float t, int synth, char *out, size_t le
         // ZAP: how far the pitch sweeps (octaves); how long it lasts.
         case S_ZAP * 2 + 0: snprintf(out, len, "i%dv0f,,,,%.2f", synth, lin(t, 0.5f, 7.0f)); return true;
         case S_ZAP * 2 + 1: snprintf(out, len, "i%dv0A0,1,%d,0,60,0", synth, (int)expo(t, 40.0f, 900.0f)); return true;
-        // SAMPLE: as MIC.
-        case S_SAMPLE * 2 + 0:
-            if (t > 0.97f)
-                snprintf(out, len, "i%dv0A2,1,30,1,250,0", synth);
-            else
-                snprintf(out, len, "i%dv0A2,1,%d,0,120,0", synth, (int)expo(t, 40.0f, 3000.0f));
-            return true;
-        case S_SAMPLE * 2 + 1: snprintf(out, len, "i%dv0F%.0f", synth, expo(t, 300.0f, 12000.0f)); return true;
         default: return false;
     }
 }
 
-int sound_mic_index(void) { return S_MIC; }
-int sound_sample_index(void) { return S_SAMPLE; }
+_Static_assert(S_SAMPLER == SOUND_SAMPLER, "saved songs say 9");
+int sound_sampler_index(void) { return S_SAMPLER; }
 int sound_draw_index(void) { return S_DRAW; }
 
 // ------------------------------------------------------------------ EDIT --
@@ -271,7 +259,7 @@ static const EditInfo kEdit[S_COUNT] = {
     [S_SUPERSAW] = {10, 400, 0.7f, 300, 1800, 1.2f, 2.0f, 0, 1, false, true, 5, true},
     [S_FOLD] = {5, 350, 0.6f, 250, 16000, 0.7f, 0, 0, 1, false, false, 0, true},
     [S_WAVY] = {20, 500, 0.7f, 400, 16000, 0.7f, 0, 0, 1, true, false, 0, true},
-    [S_MIC] = {2, 30, 1.0f, 250, 9000, 0.8f, 0, 0, 1, false, true, 0, false},
+    [S_SAMPLER] = {2, 30, 1.0f, 250, 9000, 0.8f, 0, 0, 1, false, true, 0, false},
     [S_DRAW] = {5, 300, 0.8f, 250, 7000, 0.7f, 0, 0, 1, false, true, 0, true},
     [S_CHIP] = {2, 120, 0.75f, 80, 16000, 0.7f, 0, 0, 1, true, false, 0, true},
     [S_BOOM] = {1, 700, 0.5f, 250, 16000, 0.7f, 0, 0, 1, false, false, 0, true},
@@ -282,7 +270,6 @@ static const EditInfo kEdit[S_COUNT] = {
     [S_MALLET] = {1, 3000, 0.0f, 250, 16000, 0.7f, 0, 0, 1, false, false, 0, false},
     [S_EPIANO] = {1, 3500, 0.25f, 500, 16000, 0.7f, 0, 1, 3, false, false, 0, false},
     [S_ZAP] = {1, 220, 0.0f, 60, 16000, 0.7f, 0, 0, 1, false, false, 0, true},
-    [S_SAMPLE] = {2, 30, 1.0f, 250, 9000, 0.8f, 0, 0, 1, false, true, 0, false},
 };
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }

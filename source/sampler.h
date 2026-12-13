@@ -7,8 +7,13 @@
 #define SAMPLER_RATE 16364           // the 3DS mic's 16.36 kHz mode
 #define SAMPLER_SECONDS 4            // a take, or a bar of the tape (down to 60 BPM)
 #define SAMPLER_MAX_FRAMES (SAMPLER_RATE * SAMPLER_SECONDS)
-#define SAMPLER_PRESET 200           // AMY memory PCM preset the MIC sound plays (START..END)
-#define SAMPLER_MAX_SLICES 8         // CHOP: slice k is preset SAMPLER_PRESET + 1 + k
+#define SAMPLER_MAX_SLICES 8
+// Each part has a take of its own, in AMY memory PCM presets: what plays
+// (START..END), then CHOP's slices.
+// (Clear of the drum banks, 256 to 391.)
+#define SAMPLER_PRESET 400
+#define SAMPLER_PRESETS (1 + SAMPLER_MAX_SLICES)  // a part's
+static inline int sampler_preset(int part) { return SAMPLER_PRESET + part * SAMPLER_PRESETS; }  // + 1 + k: slice k
 #define SAMPLER_SLICE_NOTE 60        // slices play at their own pitch (the preset's root)
 #define SAMPLER_OVERVIEW 96          // points in the waveform picture
 
@@ -19,7 +24,7 @@ int sampler_tidy(int16_t *buf, int frames);
 // Peak level (0..1) of each of `points` equal slices, for drawing.
 void sampler_overview(const int16_t *buf, int frames, float *out, int points);
 
-// The MIC sound's edit of the take: which part plays (START..END, as
+// The SAMPLER's edit of a part's take: how much of it plays (START..END, as
 // fractions of the take), and CHOP: 0 = the region plays pitched across
 // the keys; otherwise it's cut into `slices` slices, one per key, at the
 // cut points (fractions of the take, in order between START and END:
@@ -77,6 +82,6 @@ int sampler_resample(const int16_t *in, int n, int in_rate, int16_t *out, int ma
 // loops, where timing matters). Silence is left alone.
 void sampler_normalise(int16_t *buf, int frames);
 
-// A cartoon "boing" so the MIC sound has something to play before you've
+// A cartoon "boing" so the SAMPLER has something to play before you've
 // recorded anything. Returns the number of frames written.
 int sampler_boing(int16_t *buf, int max_frames);

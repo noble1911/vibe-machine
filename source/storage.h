@@ -33,7 +33,7 @@ typedef struct {
     char name[17];  // the song this state belongs to ("" = unnamed)
     bool unsaved;   // the song had changes not yet saved to its folder (autosave only)
     uint8_t tape_changed;  // bit t: tape track t changed since the song was loaded/saved
-    bool mic_changed;      // the MIC take changed since then
+    bool mic_changed;      // a part's SAMPLER take changed since then
     int theme;
     struct {
         int sound;   // -1 = not set (older files): use the part's default
@@ -41,6 +41,7 @@ typedef struct {
         float macro[SOUND_MACROS];
         PartEdit pe;    // the SYNTH page's EDIT layer, A/B snapshots, MORPH
         DrawWave wave;  // the DRAW sound's wave
+        SampleEdit take;  // the SAMPLER's START / END / CHOP
     } parts[PARTS];
     bool has_edit;   // pe / wave were in the file (version 16); else use defaults (not saved)
     DrumKit kit;     // the drum kit (version 17; older songs: the TR-808)
@@ -49,7 +50,11 @@ typedef struct {
     MixStrip mix[MIX_STRIPS];  // the MIX page (older files: defaults)
     uint8_t solo;    // bit n = strip n soloed
     int8_t tape_source[TAPE_TRACKS];  // older builds: what a track records (-1 all, or a strip)
-    SampleEdit sample_edit;  // the MIC sound's START / END / CHOP
+    // Older songs had one take for every part (mic.wav, with this edit) and a
+    // SAMPLE sound with a part's own (part1..3.wav). Loading one gives every
+    // part the shared edit, makes SAMPLE the SAMPLER, and says so here.
+    bool takes_shared;  // (not saved)
+    uint8_t takes_own;  // ...bit n: part n was on SAMPLE (not saved)
     SeqArrangement arr;      // the SONG sheet
     uint8_t tape_muted;      // bit t = tape track t muted
     int tape_bpm;                    // the tempo the tape was recorded at (0: nothing on it, or an older song)
@@ -59,7 +64,7 @@ typedef struct {
     int quantize;                    // a SeqQuantize
     uint8_t key_root, key_scale;  // the song's key
     SeqArp arp;
-    bool old_mic_macros;     // loaded from before MIC's first macro became DECAY (not saved)
+    bool old_mic_macros;     // loaded from before the SAMPLER's first macro became DECAY (not saved)
     float params[PARAM_COUNT];
     int octave;
     int bpm;

@@ -42,12 +42,21 @@ void audio_out_exit(void) {}
 void audio_out_capture(bool on) { (void)on; }
 int audio_out_capture_read(int16_t *out, int max) { return (void)out, (void)max, 0; }
 uint32_t audio_out_capture_dropped(void) { return 0; }
-bool mic_init(void) { return false; }
+// The microphone hears a tone, s_mic_secs of it.
+static bool s_mic_on;
+static float s_mic_secs, s_mic_hz;
+bool mic_init(void) { return true; }
 void mic_exit(void) {}
-void mic_start(void) {}
-bool mic_poll(void) { return false; }
-int16_t *mic_stop(int *frames) { return *frames = 0, NULL; }
-bool mic_recording(void) { return false; }
+void mic_start(void) { s_mic_on = true; }
+bool mic_poll(void) { return true; }
+int16_t *mic_stop(int *frames) {
+    static int16_t take[SAMPLER_MAX_FRAMES];
+    s_mic_on = false;
+    *frames = (int)(s_mic_secs * SAMPLER_RATE);
+    for (int i = 0; i < *frames; i++) take[i] = (int16_t)(20000 * sinf(i * 6.2832f * s_mic_hz / SAMPLER_RATE));
+    return take;
+}
+bool mic_recording(void) { return s_mic_on; }
 float mic_level(void) { return 0; }
 int mic_frames(void) { return 0; }
 
@@ -111,6 +120,45 @@ static int count_notes(const SeqPattern *p, int part) {
     for (int i = 0; i < p->count; i++) n += p->notes[i].part == part;
     return n;
 }
+static void record(int part, float secs, float hz) {
+    switch_part(part);
+    select_sound(sound_sampler_index());
+    s_mic_secs = secs, s_mic_hz = hz;
+    mic_begin();
+    run(3);
+    mic_end();
+}
+static bool about(float a, float b) { return fabsf(a - b) < 0.02f; }
+
+// A saved state as it was written before each part had a take of its own:
+// cut off there, and with `part` on the SAMPLE sound.
+static void make_old(const char *path, int part) {
+    static SaveState st;
+    static uint8_t f[32768];
+    if (!storage_load(path, &st)) return;
+    st.parts[part].sound = SOUND_OLD_SAMPLE;
+    storage_save(path, &st);
+    FILE *in = fopen(path, "rb");
+    if (fread(f, 1, sizeof(f), in) < 100) f[0] = 0;
+    fclose(in);
+    uint16_t len;
+    memcpy(&len, f + 6, 2);
+    len -= PARTS * (9 + 4 * (SAMPLER_MAX_SLICES - 1));
+    memcpy(f + 6, &len, 2);
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < len; i++) h = (h ^ f[8 + i]) * 16777619u;
+    memcpy(f + 8 + len, &h, 4);
+    FILE *out = fopen(path, "wb");
+    fwrite(f, 1, 8 + (size_t)len + 4, out);
+    fclose(out);
+}
+static int wav_peak(const char *path) {
+    static int16_t b[SAMPLER_MAX_FRAMES];
+    int rate, n = wav_read(path, b, SAMPLER_MAX_FRAMES, &rate), top = 0;
+    for (int i = 0; i < n; i++) top = abs(b[i]) > top ? abs(b[i]) : top;
+    return top;
+}
+
 static int part_notes(int part) { return count_notes(&g_app.pattern, part); }
 
 int main(void) {
@@ -369,8 +417,8 @@ int main(void) {
         CHECK(tape_bar_to_sample() && !strcmp(g_app.tape_sample, "TAPE 1 BAR 1-2"), "...and again, next to it");
         const int part = g_app.part, sound = g_app.parts[2].sound;
         tape_bar_use(2);
-        CHECK(g_app.part == 2 && g_app.sound == sound_sample_index() && fabsf(g_app.part_sample_secs[2] - 2.0f) < 0.02f,
-              "...onto part 3, as long as it is at this tempo (%.2f s)", g_app.part_sample_secs[2]);
+        CHECK(g_app.part == 2 && g_app.sound == sound_sampler_index() && fabsf(g_app.take_secs[2] - 2.0f) < 0.02f,
+              "...onto part 3, as long as it is at this tempo (%.2f s)", g_app.take_secs[2]);
         select_sound(sound);
         switch_part(part);
         seq_set_bpm(240);
@@ -505,6 +553,79 @@ int main(void) {
     run(4);
     CHECK(g_app.page == PAGE_SOUND && g_app.song_name[0] == 0, "NEW SONG, from the menu");
     CHECK(!strcmp(app_version(), "DEV BUILD"), "a dev build says so");
+
+    // The SAMPLER: a take for each part.
+    record(0, 1.0f, 300);
+    record(1, 2.0f, 500);
+    CHECK(about(g_app.take_secs[0], 1) && about(g_app.take_secs[1], 2) && g_app.take_secs[2] == 0, "parts 1 and 2 each record their own (%.2f, %.2f s)",
+          g_app.take_secs[0], g_app.take_secs[1]);
+    chop_cycle();
+    CHECK(g_app.sample_edit[1].slices == 4 && g_app.sample_edit[0].slices == 0, "chopping one leaves the other whole");
+    const float still = run(20);
+    switch_part(0);
+    source_press(0, 0);
+    const float one = run(20);
+    source_release(0);
+    switch_part(1);
+    run(40);
+    source_press(0, 0);
+    const float two = run(10);
+    source_release(0);
+    CHECK(one > still + 100 && two > still + 100, "both are heard (%.0f, %.0f)", one, two);
+    // Recording for a part, then moving on before it's done.
+    switch_part(0);
+    s_mic_secs = 1.5f;
+    mic_begin();
+    switch_part(1);
+    mic_end();
+    CHECK(about(g_app.take_secs[0], 1.5f) && about(g_app.take_secs[1], 2), "a take goes to the part it was started on");
+    // Another part's, from the library.
+    switch_part(2);
+    select_sound(sound_sampler_index());
+    open_library(true);
+    CHECK(g_app.lib_takes == 2 && !strcmp(g_app.songs[1].name, "PART 2'S SAMPLE"), "the library has the other parts' first: %s", g_app.songs[0].name);
+    load_sample(1);
+    CHECK(about(g_app.take_secs[2], 2) && g_app.sample_edit[2].slices == 4, "...to copy, with its chop: %s", g_app.notice);
+    g_app.song_sel = 0;
+    song_hold_done(SONG_HIT_DELETE);
+    CHECK(g_app.lib_takes == 2 && g_app.take_secs[0] > 0, "...not to delete");
+    g_app.page = PAGE_SOUND;
+    // With the song.
+    chop_cycle(), chop_cycle();  // 4 -> 8 -> whole
+    record(2, 0.5f, 700);
+    open_library(false);
+    g_app.page = PAGE_SOUND;
+    save_as("TAKES");
+    run(4);
+    CHECK(!g_app.song_dirty && !strcmp(g_app.song_name, "TAKES"), "a song with three, saved");
+    home_new_song();
+    run(4);
+    CHECK(g_app.take_secs[0] == 0 && g_app.take_secs[1] == 0 && g_app.sample_edit[1].slices == 0, "a new song has none");
+    for (int i = 0; i < g_app.song_count; i++)
+        if (!strcmp(g_app.songs[i].name, "TAKES")) g_app.song_sel = i;
+    song_load_selected();
+    run(4);
+    CHECK(about(g_app.take_secs[0], 1.5f) && about(g_app.take_secs[1], 2) && about(g_app.take_secs[2], 0.5f) && g_app.sample_edit[1].slices == 4 &&
+              !g_app.sample_edit[2].slices, "...and they're back with it");
+    // An older song: one take for parts 1 and 3 (MIC), part 2 on SAMPLE.
+    const char *song = STORAGE_DIR "/songs/TAKES/song.vms";
+    CHECK(rename(STORAGE_DIR "/songs/TAKES/part1.wav", STORAGE_DIR "/songs/TAKES/mic.wav") == 0, "(an older song's files)");
+    remove(STORAGE_DIR "/songs/TAKES/part3.wav");
+    const int loud_then = wav_peak(STORAGE_DIR "/songs/TAKES/mic.wav");
+    make_old(song, 1);
+    for (int again = 0; again < 2; again++) {
+        song_load_selected();
+        run(4);
+        CHECK(g_app.parts[1].sound == sound_sampler_index() && about(g_app.take_secs[0], 1.5f) && about(g_app.take_secs[2], 1.5f) && about(g_app.take_secs[1], 2) &&
+                  !g_app.sample_edit[1].slices && !g_app.song_dirty,
+              again ? "...and again, saved as a new one" : "an older song: MIC's on parts 1 and 3, SAMPLE's on part 2");
+        song_save();
+        run(4);
+    }
+    const float turned = (float)wav_peak(STORAGE_DIR "/songs/TAKES/part1.wav") / loud_then;
+    CHECK(fabsf(turned - 2 / 2.7f) < 0.01f, "...as loud as it was: turned down once (%.2f)", turned);
+    CHECK(wav_peak(STORAGE_DIR "/part3.wav") > 0, "...and the autosave has them");
+
     s_quit = true;
     pthread_join(thread, NULL);
     core_exit();

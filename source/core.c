@@ -181,18 +181,17 @@ static int move_slice_note(int pitch, void *from) {
 }
 
 // The KEY stickers. Notes already written stay where they are -- except a
-// chopped MIC part's: those name slices (by scale degree), so they move to
+// chopped SAMPLER part's: those name slices (by scale degree), so they move to
 // the same degrees in the new key and a programmed break keeps playing the
 // same slices (while the keys still walk through them in any key).
 static void sync_part_out(void);
 void change_key(int root, int scale) {
     int from[2] = {g_app.key_root, g_app.key_scale};
     set_key(root, scale);
-    if (!g_app.sample_edit.slices) return;
     sync_part_out();
     uint8_t parts = 0;
     for (int k = 0; k < PARTS; k++)
-        if (g_app.parts[k].sound == sound_mic_index()) parts |= (uint8_t)(1u << k);
+        if (g_app.parts[k].sound == sound_sampler_index() && g_app.sample_edit[k].slices) parts |= (uint8_t)(1u << k);
     if (parts) seq_map_pitches(parts, move_slice_note, from);
 }
 
@@ -641,13 +640,15 @@ static void load_tape(void) {
     free(buf);
 }
 
-// ---------------------------------------------------------------- MIC ----
+// ------------------------------------------------------------ SAMPLER ----
 
-static float s_take_secs;  // length of the loaded take
-// A copy of the loaded take, so a song can save it; s_take_user is false
-// while it is still the built-in boing.
-static int16_t s_take_buf[SAMPLER_MAX_FRAMES];
-static int s_take_frames;
+// Each part's take, so a song can save it; s_take_user is false while it's
+// still the built-in boing.
+static int16_t s_take_buf[PARTS][SAMPLER_MAX_FRAMES];
+static int s_take_frames[PARTS];
+static bool s_take_user[PARTS];
+static uint32_t s_mic_gen;  // bumps with every new take (for "unsaved")
+static int s_mic_part;      // the part being recorded for
 
 // ----------------------------------------------------------- drum kit ----
 
@@ -659,60 +660,6 @@ static int s_lane_frames[DRUM_LANES];
 static uint32_t s_kit_gen, s_song_kit_gen;  // bumps when a lane's own sample changes
 
 static bool lane_own(int lane) { return g_app.kit.lane[lane].preset == DRUM_USER_PRESET + lane; }
-
-// Each part's SAMPLE sound plays its own sample (PART_SAMPLE_PRESET + part).
-static int16_t s_part_buf[PARTS][SAMPLER_MAX_FRAMES];
-static int s_part_frames[PARTS];
-static uint32_t s_part_gen, s_song_part_gen;
-
-static bool part_take(int part, const int16_t *data, int frames) {
-    if (part < 0 || part >= PARTS || frames <= 0) return false;
-    if (frames > SAMPLER_MAX_FRAMES) frames = SAMPLER_MAX_FRAMES;
-    memmove(s_part_buf[part], data, (size_t)frames * sizeof(int16_t));
-    s_part_frames[part] = frames;
-    if (!engine_load_part_sample(part, s_part_buf[part], frames, SAMPLER_RATE)) return false;
-    g_app.part_sample_secs[part] = frames / (float)SAMPLER_RATE;
-    s_part_gen++;
-#ifndef VM_DEMO
-    char path[64];
-    snprintf(path, sizeof(path), STORAGE_DIR "/part%d.wav", part + 1);
-    wav_write(path, s_part_buf[part], frames, SAMPLER_RATE);  // the autosave keeps it
-#endif
-    return true;
-}
-
-// Each part's sample to / from a folder (the song's, or the autosave's).
-// A part without one gets the boing, so SAMPLE always makes a sound.
-static bool save_part_samples(const char *dir) {
-    bool ok = true;
-    for (int k = 0; k < PARTS; k++) {
-        char path[160];
-        snprintf(path, sizeof(path), "%.140s/part%d.wav", dir, k + 1);
-        if (s_part_frames[k] > 0)
-            ok &= wav_write(path, s_part_buf[k], s_part_frames[k], SAMPLER_RATE);
-        else
-            remove(path);
-    }
-    return ok;
-}
-
-static void load_part_samples(const char *dir) {
-    for (int k = 0; k < PARTS; k++) {
-        char path[160];
-        snprintf(path, sizeof(path), "%.140s/part%d.wav", dir, k + 1);
-        int rate = 0, n = wav_read(path, s_part_buf[k], SAMPLER_MAX_FRAMES, &rate);
-        if (n > 0 && rate == SAMPLER_RATE && engine_load_part_sample(k, s_part_buf[k], n, SAMPLER_RATE)) {
-            s_part_frames[k] = n;
-            g_app.part_sample_secs[k] = n / (float)SAMPLER_RATE;
-        } else {
-            s_part_frames[k] = 0;
-            g_app.part_sample_secs[k] = 0.0f;
-            static int16_t boing[SAMPLER_RATE];
-            const int bn = sampler_boing(boing, SAMPLER_RATE);
-            engine_load_part_sample(k, boing, bn, SAMPLER_RATE);
-        }
-    }
-}
 
 void apply_kit(void) {
     drum_kit_clamp(&g_app.kit);
@@ -771,61 +718,132 @@ static void load_lanes(const char *dir) {
     apply_kit();
 }
 
-static bool s_take_user;
-static uint32_t s_mic_gen;  // bumps with every new take (for "unsaved")
-
-static void show_take(const int16_t *data, int frames) {
-    if (frames > SAMPLER_MAX_FRAMES) frames = SAMPLER_MAX_FRAMES;
-    if (data != s_take_buf) memcpy(s_take_buf, data, (size_t)frames * sizeof(int16_t));
-    s_take_frames = frames;
-    sampler_overview(data, frames, g_app.take_overview, SAMPLER_OVERVIEW);
-    s_take_secs = g_app.mic_secs = (float)frames / SAMPLER_RATE;
+static bool file_exists(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (f) fclose(f);
+    return f != NULL;
 }
 
-static void load_boing(void) {
-    static int16_t boing[SAMPLER_RATE];
-    int n = sampler_boing(boing, SAMPLER_RATE);
-    engine_load_sample(boing, n, SAMPLER_RATE, &g_app.sample_edit);
-    show_take(boing, n);
-    s_take_user = false;
+static void show_take(int part, int frames, bool user) {
+    s_take_frames[part] = frames;
+    s_take_user[part] = user;
+    sampler_overview(s_take_buf[part], frames, g_app.take_overview[part], SAMPLER_OVERVIEW);
+    g_app.take_secs[part] = user ? (float)frames / SAMPLER_RATE : 0.0f;
 }
 
-// The MIC sound plays s_take_buf through its edit (START..END, CHOP).
+// Until there's a take: the boing, so the SAMPLER always makes a sound.
+static void load_boing(int part) {
+    const int n = sampler_boing(s_take_buf[part], SAMPLER_RATE);
+    engine_load_sample(part, s_take_buf[part], n, SAMPLER_RATE, &g_app.sample_edit[part]);
+    show_take(part, n, false);
+}
+
+// A part's SAMPLER plays its take through its edit (START..END, CHOP).
 void reload_take(void) {
-    sampler_edit_clamp(&g_app.sample_edit);
-    engine_load_sample(s_take_buf, s_take_frames, SAMPLER_RATE, &g_app.sample_edit);
+    const int part = g_app.part;
+    sampler_edit_clamp(&g_app.sample_edit[part]);
+    engine_load_sample(part, s_take_buf[part], s_take_frames[part], SAMPLER_RATE, &g_app.sample_edit[part]);
 }
 
-// A new take for the MIC sound (recorded or loaded from
-// the library). It plays whole; CHOP stays as it was, so a bar grabbed
-// into a chopped sampler is ready to play as slices.
-static bool use_take(const int16_t *data, int frames) {
-    if (frames <= 0) return false;
+static void take_path(char *out, size_t len, const char *dir, int part) { snprintf(out, len, "%.140s/part%d.wav", dir, part + 1); }
+
+// The parts' takes to a folder (the song's, or the autosave's). A file where
+// there's no take goes, unless `keep`: it's this song's, and wouldn't load.
+static bool save_takes(const char *dir, bool keep) {
+    bool ok = true;
+    for (int k = 0; k < PARTS; k++) {
+        char path[160];
+        take_path(path, sizeof(path), dir, k);
+        if (s_take_user[k])
+            ok &= wav_write(path, s_take_buf[k], s_take_frames[k], SAMPLER_RATE);
+        else if (!keep)
+            remove(path);
+    }
+    return ok;
+}
+
+// The autosaved takes should always be the current song's.
+static void sync_scratch_takes(void) {
+#ifndef VM_DEMO
+    save_takes(STORAGE_DIR, false);
+#endif
+}
+
+// ...and back, for the state just restored (NULL: none). False if there's one
+// that wouldn't load.
+//
+// Older songs had one take for every part on MIC (mic.wav), and one each for
+// those on SAMPLE (part1..3.wav). MIC was also quieter than SAMPLE, which is
+// how loud the SAMPLER is: a take from it is turned down to match, so the song
+// sounds as it did.
+static bool load_takes(const char *dir, const SaveState *st) {
+    const bool shared = st && st->takes_shared;
+    bool ok = true;
+    for (int k = 0; k < PARTS; k++) {
+        char path[160];
+        take_path(path, sizeof(path), dir, k);
+        bool own = !shared || ((st->takes_own >> k) & 1u);
+        if (!own && st->parts[k].sound != sound_sampler_index() && file_exists(path)) {  // not playing either: its own, if it has one
+            own = true;
+            sampler_edit_default(&g_app.sample_edit[k]);
+        }
+        if (!own) snprintf(path, sizeof(path), "%.140s/mic.wav", dir);
+        int rate = 0;
+        const int n = wav_read(path, s_take_buf[k], SAMPLER_MAX_FRAMES, &rate);
+        if (n > 0 && rate == SAMPLER_RATE) {
+            for (int i = 0; !own && i < n; i++) s_take_buf[k][i] = (int16_t)(s_take_buf[k][i] * (2.0f / 2.7f));
+            if (engine_load_sample(k, s_take_buf[k], n, SAMPLER_RATE, &g_app.sample_edit[k])) {
+                show_take(k, n, true);
+                continue;
+            }
+        }
+        if (file_exists(path)) ok = false;
+        load_boing(k);
+    }
+    s_mic_gen++;
+    return ok;
+}
+
+// A new take for a part (recorded, or from the library or the tape). It plays
+// whole; CHOP stays as it was, so a bar put into a chopped SAMPLER is ready to
+// play as slices.
+static bool use_take(int part, const int16_t *data, int frames) {
+    if (part < 0 || part >= PARTS || frames <= 0) return false;
     if (frames > SAMPLER_MAX_FRAMES) frames = SAMPLER_MAX_FRAMES;
-    if (data != s_take_buf) memmove(s_take_buf, data, (size_t)frames * sizeof(int16_t));
-    g_app.sample_edit.start = 0.0f;
-    g_app.sample_edit.end = 1.0f;
-    if (g_app.sample_edit.slices) sampler_auto_chop(s_take_buf, frames, &g_app.sample_edit);  // re-cut at its hits
-    if (!engine_load_sample(s_take_buf, frames, SAMPLER_RATE, &g_app.sample_edit)) return false;
-    show_take(s_take_buf, frames);
-    s_take_user = true;
+    memmove(s_take_buf[part], data, (size_t)frames * sizeof(int16_t));
+    SampleEdit *e = &g_app.sample_edit[part];
+    e->start = 0.0f;
+    e->end = 1.0f;
+    if (e->slices) sampler_auto_chop(s_take_buf[part], frames, e);  // re-cut at its hits
+    if (!engine_load_sample(part, s_take_buf[part], frames, SAMPLER_RATE, e)) return false;
+    show_take(part, frames, true);
     s_mic_gen++;
 #ifndef VM_DEMO
-    wav_write(STORAGE_DIR "/mic.wav", s_take_buf, frames, SAMPLER_RATE);
+    char path[160];
+    take_path(path, sizeof(path), STORAGE_DIR, part);
+    wav_write(path, s_take_buf[part], frames, SAMPLER_RATE);
 #endif
     return true;
+}
+
+// Another part's take, with its START, END and CHOP, onto this one.
+static void copy_take(int from) {
+    const int to = g_app.part;
+    if (from < 0 || from >= PARTS || from == to || !s_take_user[from]) return;
+    if (!use_take(to, s_take_buf[from], s_take_frames[from])) return;
+    g_app.sample_edit[to] = g_app.sample_edit[from];
+    reload_take();
+    char msg[sizeof(g_app.notice)];
+    snprintf(msg, sizeof(msg), "PART %c'S SAMPLE, ON PART %c TOO", '1' + from, '1' + to);
+    notice(msg);
 }
 
 static void finish_recording(void) {
     int frames = 0;
     int16_t *take = mic_stop(&frames);
     g_app.mic_rec = false;
-    frames = sampler_tidy(take, frames);
-    if (frames > SAMPLER_RATE / 20 && use_take(take, frames)) {
-        ui_key_struck(0, PLAY_NOTE);
-    } else {
-        g_app.mic_secs = s_take_secs;  // silent or too short: keep the old take
-    }
+    frames = sampler_tidy(take, frames);  // (silent or too short: keep the old take)
+    if (frames > SAMPLER_RATE / 20 && use_take(s_mic_part, take, frames)) ui_key_struck(0, PLAY_NOTE);
 }
 
 // SYNTH dice: random macros for a custom sound, a random patch in a bank.
@@ -843,7 +861,7 @@ void roll_sound(void) {
 
 // ------------------------------------------------------------ save file ----
 
-// Per-track tape version (and MIC version) when the current song was last
+// Per-track tape version (and the samples' version) when the current song was last
 // loaded or saved. SAVE over that same song rewrites only what changed, so
 // a file the load couldn't read is never replaced with nothing.
 static uint32_t s_song_track_gen[TAPE_TRACKS];
@@ -877,6 +895,7 @@ static void capture(SaveState *st) {
         memcpy(st->parts[k].macro, g_app.parts[k].macro, sizeof(st->parts[k].macro));
         st->parts[k].pe = g_app.parts[k].pe;
         st->parts[k].wave = g_app.parts[k].wave;
+        st->parts[k].take = g_app.sample_edit[k];
     }
     st->has_edit = true;
     st->kit = g_app.kit;
@@ -887,7 +906,6 @@ static void capture(SaveState *st) {
     const TapeStatus tp = tape_status();
     memset(st->tape_source, TAPE_SRC_ALL, sizeof(st->tape_source));
     memcpy(st->tape_on, g_app.tape_on, sizeof(st->tape_on));
-    st->sample_edit = g_app.sample_edit;
     st->key_root = (uint8_t)g_app.key_root;
     st->key_scale = (uint8_t)g_app.key_scale;
     st->arp = g_app.arp;
@@ -921,13 +939,13 @@ static void restore(const SaveState *st) {
     g_app.kit = st->kit;
     apply_kit();
     for (int i = 0; i < PARAM_COUNT; i++) g_app.params[i] = st->params[i];
-    g_app.sample_edit = st->sample_edit;
+    for (int k = 0; k < PARTS; k++) g_app.sample_edit[k] = st->parts[k].take;
     set_key(st->key_root, st->key_scale);
     set_arp(&st->arp);
     for (int k = PARTS - 1; k >= 0; k--) {
         float macro[SOUND_MACROS];
         memcpy(macro, st->parts[k].macro, sizeof(macro));
-        if (st->old_mic_macros && st->parts[k].sound == sound_mic_index()) macro[0] = 1.0f;  // START became DECAY
+        if (st->old_mic_macros && st->parts[k].sound == sound_sampler_index()) macro[0] = 1.0f;  // START became DECAY
         if (st->parts[k].sound >= 0)
             load_part(k, st->parts[k].sound, st->parts[k].patch, macro, st->has_edit ? &st->parts[k].pe : NULL,
                       st->has_edit ? &st->parts[k].wave : NULL);
@@ -1553,18 +1571,11 @@ static void watch_takes(void) {
     was_recording = rec;
 }
 
-static bool file_exists(const char *path) {
-    FILE *f = fopen(path, "rb");
-    if (f) fclose(f);
-    return f != NULL;
-}
-
 static void song_mark_clean(void) {
     for (int t = 0; t < TAPE_TRACKS; t++) s_song_track_gen[t] = tape_track_generation(t);
     s_song_tape_gen = tape_generation();
     s_song_mic_gen = s_mic_gen;
     s_song_kit_gen = s_kit_gen;
-    s_song_part_gen = s_part_gen;
     capture(&s_song_base);
     s_force_dirty = false;
     g_app.song_dirty = false;
@@ -1575,29 +1586,27 @@ void update_song_dirty(void) {
     capture(&now);
     now.theme = s_song_base.theme;  // (the app's business, not the song's)
     g_app.song_dirty = s_force_dirty || memcmp(&now, &s_song_base, sizeof(now)) != 0 ||
-                       tape_generation() != s_song_tape_gen || s_mic_gen != s_song_mic_gen || s_kit_gen != s_song_kit_gen ||
-                       s_part_gen != s_song_part_gen;
-}
-
-// The autosaved MIC take should always be the current song's.
-static void sync_scratch_mic(void) {
-#ifndef VM_DEMO
-    if (s_take_user)
-        wav_write(STORAGE_DIR "/mic.wav", s_take_buf, s_take_frames, SAMPLER_RATE);
-    else
-        remove(STORAGE_DIR "/mic.wav");
-#endif
+                       tape_generation() != s_song_tape_gen || s_mic_gen != s_song_mic_gen || s_kit_gen != s_song_kit_gen;
 }
 
 // The sample library (the SONGS page's other mode): the files behind the
 // names in g_app.songs.
 static SampleFile s_sample_files[SONGS_MAX];
+static int s_lib_take[PARTS];  // whose takes the first g_app.lib_takes rows are (the samples')
 static const char *lib_root(void) { return g_app.lib_presets ? PRESETS_ROOT : SAMPLES_ROOT; }
 
 void refresh_songs(void) {
     if (g_app.lib_samples) {
-        g_app.song_count = g_app.lib_presets ? sample_list_ext(PRESETS_ROOT, PRESET_EXT, s_sample_files, SONGS_MAX)
-                                             : sample_list(SAMPLES_ROOT, s_sample_files, SONGS_MAX);
+        g_app.lib_takes = 0;
+        for (int k = 0; k < PARTS && !g_app.lib_presets; k++) {
+            if (k == g_app.part || !s_take_user[k]) continue;
+            snprintf(s_sample_files[g_app.lib_takes].name, sizeof(s_sample_files[0].name), "PART %d'S SAMPLE", k + 1);
+            s_lib_take[g_app.lib_takes++] = k;
+        }
+        SampleFile *files = s_sample_files + g_app.lib_takes;
+        const int max = SONGS_MAX - g_app.lib_takes;
+        g_app.song_count = g_app.lib_takes + (g_app.lib_presets ? sample_list_ext(PRESETS_ROOT, PRESET_EXT, files, max)
+                                                                : sample_list(SAMPLES_ROOT, files, max));
         for (int i = 0; i < g_app.song_count; i++) {
             memcpy(g_app.songs[i].name, s_sample_files[i].name, sizeof(g_app.songs[i].name));
             g_app.songs[i].bpm = 0;  // nothing more to read for a sample
@@ -1654,15 +1663,8 @@ bool save_song(const char *name) {
         else
             remove(path);
     }
-    song_path(SONGS_ROOT, clean, "mic.wav", path, sizeof(path));
-    if (ok && !(same && s_mic_gen == s_song_mic_gen)) {
-        if (s_take_user)
-            ok &= wav_write(path, s_take_buf, s_take_frames, SAMPLER_RATE);
-        else
-            remove(path);
-    }
     if (ok) ok &= save_lanes(dir);  // the drum lanes' own samples
-    if (ok) ok &= save_part_samples(dir);  // each part's SAMPLE
+    if (ok) ok &= save_takes(dir, same);
     // song.vms goes last: if the audio failed, the old song.vms still
     // describes the old song.
     if (ok) ok = song_save_state(SONGS_ROOT, clean, &st);
@@ -1707,26 +1709,15 @@ static bool load_song(const char *name) {
     }
     free(buf);
     restore_tape(&st);
-    song_path(SONGS_ROOT, name, "mic.wav", path, sizeof(path));
-    int rate = 0, frames = wav_read(path, s_take_buf, SAMPLER_MAX_FRAMES, &rate);
-    s_mic_gen++;
-    if (frames > 0 && rate == SAMPLER_RATE && engine_load_sample(s_take_buf, frames, rate, &g_app.sample_edit)) {
-        show_take(s_take_buf, frames);
-        s_take_user = true;
-    } else {
-        load_boing();
-        if (file_exists(path)) trouble = true;
-    }
     {   // the drum lanes' own samples (restore() set the kit)
         char dir[160];
         song_path(SONGS_ROOT, name, NULL, dir, sizeof(dir));
         load_lanes(dir);
         save_lanes(STORAGE_DIR);
-        load_part_samples(dir);
-        save_part_samples(STORAGE_DIR);
+        if (!load_takes(dir, &st)) trouble = true;
     }
     song_mark_clean();
-    sync_scratch_mic();
+    sync_scratch_takes();
     save_tape();  // the autosaved tapes follow the new song right away
     refresh_songs();
     if (trouble) notice("SOME FILES WOULDN'T LOAD");
@@ -1740,18 +1731,17 @@ void new_song(void) {
     seq_set_bpm(112);
     seq_set_quantize(SEQ_Q_16TH);
     for (int t = 0; t < TAPE_TRACKS; t++) tape_clear(t);
-    sampler_edit_default(&g_app.sample_edit);
+    for (int k = 0; k < PARTS; k++) {
+        sampler_edit_default(&g_app.sample_edit[k]);
+        load_boing(k);
+    }
     drum_kit_stock(&g_app.kit, 0);
     apply_kit();
     save_lanes(STORAGE_DIR);
-    memset(s_part_frames, 0, sizeof(s_part_frames));
-    save_part_samples(STORAGE_DIR);
-    load_part_samples(STORAGE_DIR);  // (none: the boing)
     set_key(0, 0);
     set_arp(&(SeqArp){false, ARP_UP, ARP_16TH, 1});
-    load_boing();
     s_mic_gen++;
-    sync_scratch_mic();
+    sync_scratch_takes();
     save_tape();
     const float initial[PARAM_COUNT] = {0.5f, 0.15f, 0.25f, 0.4f};
     for (int i = 0; i < PARAM_COUNT; i++) g_app.params[i] = initial[i];
@@ -1810,7 +1800,6 @@ static uint8_t s_restored_tape_changed;
 
 void open_library(bool samples) {
     g_app.lib_samples = samples;
-    g_app.lib_part = -1;
     g_app.lib_presets = false;
     g_app.page = PAGE_SONGS;
     g_app.confirm_name[0] = '\0';
@@ -1822,7 +1811,7 @@ void open_library(bool samples) {
 }
 
 bool sample_named(const char *name) {
-    for (int i = 0; i < g_app.song_count; i++)
+    for (int i = g_app.lib_takes; i < g_app.song_count; i++)
         if (strcmp(s_sample_files[i].name, name) == 0) return true;
     return false;
 }
@@ -1830,16 +1819,19 @@ bool sample_named(const char *name) {
 // The take's START..END region, as you hear it (CHOP is a way of playing
 // it, not part of the file).
 void save_sample(const char *name) {
-    if (!s_take_user) {
-        notice("RECORD OR GRAB A SAMPLE FIRST");
+    const int part = g_app.part;
+    if (!s_take_user[part]) {
+        char msg[sizeof(g_app.notice)];
+        snprintf(msg, sizeof(msg), "PART %c HAS NO SAMPLE: RECORD ONE", '1' + part);
+        notice(msg);
         return;
     }
     mkdir(SAMPLES_ROOT, 0777);
-    int first, n = sampler_region(&g_app.sample_edit, s_take_frames, -1, &first);
+    int first, n = sampler_region(&g_app.sample_edit[part], s_take_frames[part], -1, &first);
     char file[64], path[160];
     sample_file_for(name, file, sizeof(file));
     sample_path(SAMPLES_ROOT, file, path, sizeof(path));
-    if (!wav_write(path, s_take_buf + first, n, SAMPLER_RATE)) {
+    if (!wav_write(path, s_take_buf[part] + first, n, SAMPLER_RATE)) {
         notice("SAVE FAILED");
         return;
     }
@@ -1894,29 +1886,25 @@ void open_presets(void) {
     refresh_songs();
 }
 
-// Any 16-bit WAV: resampled to the sampler's rate, the first few seconds.
+// Onto this part's SAMPLER: another part's take, or any 16-bit WAV (resampled
+// to the sampler's rate, the first few seconds).
 void load_sample(int i) {
+    if (i < g_app.lib_takes) {
+        copy_take(s_lib_take[i]);
+        return;
+    }
     static int16_t raw[SAMPLER_SECONDS * 48000], res[SAMPLER_MAX_FRAMES];
     char path[160];
     sample_path(SAMPLES_ROOT, s_sample_files[i].file, path, sizeof(path));
     int rate = 0, frames = wav_read(path, raw, (int)(sizeof(raw) / sizeof(raw[0])), &rate);
     int n = frames > 0 ? sampler_resample(raw, frames, rate, res, SAMPLER_MAX_FRAMES, SAMPLER_RATE) : 0;
-    if (g_app.lib_part >= 0) {  // opened from a part's SAMPLE sound: it goes there
-        if (n < SAMPLER_RATE / 50 || !part_take(g_app.lib_part, res, n)) {
-            notice("CAN'T READ THAT WAV");
-            return;
-        }
-        char msg[sizeof(g_app.notice)];
-        snprintf(msg, sizeof(msg), "LOADED ON PART %d'S SAMPLE", g_app.lib_part + 1);
-        notice(msg);
-        g_app.page = PAGE_SYNTH;
-        return;
-    }
-    if (n < SAMPLER_RATE / 50 || !use_take(res, n)) {
+    if (n < SAMPLER_RATE / 50 || !use_take(g_app.part, res, n)) {
         notice("CAN'T READ THAT WAV");
         return;
     }
-    notice("LOADED: PLAY IT AS THE MIC SOUND");
+    char msg[sizeof(g_app.notice)];
+    snprintf(msg, sizeof(msg), g_app.sound == sound_sampler_index() ? "LOADED ON PART %d" : "ON PART %d: PICK SAMPLER TO PLAY IT", g_app.part + 1);
+    notice(msg);
 }
 
 void song_save(void) { start_job(JOB_SAVE, g_app.song_name, "SAVING..."); }
@@ -1929,7 +1917,7 @@ bool song_load_selected(void) {
 
 void song_hold_done(int button) {
     if (g_app.lib_samples) {
-        if (button == SONG_HIT_DELETE && g_app.song_sel >= 0 && g_app.song_sel < g_app.song_count) {
+        if (button == SONG_HIT_DELETE && g_app.song_sel >= g_app.lib_takes && g_app.song_sel < g_app.song_count) {
             char path[160];
             sample_path(lib_root(), s_sample_files[g_app.song_sel].file, path, sizeof(path));
             if (g_app.lib_presets)
@@ -2203,9 +2191,9 @@ bool tape_bar_to_sample(void) {
 }
 
 void tape_bar_use(int part) {
-    if (!g_app.tape_sample[0] || !part_take(part, s_bar_take, s_bar_frames)) return;
+    if (!g_app.tape_sample[0] || !use_take(part, s_bar_take, s_bar_frames)) return;
     switch_part(part);
-    select_sound(sound_sample_index());
+    select_sound(sound_sampler_index());
     char msg[sizeof(g_app.notice)];
     snprintf(msg, sizeof(msg), "%s ON PART %d", g_app.tape_sample, part + 1);
     notice(msg);
@@ -2841,15 +2829,16 @@ void kit_step(int dir) {
     kit_hear(g_app.kit_lane);
 }
 
-// MIC editor, chopped: the slices onto the drum lanes, one each (KICK gets
+// SAMPLER, chopped: the slices onto the drum lanes, one each (KICK gets
 // slice 1...), and the KIT opens to show them.
 void slices_to_kit(void) {
-    const SampleEdit *e = &g_app.sample_edit;
+    const int part = g_app.part;
+    const SampleEdit *e = &g_app.sample_edit[part];
     const int n = e->slices < DRUM_LANES ? e->slices : DRUM_LANES;
     int done = 0;
     for (int k = 0; k < n; k++) {
-        int first, len = sampler_region(e, s_take_frames, k, &first);
-        done += lane_take(k, s_take_buf + first, len);
+        int first, len = sampler_region(e, s_take_frames[part], k, &first);
+        done += lane_take(k, s_take_buf[part] + first, len);
     }
     char msg[sizeof(g_app.notice)];
     snprintf(msg, sizeof(msg), "%d SLICES ON THE DRUM LANES", done);
@@ -2940,12 +2929,13 @@ void kit_change(int dir) {
     notice(msg);
 }
 
-// ------------------------------------------------------ the MIC sampler ----
+// ------------------------------------------------------ the SAMPLER ----
 
 void mic_begin(void) {
     if (!g_app.mic_ok) return;
     release_all();
     mic_start();
+    s_mic_part = g_app.part;
     g_app.mic_rec = mic_recording();
 }
 
@@ -2954,10 +2944,10 @@ void mic_end(void) {
 }
 
 void chop_cycle(void) {
-    SampleEdit *e = &g_app.sample_edit;
+    SampleEdit *e = &g_app.sample_edit[g_app.part];
     e->slices = e->slices == 0 ? 4 : e->slices == 4 ? 8 : 0;
     if (e->slices) {
-        const int hits = sampler_auto_chop(s_take_buf, s_take_frames, e);
+        const int hits = sampler_auto_chop(s_take_buf[g_app.part], s_take_frames[g_app.part], e);
         char msg[sizeof(g_app.notice)];
         if (hits == e->slices - 1)
             snprintf(msg, sizeof(msg), "CHOP %d: CUT AT THE HITS", e->slices);
@@ -2971,7 +2961,7 @@ void chop_cycle(void) {
 }
 
 void take_hear(float pos) {
-    const SampleEdit *e = &g_app.sample_edit;
+    const SampleEdit *e = &g_app.sample_edit[g_app.part];
     int k = -1;
     for (int b = 0; e->slices && b < e->slices; b++)
         if (pos >= sampler_bound(e, b) && pos < sampler_bound(e, b + 1)) k = b;
@@ -2983,7 +2973,7 @@ void take_hear(float pos) {
 }
 
 void take_drag(int grab, float v) {
-    SampleEdit *e = &g_app.sample_edit;
+    SampleEdit *e = &g_app.sample_edit[g_app.part];
     const float min_len = 0.02f;
     if (grab >= SMP_GRAB_CUT) {  // a cut moves between its neighbours
         const int k = grab - SMP_GRAB_CUT;
@@ -3000,43 +2990,32 @@ void take_drag(int grab, float v) {
 
 void take_drop(int grab) {
     if (grab < 1 || (grab > 2 && grab < SMP_GRAB_CUT)) return;
-    SampleEdit *e = &g_app.sample_edit;  // so the slice doesn't click
-    if (grab == 1) e->start = sampler_snap(s_take_buf, s_take_frames, e->start);
-    if (grab == 2) e->end = sampler_snap(s_take_buf, s_take_frames, e->end);
+    SampleEdit *e = &g_app.sample_edit[g_app.part];
+    const int16_t *take = s_take_buf[g_app.part];  // snapped, so the slice doesn't click
+    const int frames = s_take_frames[g_app.part];
+    if (grab == 1) e->start = sampler_snap(take, frames, e->start);
+    if (grab == 2) e->end = sampler_snap(take, frames, e->end);
     if (grab >= SMP_GRAB_CUT) {
         const int k = grab - SMP_GRAB_CUT;
-        e->cut[k] = sampler_snap(s_take_buf, s_take_frames, e->cut[k]);
+        e->cut[k] = sampler_snap(take, frames, e->cut[k]);
     }
     reload_take();
 }
 
-// The take's START..END, or NULL (and says so) if there's nothing in it.
-static const int16_t *mic_region(int *frames) {
-    int first;
-    *frames = sampler_region(&g_app.sample_edit, s_take_frames, -1, &first);
-    if (s_take_frames <= 0 || *frames <= 0) {
-        notice("RECORD OR LOAD A MIC SAMPLE FIRST");
-        return NULL;
+// What to put on a drum lane: the take of the part you were on or, if it has
+// none, the first that does. START..END of it.
+void kit_lane_from_sampler(void) {
+    int part = g_app.part, first;
+    for (int k = 0; k < PARTS && !s_take_user[part]; k++) part = k;
+    if (!s_take_user[part]) {
+        notice("RECORD OR LOAD A SAMPLE FIRST");
+        return;
     }
-    return s_take_buf + first;
-}
-
-void part_sample_from_mic(void) {
-    int n;
-    const int16_t *take = mic_region(&n);
-    if (!take || !part_take(g_app.part, take, n)) return;
-    char msg[sizeof(g_app.notice)];
-    snprintf(msg, sizeof(msg), "MIC SAMPLE ON PART %d", g_app.part + 1);
-    notice(msg);
-}
-
-void kit_lane_from_mic(void) {
-    int n;
-    const int16_t *take = mic_region(&n);
-    if (!take || !lane_take(g_app.kit_lane, take, n)) return;
+    const int n = sampler_region(&g_app.sample_edit[part], s_take_frames[part], -1, &first);
+    if (!lane_take(g_app.kit_lane, s_take_buf[part] + first, n)) return;
     kit_hear(g_app.kit_lane);
     char msg[sizeof(g_app.notice)];
-    snprintf(msg, sizeof(msg), "MIC SAMPLE ON %s", drum_lane_name(g_app.kit_lane));
+    snprintf(msg, sizeof(msg), "PART %d'S SAMPLE ON %s", part + 1, drum_lane_name(g_app.kit_lane));
     notice(msg);
 }
 
@@ -3202,11 +3181,6 @@ void core_init(void) {
 
     romfsInit();  // the drum kits' samples live in the app's romfs
     engine_init();
-#ifndef VM_DEMO
-    load_part_samples(STORAGE_DIR);  // each part's SAMPLE (or the boing)
-#else
-    load_part_samples("sdmc:/nowhere");
-#endif
     drum_kit_stock(&g_app.kit, 0);
     g_app.kit_lane = 0;
     seq_init(seq_out);
@@ -3233,13 +3207,14 @@ void core_init(void) {
     g_app.bar_hold = -1;
     set_key(0, 0);
     set_arp(&(SeqArp){false, ARP_UP, ARP_16TH, 1});
-    sampler_edit_default(&g_app.sample_edit);
+    for (int k = 0; k < PARTS; k++) sampler_edit_default(&g_app.sample_edit[k]);
 #ifndef __ANDROID__
     mkdir("sdmc:/3ds", 0777);
 #endif
     mkdir(STORAGE_DIR, 0777);
     {
         SaveState st;
+        bool old_takes = false;
         const bool themed = options_load();
         if (storage_load(STORAGE_PATH, &st)) {
             if (!themed) s_theme = ((st.theme % ui_theme_count()) + ui_theme_count()) % ui_theme_count();
@@ -3251,20 +3226,20 @@ void core_init(void) {
             s_restored_unsaved = st.unsaved;
             s_restored_tape_changed = st.tape_changed;
             s_restored_mic_changed = st.mic_changed;
+            old_takes = st.takes_shared;
         }
         ui_set_theme(s_theme);
-        load_boing();  // the MIC placeholder, unless a saved take replaces it
 #ifndef VM_DEMO
-        int rate = 0, frames = wav_read(STORAGE_DIR "/mic.wav", s_take_buf, SAMPLER_MAX_FRAMES, &rate);
-        if (frames > 0 && rate == SAMPLER_RATE && engine_load_sample(s_take_buf, frames, rate, &g_app.sample_edit)) {
-            show_take(s_take_buf, frames);
-            s_take_user = true;
-        }
+        load_takes(STORAGE_DIR, old_takes ? &st : NULL);
+        if (old_takes) sync_scratch_takes();  // each part's from here on
+#else
+        for (int k = 0; k < PARTS; k++) load_boing(k);
 #endif
         g_app.seq = seq_status();
         seq_snapshot(&g_app.pattern);
         capture(&s_saved);  // what is on disk now
         s_seen = s_saved;
+        if (old_takes) s_saved.bpm = 0;  // (saved again soon: the file should say so too)
     }
     g_app.tape_link = true;
     g_app.tape_hold_track = -1;

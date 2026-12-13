@@ -116,9 +116,9 @@ static void patch_list(R r) {
     }
 }
 
-// MIC and DRAW are editors: they get the whole page, and the sounds to pick
+// The SAMPLER and DRAW are editors: they get the whole page, and the sounds to pick
 // from are on a sheet.
-static bool editor(void) { return g_app.sound == sound_draw_index() || g_app.sound == sound_mic_index(); }
+static bool editor(void) { return g_app.sound == sound_draw_index() || g_app.sound == sound_sampler_index(); }
 static void sound_tiles(R r, int cols);
 static void sounds_sheet(R r) {
     const int was = g_app.sound;
@@ -126,7 +126,7 @@ static void sounds_sheet(R r) {
     if (g_app.sound != was) sheet_close();
 }
 static void sounds_button(int id, R r) {
-    if (button(id, r, hue(4), ACT, "SOUNDS")) sheet_open(sounds_sheet, 640, g_phone.wide ? 4 * 48 : 6 * 48, "ALL THE SOUNDS");
+    if (button(id, r, hue(4), ACT, "SOUNDS")) sheet_open(sounds_sheet, 640, g_phone.wide ? 4 * 48 : 5 * 48, "ALL THE SOUNDS");
 }
 
 // DRAW: one cycle of the wave, drawn with a finger.
@@ -166,14 +166,14 @@ static void draw_pad(R r) {
         }
 }
 
-// MIC: the take, its START and END, and CHOP's cuts.
+// SAMPLER: the part's take, its START and END, and CHOP's cuts.
 static float take_bound(int b) {
-    const SampleEdit *e = &g_app.sample_edit;
+    const SampleEdit *e = &g_app.sample_edit[g_app.part];
     return e->slices ? sampler_bound(e, b) : b ? e->end : e->start;
 }
 static void take_editor(R r) {
     const Theme *t = ui_theme();
-    const SampleEdit *e = &g_app.sample_edit;
+    const SampleEdit *e = &g_app.sample_edit[g_app.part];
     R top = cut_top(&r, 40, GAP);
     const R kit = !e->slices ? (R){0} : g_phone.wide ? cut_right(&top, top.w * 0.28f, GAP) : cut_bottom(&r, 38, GAP);
     sounds_button(ID(5), col(top, 4, 0, GAP));
@@ -192,7 +192,7 @@ static void take_editor(R r) {
             if (!g_app.mic_rec) notice("ALLOW THE MICROPHONE, THEN TRY AGAIN");
         }
     }
-    if (button(ID(1), col(top, 4, 2, GAP), hue(3), ACT, "SAMPLES")) library_open(LIB_SAMPLES, -1);
+    if (button(ID(1), col(top, 4, 2, GAP), hue(3), ACT, "SAMPLES")) library_open(LIB_SAMPLES);
     char chop[16];
     snprintf(chop, sizeof(chop), e->slices ? "CHOP: %d" : "CHOP", e->slices);
     if (button(ID(2), col(top, 4, 3, GAP), hue(1), e->slices > 0 ? ON : ACT, chop)) chop_cycle();
@@ -230,7 +230,7 @@ static void take_editor(R r) {
     }
     const float mid = in.y + in.h / 2;
     for (int k = 0; k < SAMPLER_OVERVIEW; k++) {
-        const float pos = (k + 0.5f) / SAMPLER_OVERVIEW, h = fmaxf(g_app.take_overview[k] * (in.h - 30), 2);
+        const float pos = (k + 0.5f) / SAMPLER_OVERVIEW, h = fmaxf(g_app.take_overview[g_app.part][k] * (in.h - 30), 2);
         const bool live = pos >= e->start && pos <= e->end;
         bool flash = g_app.smp_flash_frames > 0 && live;
         if (flash && e->slices && g_app.smp_flash >= 0)
@@ -254,14 +254,6 @@ static void take_editor(R r) {
     }
 }
 
-static void sample_pad(R r) {  // SAMPLE: one for each part
-    const Theme *t = ui_theme();
-    const R top = cut_top(&r, 40, GAP);
-    if (button(ID(0), col(top, 2, 0, GAP), hue(3), ACT, "LOAD A SAMPLE")) library_open(LIB_SAMPLES, g_app.part);
-    if (button(ID(1), col(top, 2, 1, GAP), hue(2), ACT, "USE THE MIC'S")) part_sample_from_mic();
-    macro_pad(r);
-}
-
 static void sound_tiles(R r, int cols) {
     const int n = sound_count(), rows = (n + cols - 1) / cols;
     for (int i = 0; i < n; i++) {
@@ -279,13 +271,12 @@ static void sub_sound(R r) {
     } else if (g_phone.wide) {
         sound_tiles(panel(cut_left(&r, r.w * 0.58f, 12), NULL), 5);
     } else {
-        sound_tiles(section(&r, fminf(6 * 36, r.h * 0.52f), "ALL THE SOUNDS"), 4);
+        sound_tiles(section(&r, fminf(5 * 40, r.h * 0.52f), "ALL THE SOUNDS"), 4);
     }
     const Sound *s = sound_get(g_app.sound);
     if (s->kind == SOUND_BANK) patch_list(r);
     else if (g_app.sound == sound_draw_index()) draw_pad(r);
-    else if (g_app.sound == sound_mic_index()) take_editor(r);
-    else if (g_app.sound == sound_sample_index()) sample_pad(r);
+    else if (g_app.sound == sound_sampler_index()) take_editor(r);
     else macro_pad(r);
 }
 
@@ -486,7 +477,7 @@ static void kit_page(R r) {
             if (!g_app.seq.playing) kit_hear(l);
         }
     }
-    if (button(ID(7), row(ed, 4, 3, GAP), hue(2), ACT, "USE THE MIC SOUND'S SAMPLE")) kit_lane_from_mic();
+    if (button(ID(7), row(ed, 4, 3, GAP), hue(2), ACT, "USE THE SAMPLER'S SAMPLE")) kit_lane_from_sampler();
 
     const int cols = 2;
     for (int k = 0; k < DRUM_LANES; k++) {
@@ -525,7 +516,7 @@ void page_sound(R r) {
     else subs = section(&r, 38, "WHAT TO CHANGE");
     for (int k = 0; k < SUBS; k++)
         if (button_now(ID(k), col(subs, SUBS, k, 4), hue(4), s_sub == (Sub)k, kSub[k])) s_sub = (Sub)k;
-    if (button(ID(0), cut_right(&top, 70, GAP), hue(3), ACT, "SAVED")) library_open(LIB_SOUNDS, -1);
+    if (button(ID(0), cut_right(&top, 70, GAP), hue(3), ACT, "SAVED")) library_open(LIB_SOUNDS);
     if (icon_button(ID(1), cut_right(&top, 46, GAP), hue(2), ACT, IC_DICE)) {
         roll_sound();
         audition(music_degree_note(0) + 12 * g_app.octave);
