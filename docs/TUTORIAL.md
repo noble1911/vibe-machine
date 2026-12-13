@@ -1200,7 +1200,8 @@ play / stop and close for a moment. Back closes it too.
   time you touch RECORD, Android asks to let the app use the microphone;
   allow it and touch RECORD again. On the DRUMS track this is the kit, and on
   SHOTS the eight pads: **RECORD** or pick from **SAMPLES**, **SPLIT...** a long take
-  over several, and touch its name to change it.
+  over several, and touch its name to change it. **MY SYNTHS** is the one you
+  [wire up yourself](#my-synths-wire-up-your-own).
 
   ![A vocal in pieces on the SHOTS track](images/phone-shots.png)
 
@@ -1220,6 +1221,45 @@ play / stop and close for a moment. Back closes it too.
 - **SONGS**: save, load, start another, and delete. Names are typed on the
   keyboard that appears. Your samples and saved sounds are here too, and
   **MAIN MENU** goes back to the menu.
+
+### MY SYNTHS: wire up your own
+
+On Android only, for now. **MY SYNTHS** is with the other sounds (and on the main menu): a synth
+that's a crew of creatures with wires between them. Its page on **SOUND** shows
+them playing over their pad, with **LIST** for the ones you have and **EDIT**
+for the studio, where you wire them up.
+
+![The studio, and MY SYNTHS on the SOUND page](images/phone-synths.png)
+
+One rule covers it all: **what goes IN comes OUT changed, and a creature only
+touches what its OUT is wired to.**
+
+- **MAKE SOUND**: WAVE, NOISE and SHAPER. They have a **BEND** where the rest
+  have an IN: what you wire to it bends their sound.
+- **CHANGE IT**: FILTER, CRUNCH and ECHO change the sound you feed them. With
+  none they're asleep.
+- **MOVE THINGS**: WOBBLE goes round and round, PUFF goes once for each note,
+  STEPPER plays its eight bars (draw them with a finger). Wire one to
+  somebody's IN and it moves them. Feed it a sound and it passes that on,
+  moved: WAVE → PUFF → SPEAKER is a note that swells and dies away. An OUT with
+  points moves things; a round one has sound in it.
+- The **PAD** is your finger on the pad on the SOUND page, and has two OUTs,
+  **ACROSS** and **UP**. Whatever you wire them to is what the pad does.
+- Nothing is heard until it gets to the **SPEAKER**.
+
+To build one: drag a creature up from the bottom (or tap it). Pull a wire from
+an OUT to an IN, or from an IN back to an OUT; who it fits stays in colour. Drag
+a wire up or down for more or less of it, and tap it to snip it. The knob under
+a creature is its main one; **tap the creature** for its flavours and the rest:
+a SHAPE for PUFF, FAT for WAVE and SHAPER, and **KEEP THE SONG'S TIME** for
+WOBBLE, STEPPER and ECHO. Tap the SPEAKER for CHORDS or ONE NOTE, and GLIDE.
+Carry a creature down to the bottom to bin it. The arrows undo and redo, and
+the die makes one nobody asked for.
+
+The **LIST** has your synths and eight ready-made ones: tap one to play it.
+**SAVE THIS** keeps the one you're on, for every song. A song has its own copy of the
+synths it uses, one for each part, so changing or deleting one in the list never changes a song.
+SHAPE, FILTER, LFO and VOICE aren't there for these: the creatures do all that.
 
 Back closes whatever is open; twice in a row, it goes to the main menu, and
 twice there leaves the app.

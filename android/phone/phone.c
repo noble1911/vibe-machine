@@ -110,6 +110,7 @@ void go_tab(Tab tab) {
 
 const char *sound_name(void) {
     const Sound *s = sound_get(g_app.sound);
+    if (g_app.sound == sound_crew_index() && part_crew()->name[0]) return part_crew()->name;
     if (s->kind == SOUND_BANK && g_app.patch >= PATCH_FIRST && g_app.patch <= PATCH_LAST) return patch_names[g_app.patch - PATCH_FIRST];
     return s->name;
 }
@@ -125,7 +126,7 @@ void track_row(R *r) {
         const bool on = g_phone.track == k, muted = (g_app.seq.muted >> k) & 1u;
         char label[24];
         if (k >= DRUMS) snprintf(label, sizeof(label), "%s", strip_name(k));
-        else snprintf(label, sizeof(label), "%d %s", k + 1, sound_get(track_sound(k))->name);
+        else snprintf(label, sizeof(label), "%d %s", k + 1, track_sound(k) == sound_crew_index() ? "MINE" : sound_get(track_sound(k))->name);
         if (creature_button(ID(k), c, track_rgb(k), on, 0, k, label)) pick_track(k);
         // Its level, along the bottom edge; crossed out when it's muted.
         const float m = g_app.mix_meter[k];
@@ -579,6 +580,10 @@ bool phone_back(void) {
         sheet_close();
         return true;
     }
+    if (studio_shown()) {
+        studio_close();
+        return true;
+    }
     // A finger sliding off a pad at the screen's edge is Android's back
     // gesture too, so leaving takes two.
     static unsigned last;
@@ -702,7 +707,12 @@ void phone_frame(void) {
         return;
     }
     background();
-    if (g_app.page == PAGE_HOME) {  // no bars
+    if (studio_shown()) {  // (no bars on these two)
+        page_studio(r);
+        frame_end();
+        return;
+    }
+    if (g_app.page == PAGE_HOME) {
         page_home(r, s_w, s_h);
         frame_end();
         return;

@@ -134,7 +134,7 @@ static float noise(uint32_t *r) {
 static void plan(Part *p) {
     const Crew *c = &p->c;
     p->fed = crew_fed(c);
-    uint16_t todo = 0, done = 0;
+    uint16_t todo = 0;
     p->echoes = 0;
     for (int i = 0; i < CREW_MAX; i++) {
         p->echo[i] = -1;
@@ -159,7 +159,6 @@ static void plan(Part *p) {
         if (next < 0) next = loop;  // everyone's waiting for someone: cut in where there's a sound
         if (next < 0) break;
         todo &= (uint16_t)~(1u << next);
-        done |= (uint16_t)(1u << next);
         p->order[p->count++] = (uint8_t)next;
     }
     int place[CREW_MAX] = {0}, n = 0;

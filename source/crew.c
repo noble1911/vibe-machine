@@ -137,14 +137,14 @@ static CrewOne fresh(int kind, float x, float y) {
 
 static void bare(Crew *c) {
     memset(c, 0, sizeof(*c));
-    c->one[CREW_SPEAKER] = fresh(CR_SPEAKER, 0.82f, 0.5f);
-    c->one[CREW_PAD] = fresh(CR_PAD, 0.2f, 0.1f);
+    c->one[CREW_SPEAKER] = fresh(CR_SPEAKER, 0.95f, 0.5f);
+    c->one[CREW_PAD] = fresh(CR_PAD, 0.05f, 0.04f);
 }
 
 void crew_blank(Crew *c) {
     bare(c);
     snprintf(c->name, sizeof(c->name), "NEW SYNTH");
-    crew_connect(c, crew_add(c, CR_WAVE, 0.2f, 0.5f), 0, CREW_SPEAKER, 0.6f);
+    crew_connect(c, crew_add(c, CR_WAVE, 0.05f, 0.5f), 0, CREW_SPEAKER, 0.6f);
 }
 
 bool crew_empty(const Crew *c) { return c->one[CREW_SPEAKER].kind != CR_SPEAKER; }
@@ -273,6 +273,21 @@ void crew_pad_label(const Crew *c, int port, char *out, int len) {
     else snprintf(out, (size_t)len, "%s +%d", crew_kind_name(c->one[to].kind), n - 1);
 }
 
+void crew_spread(Crew *c) {
+    float lo[2] = {1, 1}, hi[2] = {0, 0};
+    for (int i = 0; i < CREW_MAX; i++) {
+        if (c->one[i].kind == CR_NONE) continue;
+        const float at[2] = {c->one[i].x, c->one[i].y};
+        for (int k = 0; k < 2; k++) lo[k] = fminf(lo[k], at[k]), hi[k] = fmaxf(hi[k], at[k]);
+    }
+    for (int i = 0; i < CREW_MAX; i++) {
+        CrewOne *o = &c->one[i];
+        if (o->kind == CR_NONE) continue;
+        if (hi[0] - lo[0] > 0.2f) o->x = 0.02f + 0.96f * (o->x - lo[0]) / (hi[0] - lo[0]);
+        if (hi[1] - lo[1] > 0.2f) o->y = 0.02f + 0.96f * (o->y - lo[1]) / (hi[1] - lo[1]);
+    }
+}
+
 // ---------------------------------------------------------------- SURPRISE
 
 static float between(Rng *r, float a, float b) { return rng_range(r, a, b); }
@@ -342,6 +357,7 @@ void crew_surprise(Crew *c, uint32_t seed) {
     }
     crew_connect(c, CREW_PAD, 0, fx, 0.6f);
     crew_connect(c, CREW_PAD, 1, s->kind == CR_SHAPER && rng_int(&r, 2) ? a : m, 0.5f);
+    crew_spread(c);
 }
 
 // --------------------------------------------------------------- the files

@@ -28,7 +28,7 @@ void creatures_step(void) {
 }
 
 // They watch your finger; left alone, they look about.
-static void look(float x, float y, int seed, float *lx, float *ly) {
+void creature_look(float x, float y, int seed, float *lx, float *ly) {
     const Finger *near = NULL;
     for (int i = 0; i < FINGERS; i++)
         if (g_fingers[i].on && (!near || g_fingers[i].t >= near->t)) near = &g_fingers[i];
@@ -90,7 +90,7 @@ static void draw(int kind, int seed, float x, float y, float size, uint32_t rgb,
         return;
     }
     float lx, ly;
-    look(x, y, seed, &lx, &ly);
+    creature_look(x, y, seed, &lx, &ly);
     sh_eyes(x, ey, r, lx, ly, false, opaque(t->ink));
 }
 
@@ -113,7 +113,7 @@ int track_sound(int track) {
 
 int track_motif(int track) { return sound_motif(track_sound(track)); }
 
-static void snore(float x, float y, float size, uint32_t rgb) {
+void snore(float x, float y, float size, uint32_t rgb) {
     for (int k = 0; k < 2; k++) {
         const float at = fmodf(g_tick * 0.008f + k * 0.5f, 1), w = 7 + 5 * at, zx = x + size * (0.9f + at * 0.8f), zy = y - size * (0.4f + at);
         const u32 c = rgba(rgb, (uint8_t)(255 * (1 - at)));

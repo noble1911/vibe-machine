@@ -108,6 +108,7 @@ void crew_cut(Crew *c, int wire);
 // +1" with more than one, or "NOTHING YET".
 void crew_pad_label(const Crew *c, int port, char *out, int len);
 
+void crew_spread(Crew *c);  // they stand as they do, over all the room there is
 void crew_surprise(Crew *c, uint32_t seed);  // anything goes (but it always makes a sound)
 
 // ----------------------------------------------------------- ready-made ones

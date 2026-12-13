@@ -22,7 +22,7 @@ scratch, octaves, riser, gate, kills, a dub echo) you can hold or sequence,
 and a 4-track tape recorder that turns any part into audio (tail and all), loops it and
 follows the tempo,
 all on an original 3DS, with stereoscopic 3D visuals that dance to what you
-play.
+play. On Android there's also **MY SYNTHS**: wire creatures together into a synth of your own.
 
 ![Vibe Machine: the sequencer, the song browser, the DX7 patch dots and the PLUCK creature pad, in four of its nine themes](docs/images/hero.png)
 
@@ -133,6 +133,8 @@ The [tutorial](docs/TUTORIAL.md) explains every page in detail.
   in the song's folder, and the SHOTS pads theirs as `shot1.wav`…`shot8.wav`.
 - **Sounds** you save from SYNTH → PRESET go in
   `sdmc:/3ds/vibe-machine/presets/` as small `.vmp` files.
+- **Your own synths** (MY SYNTHS, on Android) are in `synths/`, as `.vsy`
+  files. A song keeps its own copy of the ones it plays.
 - The WAVs are ordinary files: copy them off the SD card into any audio
   editor.
 - **On Android** the same folders are in the app's own folder,
@@ -203,6 +205,7 @@ runs these probes:
 | seq | 16ths land on time, to the sample; sequenced PUNCH-ins reach the audio thread on their step; swing gaps are right; accents hit harder; a queued pattern switches on the bar line; a count-in lasts exactly a bar; song mode chains the right slots; piano-roll notes hold for their length (over the bar line too), chords sound together, live notes keep the length you held and land where they were heard, on whichever QUANTIZE grid you picked, or just as played; a 1/32 arpeggio records every note; slides survive copying; a crowded step never leaves a note hanging; muted parts and drums stay silent; shots start on their step, late ones late, stop when you stop, and follow their pattern into new bars and onto the QUANTIZE grid |
 | tape | Playback at pitch, an octave up at 2×, reverse, mute, wipe; a save marks the version it read, so recording on meanwhile keeps the track unsaved; a bounce waits for silence, records exactly one pass and then its tail, replaces or merges, and loops without a click; cancelled, it leaves the tape as it was; a song's end stops the tape and lets the tails ring; the tape keeps up with a new tempo, doesn't drift, and finds the beat again after a scratch |
 | logic | Save files (their safe writing: a cut-off save always leaves one that loads; and older ones still loading), WAV files, dice grooves (always in key), the ready-made patterns in every key and scale, microphone take tidying, sample START/END and slices, resampling, CHOP cuts (uneven, kept in order, pushed by START, auto-cut at the hits, zero-crossing snap; chopped notes keep their slices when the key changes), drum kits, EDIT morph and mutate, drawn waves, presets |
+| crew | MY SYNTHS: a creature only touches what its OUT is wired to; pitch, envelopes, glide and the song's time; every knob and flavour is heard; the ready-made ones and 300 surprises all sound and all end; thousands of changes under held notes; damaged files |
 | shots | One-shots at pitch and level, TUNE, START/END, one cutting another off without a click or playing over it, a pad's sample swapped while it plays |
 | mixes | Your mixes listed with their lengths; one plays back to its end at the right speed, and stops |
 | core | The app's actions with the real engine and no screen: ten fingers, sounds and parts, bounces, songs saved and loaded, the main menu, its options kept and left alone by songs |
@@ -230,6 +233,7 @@ probe on each push ([workflow](.github/workflows/build.yml)). Pushing a
 | `source/mic.c`, `sampler.c`, `samples.c` | Microphone capture; take tidying, START/END, CHOP slices, resampling; the sample library |
 | `source/songs.c`, `storage.c`, `wav.c` | Named songs, the save format, WAV files |
 | `source/shots.c` | The SHOTS pads: a little one-shot player outside AMY, mixed into a strip of its own |
+| `source/crew.c`, `crewstock.c`, `crewplay.c` | MY SYNTHS (Android, for now): a synth as creatures and wires, the ready-made ones, and the player that makes their sound outside AMY |
 | `source/click.c`, `mixes.c` | The metronome and count-in; playing back your mixes |
 | `source/core.c` | The app's state and everything you can do to it, for both the 3DS and the phone |
 | `source/dice.c` | Weighted random grooves |

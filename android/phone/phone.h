@@ -49,6 +49,8 @@ void creature(int sound, float x, float y, float size, uint32_t rgb, bool lively
 void track_creature(int track, float x, float y, float size, uint32_t rgb);  // ...a track's: hops to its notes, asleep when muted
 void critter(int kind, int seed, float x, float y, float size, uint32_t rgb, float energy, bool asleep);  // ...any MotifKind, energy 0..1
 int track_motif(int track);
+void creature_look(float x, float y, int seed, float *lx, float *ly);  // where its eyes go, -1..1
+void snore(float x, float y, float size, uint32_t rgb);
 void band(float x, float w, float feet, float size);  // all the tracks' in a row
 void nobody(R r, const char *why);  // an empty list: one asleep, and what would fill it
 void drum_shape(int lane, float x, float y, float size, uint32_t rgb);  // the lane's shape, on its pad and wherever it's named (page_play.c)
@@ -64,6 +66,25 @@ void shots_pads(R r);
 void shots_grid(R r, int first, int n);
 void shots_overview(R i);
 void shots_sound(R r);
+
+// MY SYNTHS. The creatures (crewdraw.c):
+uint32_t crew_rgb(int kind);
+uint32_t crew_hue(int i);   // hue(), but never one that's lost in the dark
+uint32_t crew_floor(void);
+const CrewWatch *crew_live(void);  // the current part's, as they play
+enum { CREW_AWAKE, CREW_ASLEEP, CREW_PALE };  // (pale: not one of those you could wire this to)
+void crew_one(const CrewOne *o, float x, float y, float r, float loud, float at, int look);
+void crew_place(R f, float r, float x, float y, float *px, float *py);  // where in f the one at x, y (0..1) stands
+void crew_picture(const Crew *c, R f, bool live);
+void wire_draw(const float (*pt)[2], int n, u32 c, float w, float buzz, float rate);
+// ...the studio you wire them up in, over the whole screen, and the list (page_studio.c):
+void studio_open(void);
+void studio_close(void);
+bool studio_shown(void);
+void page_studio(R r);
+void synths_sheet(void);
+void synth_step(int d);  // the next one in it
+bool env_shape(int id, R r, uint32_t face, float v[4]);  // attack, decay, sustain, release: drag its corners (page_sound.c)
 
 // The row of track stickers: in the top bar when there's room (landscape),
 // else off the top of *r.

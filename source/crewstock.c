@@ -104,4 +104,5 @@ void crew_stock(int i, Crew *c) {
         memcpy(o->step, from->step, sizeof(o->step));
     }
     for (int k = 0; k < 14 && s->wire[k].amount > 0; k++) crew_connect(c, s->wire[k].from, s->wire[k].port, s->wire[k].to, s->wire[k].amount);
+    crew_spread(c);
 }

@@ -433,7 +433,12 @@ void crew_new(void) {
 }
 void crew_roll(void) {
     Crew c;
-    crew_surprise(&c, (uint32_t)svcGetSystemTick() * 2654435761u + g_app.frame);
+    memset(&c, 0, sizeof(c));
+    const uint32_t seed = (uint32_t)svcGetSystemTick() * 2654435761u + g_app.frame;
+    char name[SONG_NAME_MAX + 1];
+    song_random_name(seed, name);
+    snprintf(c.name, CREW_NAME + 1, "%s", name);
+    crew_surprise(&c, seed);
     crew_put(&c);
 }
 
