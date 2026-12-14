@@ -110,3 +110,18 @@ results separate from hardware. V1 and V2 CSVs are under tests/baselines/.
   scene at a step, for screenshots.
 - Original visual design only: no copying another product's graphics,
   characters or names.
+
+## Radio and sample fitting (v0.5.2-beta)
+
+- See README for both UI paths. `source/radio.c` owns exclusive playback.
+  `source/radio_stream.c` decodes on a worker. Android adds MediaCodec for
+  the two AAC feeds. The shared list in `romfs/radio.txt` uses direct HTTP
+  MP3. Check candidates with `make -C tests radio STATIONS=http://host/path`.
+- Keep the 16,364 Hz history in source frames. The 3DS and Android output
+  rates differ. History advances only for PCM handed to playback.
+- FIT renders the current trim via `sampler_stretch` in `source/sampler.c`.
+  Preview uses a temporary clip and Apply commits through core.c. Keep WSOLA
+  and network work off the synth audio path.
+- `make -C tests all radio` checks duration, pitch, wrap and rate conversion.
+  On device, switch stations, grab eight seconds, preview, cancel, apply,
+  then load that part onto SHOTS.

@@ -19,6 +19,12 @@ static bool push(void *ctx, const int16_t *samples, int n) {
 }
 
 int main(int argc, char **argv) {
+    for (int i = 0; i < SAMPLER_RATE + 1; i++) clip[i] = i;
+    radio_push(&a, clip, SAMPLER_RATE+1);
+    for (int i = 0; i < 375; i++) radio_render_rate(&a, out, 128, 48000);
+    assert(a.heard == SAMPLER_RATE && a.buffered == 1 && a.phase == 0);
+    assert(!memcmp(a.history, clip, SAMPLER_RATE * sizeof(*clip)));
+    memset(&a, 0, sizeof(a));
     // Invalid station entries must fail before trying to use the network.
     RadioSink sink = {NULL, stop, push};
     assert(!strcmp(radio_stream("https://example.com/live", sink), "HTTP MP3 only"));

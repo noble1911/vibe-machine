@@ -120,6 +120,8 @@ void kit_change(int dir);  // the next / previous stock kit
 void kit_lane_from_sampler(void);
 
 // --------------------------------------------------- the SAMPLER: this part's
+const int16_t *stretch_source(int pad, int *frames);
+bool stretch_apply(int pad, const int16_t *data, int frames);
 bool use_take(int part, const int16_t *data, int frames);
 void mic_begin(void);
 void mic_end(void);

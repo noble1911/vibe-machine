@@ -249,7 +249,7 @@ static void render_studio(int16_t *dst) {
 }
 
 static void fill_wavebuf(ndspWaveBuf *wb) {
-#if defined(__3DS__) && !defined(VM_PERF)
+#if (defined(__3DS__) || defined(__ANDROID__)) && !defined(VM_PERF)
     // Radio owns this entire wave buffer. No synth, transport, FX or tape.
     if (!radio_audio(wb->data_pcm16, s_frames_per_wavebuf))
 #endif

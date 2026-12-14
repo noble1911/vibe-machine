@@ -1100,6 +1100,27 @@ static bool use_shot(int pad, const int16_t *data, int frames, const char *name)
     return true;
 }
 
+// A negative pad selects the current sampler part.
+const int16_t *stretch_source(int pad, int *frames) {
+    int part = g_app.part, first, n = s_take_frames[part];
+    SampleEdit e = g_app.sample_edit[part];
+    const int16_t *src = s_take_buf[part];
+    if (pad >= 0) {
+        sampler_edit_default(&e);
+        e.start = g_app.shot[pad].start;
+        e.end = g_app.shot[pad].end;
+        src = shots_data(pad, &n);
+    }
+    *frames = src && n ? sampler_region(&e, n, -1, &first) : 0;
+    return *frames ? src + first : NULL;
+}
+
+bool stretch_apply(int pad, const int16_t *data, int frames) {
+    if (pad < 0) return use_take(g_app.part, data, frames);
+    const ShotPad was = g_app.shot[pad];
+    return use_shot(pad, data, frames, was.name);
+}
+
 // All of them back, for the state just restored. False if there's one that
 // wouldn't load (its file is left alone). A pad with no name has none.
 static bool load_shots(const char *dir) {

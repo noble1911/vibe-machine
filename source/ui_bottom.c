@@ -958,8 +958,8 @@ static void draw_shots_view(const AppState *app) {
     const bool full = shot_full(sel);
     const uint32_t col = shot_rgb(t, sel);
     // REC, LIB, SPLIT, NAME, WIPE.
-    static const char *const kBtn[5] = {"REC", "LIB", "SPLIT", "NAME", "WIPE"};
-    for (int b = 0; b < 5; b++) {
+    static const char *const kBtn[6] = {"REC", "LIB", "SPLIT", "NAME", "WIPE", "FIT"};
+    for (int b = 0; b < 6; b++) {
         const float x = SHT_BTN_X0 + b * SHT_BTN_PITCH;
         const bool can = b == 0 ? app->mic_ok : b == 1 || full, down = b == 0 ? app->mic_rec : b == 2 && app->shot_splitting;
         const uint32_t f = !can ? t->card : b == 0 ? (app->mic_rec && ((s_frame / 8) & 1) ? t->card : t->pal[0]) : colourful(t, b);
@@ -1232,12 +1232,12 @@ static void draw_sampler(const AppState *app, const Sound *s) {
         sh_tri(SMP_TOKIT_X + 8, SYN_DICE_Y + 8, 4, 0.0f, rgba(ink_on(t, colourful(t, 3)), 0xFF));
         ui_text(SMP_TOKIT_X + 27, SYN_DICE_Y, 0.36f, rgba(ink_on(t, colourful(t, 3)), 0xFF), C2D_AlignCenter, "KIT");
     } else {
-#ifdef __3DS__
-        sticker(SMP_TOKIT_X, SYN_DICE_Y, SMP_TOKIT_W, 16, t->card, false, 0);
-        ui_text(SMP_TOKIT_X + 22, SYN_DICE_Y, 0.34f, rgba(lab, 0xFF), C2D_AlignCenter, "RADIO");
-#else
-        ui_text(SYN_PAD_X + 6, SYN_PAD_Y + 2, 0.4f, rgba(lab, 0xFF), 0, "%s", s->name);
-#endif
+        ui_text(SYN_PAD_X + 6, SYN_PAD_Y + 2, 0.34f, rgba(lab, 0xFF), 0, "SMPL");
+    }
+    for (int i = 0; i < 2; i++) {
+        uint32_t c = colourful(t, i + 1);
+        sticker(117 + i * 98, 49, 92, 16, c, false, 0);
+        ui_text(163 + i * 98, 49, .35f, rgba(ink_on(t, c), 255), C2D_AlignCenter, "%s", i ? "STRETCH" : "RADIO");
     }
 
     // CHOP, LIB, REC.

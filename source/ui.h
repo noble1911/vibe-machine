@@ -257,8 +257,8 @@ float ui_kit_slider(int x, int x0);  // 0..1 along a KIT slider
 #define SHT_HEAD_Y 29
 #define SHT_HEAD_H 15
 #define SHT_BTN_X0 114
-#define SHT_BTN_PITCH 40
-#define SHT_BTN_W 37
+#define SHT_BTN_PITCH 33
+#define SHT_BTN_W 30
 #define SHT_PAD_X0 114
 #define SHT_PAD_Y0 48
 #define SHT_PAD_W 47
@@ -278,7 +278,7 @@ float ui_kit_slider(int x, int x0);  // 0..1 along a KIT slider
 #define SHT_OVER_X 252
 #define SHT_OVER_W 58
 typedef enum {
-    SHT_HIT_NONE = -1, SHT_HIT_REC, SHT_HIT_LIB, SHT_HIT_SPLIT, SHT_HIT_NAME, SHT_HIT_WIPE, SHT_HIT_WAVE, SHT_HIT_TUNE,
+    SHT_HIT_NONE = -1, SHT_HIT_REC, SHT_HIT_LIB, SHT_HIT_SPLIT, SHT_HIT_NAME, SHT_HIT_WIPE, SHT_HIT_FIT, SHT_HIT_WAVE, SHT_HIT_TUNE,
     SHT_HIT_LEVEL, SHT_HIT_OVER, SHT_HIT_PAD  // + pad
 } ShtHit;
 int ui_hit_shots(int x, int y);
@@ -345,9 +345,9 @@ int ui_hit_draw_shape(int x, int y);  // 0..3, or -1
 #define SMP_LIB_X 206
 #define SMP_LIB_W 42
 #define SMP_WAVE_X 118
-#define SMP_WAVE_Y 50
+#define SMP_WAVE_Y 71
 #define SMP_WAVE_W 190
-#define SMP_WAVE_H 70
+#define SMP_WAVE_H 49
 #define SMP_GRIP_H 12      // handle grips under the wave
 #define SMP_SLIDER_Y 138
 #define SMP_SLIDER_H 15
@@ -356,6 +356,7 @@ int ui_hit_draw_shape(int x, int y);  // 0..3, or -1
 #define SMP_SLIDER_PITCH 100
 typedef enum {
     SMP_HIT_NONE = -1,
+    SMP_HIT_RADIO, SMP_HIT_FIT,
     SMP_HIT_CHOP,
     SMP_HIT_LIB,
     SMP_HIT_WAVE,      // the take (and the grips under it)

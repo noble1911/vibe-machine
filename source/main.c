@@ -37,6 +37,7 @@ u32 __stacksize__ = 256 * 1024;
 
 #ifdef __3DS__
 static bool s_radio_requested;
+static int s_tool_pad = LIVE_RADIO;
 #endif
 
 #define QUIT_HOLD_FRAMES 60   // hold START this long to quit
@@ -388,7 +389,9 @@ static bool sampler_begin(int x, int y) {
     } else if (hit == SMP_HIT_TOKIT) {
         if (e->slices) slices_to_kit();
 #ifdef __3DS__
-        else s_radio_requested = true;
+    } else if (hit == SMP_HIT_RADIO || hit == SMP_HIT_FIT) {
+        s_tool_pad = hit == SMP_HIT_RADIO ? LIVE_RADIO : FIT_TAKE;
+        s_radio_requested = true;
 #endif
     } else if (hit == SMP_HIT_WAVE) {
         const float pos = ui_sampler_pos(x), near = 8.0f / SMP_WAVE_W;
@@ -635,6 +638,11 @@ static void shots_touch(int x, int y) {
     } else if (hit == SHT_HIT_NAME) {
         char name[SONG_NAME_MAX + 1];
         if (ask_name(name, "Name this pad")) shot_rename(k, name);
+#ifdef __3DS__
+    } else if (hit == SHT_HIT_FIT) {
+        s_tool_pad = k;
+        s_radio_requested = true;
+#endif
     } else if (hit == SHT_HIT_WIPE) {
         s_shot_wipe_frames = 0;
         s_touch = TOUCH_SHOT_WIPE;
@@ -2326,7 +2334,8 @@ int main(void) {
             s_radio_requested = false;
             // The radio modal consumes the stylus-up event.
             handle_touch(0, 0, KEY_TOUCH);
-            if (!radio_run(top, top_right, bottom)) break;
+            if (!radio_run(top, top_right, bottom, s_tool_pad)) break;
+            s_tool_pad = LIVE_RADIO;
         }
 #endif
     }

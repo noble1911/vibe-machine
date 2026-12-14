@@ -9,6 +9,7 @@
 
 #include "patch_names.h"
 #include "phone.h"
+#include "radio.h"
 #include "shapes.h"
 #include "ui.h"
 
@@ -183,14 +184,14 @@ static void take_editor(R r) {
     const Theme *t = ui_theme();
     const SampleEdit *e = &g_app.sample_edit[g_app.part];
     R top = cut_top(&r, 40, GAP);
-    const R kit = !e->slices ? (R){0} : g_phone.wide ? cut_right(&top, top.w * 0.28f, GAP) : cut_bottom(&r, 38, GAP);
-    sounds_button(ID(5), col(top, 4, 0, GAP));
+    const R kit = !e->slices ? (R){0} : g_phone.wide ? cut_right(&top, top.w * 0.18f, GAP) : cut_bottom(&r, 38, GAP);
+    sounds_button(ID(5), col(top, 6, 0, GAP));
     char rec[24];
     static float peak;
     if (g_app.mic_rec) peak = fmaxf(peak, g_app.mic_level);
     if (g_app.mic_rec) snprintf(rec, sizeof(rec), "STOP %.1fs", g_app.mic_secs);
-    else snprintf(rec, sizeof(rec), "RECORD");
-    if (button(ID(0), col(top, 4, 1, GAP), hue(0), g_app.mic_rec ? ON : ACT, rec)) {
+    else snprintf(rec, sizeof(rec), "MIC");
+    if (button(ID(0), col(top, 6, 1, GAP), hue(0), g_app.mic_rec ? ON : ACT, rec)) {
         if (g_app.mic_rec) {
             mic_end();
             if (peak < 0.005f) notice("HEARD NOTHING: KEPT THE OLD ONE");
@@ -200,10 +201,12 @@ static void take_editor(R r) {
             if (!g_app.mic_rec) notice("ALLOW THE MICROPHONE, THEN TRY AGAIN");
         }
     }
-    if (button(ID(1), col(top, 4, 2, GAP), hue(3), ACT, "SAMPLES")) library_open(LIB_SAMPLES);
+    if (button(ID(1), col(top, 6, 2, GAP), hue(3), ACT, "LIB")) library_open(LIB_SAMPLES);
     char chop[16];
     snprintf(chop, sizeof(chop), e->slices ? "CHOP: %d" : "CHOP", e->slices);
-    if (button(ID(2), col(top, 4, 3, GAP), hue(1), e->slices > 0 ? ON : ACT, chop)) chop_cycle();
+    if (button(ID(2), col(top, 6, 3, GAP), hue(1), e->slices > 0 ? ON : ACT, chop)) chop_cycle();
+    if (button(ID(7), col(top, 6, 4, GAP), hue(2), ACT, "RADIO")) radio_open(LIVE_RADIO);
+    if (button(ID(8), col(top, 6, 5, GAP), hue(4), ACT, "FIT")) radio_open(FIT_TAKE);
     if (e->slices) {
         if (button(ID(3), kit, hue(2), ACT, g_phone.wide ? "SLICES TO DRUMS" : "PUT THE SLICES ON THE DRUMS")) {
             slices_to_kit();

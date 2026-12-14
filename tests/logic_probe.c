@@ -22,7 +22,26 @@ static void check(int ok, const char *what) {
     fails += !ok;
 }
 
+static void stretch_test(void) {
+    static int16_t in[SAMPLER_MAX_FRAMES], out[SAMPLER_MAX_FRAMES];
+    int hz = SAMPLER_RATE;
+    for (int i = 0; i < hz; i++) in[i] = 14000 * sin(6.283185307 * 440 * i / hz);
+    check(sampler_stretch(in, hz, out, hz) == hz && !memcmp(in, out, hz*2), "unity stretch is bit exact");
+    for (int k = 1; k <= 16; k *= 2) {
+        int n = k * hz / 2, cycles = 0;
+        int made = sampler_stretch(in, hz, out, n);
+        for (int i = 1; i < n; i++) cycles += out[i-1] < 0 && out[i] >= 0;
+        check(made == n && abs(cycles - k * 220) <= 2, "stretch hits length and keeps 440 Hz pitch");
+    }
+    check(!sampler_stretch(in, hz, out, SAMPLER_MAX_FRAMES+1) &&
+          !sampler_stretch(in, 1, out, hz), "stretch rejects overflow and tiny clips");
+    memset(in, 0, sizeof(in));
+    sampler_stretch(in, SAMPLER_MAX_FRAMES, out, 1277);
+    check(!memcmp(in, out, 1277*2), "silent input stays silent at an odd length");
+}
+
 int main(void) {
+    stretch_test();
     // --- storage round trip -------------------------------------------------
     SaveState a;
     memset(&a, 0, sizeof(a));

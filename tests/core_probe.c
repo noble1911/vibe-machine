@@ -75,7 +75,10 @@ static void safe_point(void) {
 static void probe_wait(void) {
 #ifdef __MSYS__
     // A 200 us nanosleep can take a full Windows timer tick per audio block.
-    sched_yield();
+    // Yield alone lets audio race through an entire shot while the UI
+    // is descheduled. Keep the same minimum delay as the POSIX probe.
+    u64 until = svcGetSystemTick() + SYSCLOCK_ARM11 / 5000;
+    do { sched_yield(); } while (svcGetSystemTick() < until);
 #else
     svcSleepThread(200000);
 #endif

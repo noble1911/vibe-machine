@@ -21,6 +21,9 @@ static inline int sampler_preset(int part) { return SAMPLER_PRESET + part * SAMP
 // place. Returns the new length (data starts at buf[0]); 0 if it was silent.
 int sampler_tidy(int16_t *buf, int frames);
 
+// Offline WSOLA. Separate buffers, each at most SAMPLER_MAX_FRAMES.
+int sampler_stretch(const int16_t *src, int n, int16_t *dst, int target);
+
 // Peak level (0..1) of each of `points` equal slices, for drawing.
 void sampler_overview(const int16_t *buf, int frames, float *out, int points);
 

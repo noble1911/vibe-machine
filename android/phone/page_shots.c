@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "phone.h"
+#include "radio.h"
 #include "shapes.h"
 #include "ui.h"
 
@@ -248,10 +249,11 @@ static void editor(R r) {
     const bool full = shot_full(k), free_now = full && !g_app.mic_rec;
     const uint32_t pal = pad_rgb(k);
     const R top = cut_top(&r, 42, GAP);
-    record_button(col(top, 4, 0, GAP));
-    if (button(ID(1), col(top, 4, 1, GAP), hue(3), g_app.mic_rec ? OFF : ACT, "SAMPLES") && !g_app.mic_rec) library_open(LIB_SHOT);
-    if (button(ID(2), col(top, 4, 2, GAP), hue(1), free_now ? ACT : OFF, "SPLIT...") && free_now) sheet_open(split_sheet, 420, 72, "SPLIT IT ACROSS THE PADS");
-    if (button(ID(3), col(top, 4, 3, GAP), hue(0), free_now ? ACT : OFF, "REMOVE") && free_now) {
+    record_button(col(top, 5, 0, GAP));
+    if (button(ID(1), col(top, 5, 1, GAP), hue(3), g_app.mic_rec ? OFF : ACT, "SAMPLES") && !g_app.mic_rec) library_open(LIB_SHOT);
+    if (button(ID(2), col(top, 5, 2, GAP), hue(1), free_now ? ACT : OFF, "SPLIT...") && free_now) sheet_open(split_sheet, 420, 72, "SPLIT IT ACROSS THE PADS");
+    if (button(ID(8), col(top, 5, 4, GAP), hue(4), free_now ? ACT : OFF, "FIT") && free_now) radio_open(k);
+    if (button(ID(3), col(top, 5, 3, GAP), hue(0), free_now ? ACT : OFF, "REMOVE") && free_now) {
         char q[48];
         snprintf(q, sizeof(q), "TAKE %s OFF THIS PAD?", p->name);
         ask(q, "REMOVE", wipe_now);

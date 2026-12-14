@@ -208,7 +208,7 @@ int ui_hit_kit(int x, int y) {
 int ui_hit_shots(int x, int y) {
     if (y >= SHT_HEAD_Y - 3 && y < SHT_HEAD_Y + SHT_HEAD_H + 2) {
         const int b = (x - SHT_BTN_X0 + 1) / SHT_BTN_PITCH;
-        return x >= SHT_BTN_X0 - 3 && b < 5 ? SHT_HIT_REC + b : SHT_HIT_NONE;
+        return x >= SHT_BTN_X0 - 3 && b < 6 ? SHT_HIT_REC + b : SHT_HIT_NONE;
     }
     if (y >= SHT_PAD_Y0 - 2 && y < SHT_PAD_Y0 + 2 * SHT_PAD_PITCH_Y - 1) {
         const int c = (x - SHT_PAD_X0 + 1) / SHT_PAD_PITCH_X;
@@ -304,6 +304,7 @@ int ui_hit_sampler(int x, int y) {
     if (in_box(x, y, SMP_CHOP_X - 2, SYN_DICE_Y - 3, SMP_CHOP_W + 3, SYN_DICE_W + 4)) return SMP_HIT_CHOP;
     if (in_box(x, y, SMP_TOKIT_X - 2, SYN_DICE_Y - 3, SMP_TOKIT_W + 3, SYN_DICE_W + 4)) return SMP_HIT_TOKIT;
     if (in_box(x, y, SMP_LIB_X - 1, SYN_DICE_Y - 3, SMP_LIB_W + 3, SYN_DICE_W + 4)) return SMP_HIT_LIB;
+    if (in_box(x, y, SMP_WAVE_X - 3, 48, SMP_WAVE_W + 6, 19)) return x < 212 ? SMP_HIT_RADIO : SMP_HIT_FIT;
     if (in_box(x, y, SMP_WAVE_X - 8, SMP_WAVE_Y - 4, SMP_WAVE_W + 16, SMP_WAVE_H + SMP_GRIP_H + 6)) return SMP_HIT_WAVE;
     for (int m = 0; m < 2; m++)
         if (in_box(x, y, SMP_SLIDER_X0 + m * SMP_SLIDER_PITCH - 2, SMP_SLIDER_Y - 3, SMP_SLIDER_W + 4, SMP_SLIDER_H + 6))

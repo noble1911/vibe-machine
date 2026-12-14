@@ -7,6 +7,7 @@
 
 #define FILE_ID 1
 #include "phone.h"
+#include "radio.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -572,6 +573,7 @@ void library_open(LibKind kind) {
 }
 
 bool phone_back(void) {
+    if (radio_active()) { radio_cancel(); return true; }
     if (s_stage) {
         stage_close();
         return true;
@@ -677,7 +679,7 @@ static void frame_end(void) {
 
 void phone_frame(void) {
     core_frame_begin();
-    gamepad();
+    if (!radio_active()) gamepad();
     AudioStats stats = audio_out_stats();
     audio_out_scope(s_scope);
     ui_update(&g_app, &stats);
@@ -701,6 +703,12 @@ void phone_frame(void) {
 
     const float m = 8;
     R r = {il / dp + m, it / dp + m, s_w - (il + ir) / dp - 2 * m, s_h - (it + ib) / dp - 2 * m};
+    if (radio_active()) {
+        background();
+        radio_phone(r);
+        frame_end();
+        return;
+    }
     if (s_stage) {
         stage(r);
         frame_end();

@@ -13,7 +13,7 @@ layer that reaches inside any of them (a drawable envelope, filter, LFO,
 mono and glide, unison, DX7 brightness, A/B morphing, mutation) with
 presets to keep what you make, seven drum kits (TR-808, TR-909, Linn 9000, MR-12 and more)
 plus kits you build yourself from any of their 155 samples or your own, a sampler
-(microphone, 3DS internet radio, tape or WAV; trim it, chop it at the hits into slices across the keys or
+(microphone, internet radio, tape or WAV; trim it, chop it at the hits into slices across the keys or
 onto the drum lanes), eight SHOTS pads that drop a vocal line or a shout onto a step, a 16-step sequencer and piano
 roll with 8 pattern slots and song mode, a mixer with drive, crush, tone, pan and
 echo / reverb sends on every part, four performance effects you play with the stylus
@@ -55,7 +55,7 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 | ![SYNTH EDIT, drawing the envelope](docs/images/synth-edit.png) | **EDIT**: drag the envelope's handles; FILT and LFO are XY pads (here the LFO's speed and depth, wobbling the filter); VOICE has MONO, GLIDE, UNISON, BRIGHT, MUTATE and A/B MORPH. |
 | ![SYNTH DRAW](docs/images/synth-draw.png) | **DRAW**: draw one cycle of a wave with the stylus and play it on the keys. It changes while the note sounds. |
 | ![The KIT view](docs/images/kit.png) | **KIT**: seven drum kits (TR-808, TR-909, Linn 9000, MR-12, Tokyo Synthetics, Power, Percussion). Build your own: any of the 155 drum samples (or your own) on any lane, tuned and levelled. The closed hat chokes the open one. |
-| ![The sampler, chopped](docs/images/sampler-chop.png) | **SAMPLER**: a sample for each part, from the microphone, the tape or a WAV. CHOP cuts at the hits (drag any cut; they snap to zero crossings), each key plays a slice, and **▶KIT** puts the slices on the drum lanes. **SHOTS** are for what plays once: eight pads of up to 8 seconds each, on a track of their own, so a vocal doesn't use up a part. SPLIT cuts a take into lines, a pad each; on SEQ each pad has a lane, with blocks as long as they sound. |
+| ![The sampler, chopped](docs/images/sampler-chop.png) | **SAMPLER**: a sample for each part, from the microphone, radio, tape or a WAV. CHOP cuts at the hits (drag any cut; they snap to zero crossings), each key plays a slice, and **▶KIT** puts the slices on the drum lanes. **SHOTS** are for what plays once: eight pads of up to 8 seconds each, on a track of their own, so a vocal doesn't use up a part. SPLIT cuts a take into lines, a pad each; on SEQ each pad has a lane, with blocks as long as they sound. |
 | ![SYNTH patch dots](docs/images/synth-bank.png) | The **Juno-6** and **DX7** banks: 128 patches each, as dots to tap or slide across. |
 | ![SONG sheet](docs/images/song-sheet.png) | **SONG sheet**: arrange patterns into a song: rows of slots, repeated ×1–8, with the parts, shots and tape tracks that play in each, for intros and breakdowns, and an ending. |
 | ![MIX page](docs/images/mix.png) | **MIX**: a channel strip for each part, the drums and the shots: fader, LED meter, DRIVE, CRUSH, ECHO and VERB sends, TONE and PAN knobs, MUTE and SOLO. **MIXDOWN** records the finished song to a stereo WAV. |
@@ -117,27 +117,40 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 
 The [tutorial](docs/TUTORIAL.md) explains every page in detail.
 
-## Radio sampling on 3DS
+## Radio sampling and time stretch
 
-In **SYNTH**, pick **SMPL** and tap **RADIO** above the waveform. When
-CHOP is on, **KIT** occupies that space. Hold **L** and tap the **REC**
-button, which changes to **RADIO**. Finish any recording or bounce first.
-Radio stops the transport and takes over audio output until you leave.
-The 3DS connects directly to stations over Wi-Fi.
+Open **SOUND > SAMPLER > RADIO** on Android or **SYNTH > SMPL > RADIO**
+on 3DS. The 3DS shortcut **L + REC** also works. Finish recording or
+bouncing first. Both tools stop the transport. Save the current take in
+**LIB** first if you want to keep it.
 
-- Left and right change stations. **R** picks a random one. **Y** reconnects.
-- Tap **FAV** to toggle a favourite. **X** jumps to the next favourite.
-- Select **1**, **2**, **4** or **8 seconds** and tap **GRAB** or press **A**.
-  The current part's take is replaced with the last audio played, up to
-  the amount available since tuning in. Save a take in **LIB** first if
-  you want to keep it. **B** leaves the take unchanged.
-- Use the usual trim handles, CHOP, KIT and LIB. Press START to play again.
+1. Use the arrows to tune in. **FAV** saves a station. On 3DS use **X**
+   for next favourite, **R** for random and **Y** to retry.
+2. Choose **1**, **2**, **4** or **8 seconds**. Tap **GRAB** (3DS **A**) just
+   after the bit you want. It replaces the take with the last audio heard,
+   up to the amount available since tuning in. **EXIT** (3DS **B**) cancels.
+3. Trim to the loop, then tap **FIT** (**STRETCH** in the 3DS sampler).
+   Choose 1 or 2 beats, or 1, 2 or 4 bars at the song tempo. A dash means
+   the result would exceed eight seconds. **Preview** (3DS **X**) renders
+   offline at the original pitch. Try another length or cancel to keep the
+   original. **Apply** (3DS **A**) replaces the sample with the fitted region,
+   resets trim and recalculates any chops. Large changes can blur attacks.
+   Changing BPM later does not re-stretch the sample.
+4. For a one-shot, pick a **SHOTS** pad, open **SAMPLES** or **LIB** and load
+   the part's sample. **FIT** works on the selected pad too and resets its
+   tune on apply. On 3DS, cycle the sequencer view through GRID and ROLL
+   to SHOT to place hits.
 
-The 12 [presets](romfs/radio.txt) are bundled. Copy that file to
-`sdmc:/3ds/vibe-machine/radio.txt` to override them. Each line is
-`Name|Genre|http://host/path` with up to 20 characters for the name,
-18 for the genre and 48 stations per file. Use direct HTTP MP3 streams.
-Redirects, HTTPS, playlists, AAC, chunked responses and interleaved
+The [25 shared presets](romfs/radio.txt) include KISS UK, BBC World Service,
+Flex FM and Subtle Radio. Android also decodes Rinse FM and Kool FM via
+its AAC decoder. Station availability varies by region and network.
+Audio streams travel over unencrypted HTTP. The app contacts the station
+when you tune in. Radio does not need microphone access.
+
+On 3DS a custom `sdmc:/3ds/vibe-machine/radio.txt` overrides the presets.
+Each line is `Name|Genre|http://host/path` with up to 20 characters for
+the name, 18 for the genre and 48 stations per file. Use direct HTTP MP3
+streams. Redirects, HTTPS, playlists, chunked responses and interleaved
 station metadata are unsupported. Favourites are stored by URL in
 `radio-favourites.txt` beside the custom list.
 
