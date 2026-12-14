@@ -199,8 +199,9 @@ typedef struct {
 #define DRAGS 4
 static Drag s_drag[DRAGS];
 
-static const uint8_t kTray[3][3] = {{CR_WAVE, CR_NOISE, CR_SHAPER}, {CR_FILTER, CR_CRUNCH, CR_ECHO}, {CR_WOBBLE, CR_PUFF, CR_STEPPER}};
-static R s_tile[3][3];
+#define TILES 4  // in a group, at most
+static const uint8_t kTray[3][TILES] = {{CR_WAVE, CR_NOISE, CR_SHAPER, CR_MORPH}, {CR_FILTER, CR_CRUNCH, CR_ECHO}, {CR_WOBBLE, CR_PUFF, CR_STEPPER}};
+static R s_tile[3][TILES];  // (0: nobody there)
 
 static void steps_paint(int slot, float x, float y) {
     float cx, cy;
@@ -378,8 +379,8 @@ static void fingers(void) {
         Finger *f = held(id);
         if (!f) {
             d->what = DO_NOTHING;
-            for (int g = 0; g < 9 && !f; g++)
-                if ((f = claim(id, s_tile[g / 3][g % 3]))) *d = (Drag){.what = DO_NEW, .slot = kTray[g / 3][g % 3], .x = f->x, .y = f->y};
+            for (int g = 0; g < 3 * TILES && !f; g++)
+                if (s_tile[g / TILES][g % TILES].w > 0 && (f = claim(id, s_tile[g / TILES][g % TILES]))) *d = (Drag){.what = DO_NEW, .slot = kTray[g / TILES][g % TILES], .x = f->x, .y = f->y};
             if (!f && (f = claim(id, s_field))) grab(d, f);
             continue;
         }
@@ -575,19 +576,26 @@ static void draw_tray(void) {
     const Theme *t = ui_theme();
     const bool bin = bin_open();
     for (int g = 0; g < 3; g++) {
-        const R p = panel(g_phone.wide ? row(s_tray, 3, g, 4) : col(s_tray, 3, g, 8), bin ? NULL : kName[g]);
-        for (int k = 0; k < 3; k++) {
-            s_tile[g][k] = bin ? (R){0} : col(p, 3, k, 4);
-            if (bin) continue;
+        int n = 0;
+        while (n < TILES && kTray[g][n]) n++;
+        R all = row(s_tray, 3, g, 4);
+        if (!g_phone.wide) {  // side by side: as wide as they have tiles
+            const float one = (s_tray.w - 16) / 10;
+            all = (R){s_tray.x + one * (g ? g * 3 + 1 : 0) + 8 * g, s_tray.y, one * n, s_tray.h};
+        }
+        const R p = panel(all, bin ? NULL : kName[g]);
+        for (int k = 0; k < TILES; k++) {
+            s_tile[g][k] = bin || k >= n ? (R){0} : col(p, n, k, n > 3 ? 3 : 4);
+            if (bin || k >= n) continue;
             const R c = s_tile[g][k];
             const int kind = kTray[g][k];
             bool down = false;
             for (int q = 0; q < DRAGS; q++) down |= s_drag[q].what == DO_NEW && s_drag[q].slot == kind && held((FILE_ID << 24) | q);
             card(c, t->card, down);
             CrewOne o = {.kind = (uint8_t)kind, .knob = {0.5f}, .step = {255, 0, 150, 0, 255, 80, 200, 0}};
-            const float r = fminf(c.w * (kind == CR_STEPPER ? 0.2f : 0.3f), (c.h - 18) * 0.31f);
+            const float r = fminf(c.w * (kind == CR_STEPPER ? 0.2f : kind == CR_MORPH ? 0.26f : 0.3f), (c.h - 18) * 0.31f);
             crew_one(&o, c.x + c.w / 2 - 1.5f, c.y + (c.h - 14) / 2, r, 0, 0, CREW_AWAKE);
-            text(c.x + c.w / 2 - 1.5f, c.y + c.h - 11, 8.5f, opaque(ink_on(t, t->card)), CENTER, c.w - 6, crew_kind_name(kind));
+            text(c.x + c.w / 2 - 1.5f, c.y + c.h - 11, c.w < 42 ? 7.2f : 8.5f, opaque(ink_on(t, t->card)), CENTER, c.w - 6, crew_kind_name(kind));
         }
     }
     if (!bin) return;

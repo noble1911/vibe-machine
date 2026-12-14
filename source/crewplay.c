@@ -7,6 +7,7 @@
 // run away.
 
 #include "crewplay.h"
+#include "crewmorph.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -234,8 +235,9 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
 
     switch (kind) {
         case CR_WAVE:
-        case CR_SHAPER: {
-            const bool sh = kind == CR_SHAPER;
+        case CR_SHAPER:
+        case CR_MORPH: {
+            const bool sh = kind != CR_WAVE;
             const float fat = n->knob[sh ? SHAPER_FAT : WAVE_FAT];
             const float semis = v->pitch + s_bend + crew_pitch_steps(o->knob[sh ? SHAPER_PITCH : WAVE_PITCH]) + (n->knob[sh ? SHAPER_TUNE : WAVE_TUNE] - 0.5f) * 2.0f +
                                 (sh ? 0 : mod * 12.0f);
@@ -245,7 +247,10 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
             const int copies = fat < 0.02f ? 1 : fat < 0.5f || sh ? 3 : FAT_MAX;
             static const float kSpread[3][FAT_MAX] = {{0}, {0, -1, 1}, {0, -1, 1, -0.47f, 0.52f}};
             const float *sp = kSpread[copies >> 1], vol = 0.36f * gate / sqrtf((float)copies);
+            const int16_t *pages = kind == CR_MORPH ? morph_level(o->flavour, fmaxf(dt, n->dt) * 1.02f) : NULL;
             memset(out, 0, sizeof(n->out));
+            if (kind == CR_MORPH) n->ctl = mod;  // (how far it's swept, for its picture)
+            if (kind == CR_MORPH && !pages) break;
             for (int k = 0; k < copies; k++) {
                 const float det = 1.0f + sp[k] * (0.1f + fat) * 0.02f;
                 float ph = n->phase[k], d0 = n->dt;
@@ -255,6 +260,9 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
                         const float d = d0 * det * (1.0f + in[i]);
                         ph = wrap(ph + d);
                         out[i] += wave(o->flavour, ph, d) * vol;
+                    } else if (pages) {
+                        ph = wrap(ph + d0 * det);
+                        out[i] += morph_at(pages, ph, n->knob[MORPH_SWEEP] + mod0 + dmod * i + in[i]) * vol;
                     } else {  // (twice a sample: the sharper shapes whistle less)
                         const float d = d0 * det, s = n->knob[SHAPER_SHAPE] + mod0 + dmod * i + in[i];
                         const float a = shape(o->flavour, wrap(ph + d * 0.5f), s);
@@ -491,6 +499,8 @@ bool crewplay_prepare(int part, const Crew *c) {
     int n = 0;
     bool got = true;
     for (int i = 0; i < CREW_MAX; i++) n += c->one[i].kind == CR_ECHO;
+    for (int i = 0; i < CREW_MAX; i++)
+        if (c->one[i].kind == CR_MORPH) got = morph_prepare() && got;
     for (int e = 0; e < n && e < CREW_ECHOES; e++)
         for (int v = 0; v < VOICES; v++)
             if (!s_echo[part][e][v]) got = (s_echo[part][e][v] = calloc(DELAY, sizeof(float))) != NULL && got;

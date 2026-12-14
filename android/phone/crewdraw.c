@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include "crewmorph.h"
 #include "phone.h"
 #include "shapes.h"
 
@@ -28,7 +29,7 @@ uint32_t crew_hue(int i) {
 }
 
 uint32_t crew_rgb(int kind) {
-    static const uint8_t kHue[CR_KINDS] = {0, 0, 3, 1, 0, 4, 2, 3, 1, 4, 3, 0};
+    static const uint8_t kHue[CR_KINDS] = {0, 0, 3, 1, 0, 4, 2, 3, 1, 4, 3, 0, 0};
     return crew_hue(kHue[kind]);
 }
 static uint32_t grey(void) { return rgb_lerp(ui_theme()->card, ui_theme()->ink, 0.45f); }
@@ -71,6 +72,25 @@ typedef struct {
     float x, y, r, loud, at;
 } Pose;
 
+// MORPH is a flipbook: the page it's at in front, its wave for a hairline, and
+// the next few fanned out behind. How far round the turn p is its hair, -1..1.
+static float hair(const CrewOne *o, float p, float sweep) {
+    const int16_t *w = morph_prepare() ? morph_level(o->flavour, 0.5f / 8) : NULL;  // (only as fine as there's room to see)
+    const float y = w ? morph_at(w, p, sweep) : sinf(TURN * p);
+    return y / (0.55f + 0.5f * fabsf(y));
+}
+static void page(const Pose *p, float x, float y, float sweep, float fat, u32 c) {
+    const int n = p->r > 12 ? 40 : 16;
+    const float w = p->r * 1.9f + 2 * fat, foot = y + p->r * 0.95f + fat, left = x - w / 2;
+    float was = 0;
+    for (int i = 0; i <= n; i++) {
+        const float top = y - p->r * 0.62f - fat - p->r * 0.36f * hair(p->o, (float)(i % n) / n, sweep), at = left + w * i / n;
+        if (i) sh_quad(at - w / n, was, at, top, at, foot, at - w / n, foot, c);
+        was = top;
+    }
+}
+static float swept(const Pose *p) { return fminf(1, fmaxf(0, p->o->knob[MORPH_SWEEP] + p->at)); }
+
 static void box(float x, float y, float w, float h, float fat, u32 c) { sh_rect(x - w / 2 - fat, y - h / 2 - fat, w + 2 * fat, h + 2 * fat, c); }
 
 // The outline of it, `fat` more all round.
@@ -103,6 +123,7 @@ static void outline(const Pose *p, float dx, float fat, u32 c) {
             }
             break;
         }
+        case CR_MORPH: page(p, x, y, swept(p), fat, c); break;
         case CR_FILTER: box(x, y, r * 1.95f, r * 1.75f, fat, c); break;
         case CR_CRUNCH: {
             const float j = p->loud * r * 0.2f * sinf(g_tick * 2.1f);
@@ -144,6 +165,12 @@ void crew_one(const CrewOne *o, float x, float y, float r, float loud, float at,
     if (r > 9) outline(&p, edge * 1.3f, edge, ink);
     if (o->kind == CR_ECHO)  // the ones that came before
         for (int i = 2; i > 0; i--) sh_circle(p.x - r * 0.34f * i * (1 + loud), p.y, r * 0.72f, rgba(rgb, (uint8_t)(0xA0 - i * 0x30)));
+    if (o->kind == CR_MORPH)  // the pages to come
+        for (int i = 2; i > 0; i--) {
+            const float s = fminf(1, swept(&p) + i * 0.14f), dx = r * 0.2f * i, dy = -r * 0.15f * i;
+            page(&p, p.x + dx, p.y + dy, s, edge, ink);
+            page(&p, p.x + dx, p.y + dy, s, 0, opaque(rgb_lerp(rgb, t->card, 0.3f * i)));
+        }
     outline(&p, 0, edge, ink);
     outline(&p, 0, 0, opaque(rgb));
     x = p.x, y = p.y;
@@ -167,6 +194,13 @@ void crew_one(const CrewOne *o, float x, float y, float r, float loud, float at,
             break;
         }
         case CR_WAVE: ey = y + (o->flavour == 0 ? r * 0.22f : -r * 0.12f); break;
+        case CR_MORPH: {  // under its eyes, how far through the book it is
+            const float w = r * 1.4f, h = fmaxf(1, r * 0.16f);
+            ey = y + r * 0.06f, q = r * 0.25f;
+            sh_rect(x - w / 2, y + r * 0.56f, w, h, ink);
+            sh_rect(x - w / 2 + (w - r * 0.3f) * swept(&p), y + r * 0.56f - h * 0.5f, r * 0.3f, h * 2, white);
+            break;
+        }
         case CR_FILTER: {  // its mouth: how much it lets through
             const float open = r * (0.08f + 0.62f * fminf(1, fmaxf(0, o->knob[FILTER_CUT] + at * 0.3f)));
             ey = y - r * 0.42f, q = r * 0.24f;

@@ -33,6 +33,7 @@ static const Kind kKind[CR_KINDS] = {
     [CR_WOBBLE] = {"WOBBLE", CREW_MOVES, {"SMOOTH", "SQUARE", "SAW", "RANDOM"}, {"SPEED", "FADE IN"}, {0.6f, 0}, true},
     [CR_PUFF] = {"PUFF", CREW_MOVES, {0}, {"DECAY", "ATTACK", "SUSTAIN", "RELEASE"}, {0.5f, 0.1f, 0, 0.35f}, false},
     [CR_STEPPER] = {"STEPPER", CREW_MOVES, {"HOPS", "SLIDES"}, {"SPEED"}, {0.5f}, true},
+    [CR_MORPH] = {"MORPH", CREW_MAKES, {"VOICE", "GLASS", "GROWL", "ORGAN"}, {"SWEEP", "PITCH", "TUNE", "FAT"}, {0.4f, 0.5f, 0.5f, 0}, false},
 };
 static const Kind *kind_of(int k) { return &kKind[k > 0 && k < CR_KINDS ? k : CR_NONE]; }
 
@@ -94,10 +95,10 @@ void crew_knob_value(const CrewOne *o, int k, char *out, int len) {
         const char *name;
         crew_lock_beats(kind, v, &name);
         snprintf(out, (size_t)len, "%s", name);
-    } else if ((kind == CR_WAVE && k == WAVE_PITCH) || (kind == CR_SHAPER && k == SHAPER_PITCH)) {
+    } else if ((kind == CR_WAVE && k == WAVE_PITCH) || ((kind == CR_SHAPER || kind == CR_MORPH) && k == SHAPER_PITCH)) {
         static const char *const kName[9] = {"-3 OCT", "-2 OCT", "-1 OCT", "-5", "0", "+7", "+1 OCT", "+19", "+2 OCT"};
         snprintf(out, (size_t)len, "%s", kName[notch(v, 9)]);
-    } else if ((kind == CR_WAVE && k == WAVE_TUNE) || (kind == CR_SHAPER && k == SHAPER_TUNE)) {
+    } else if ((kind == CR_WAVE && k == WAVE_TUNE) || ((kind == CR_SHAPER || kind == CR_MORPH) && k == SHAPER_TUNE)) {
         snprintf(out, (size_t)len, "%+d", (int)lrintf((v - 0.5f) * 200));  // cents
     } else if (kind == CR_FILTER && k == FILTER_CUT) {
         const float hz = crew_cut_hz(v);
@@ -232,10 +233,10 @@ bool crew_carries_sound(const Crew *c, uint16_t fed, int from) {
 const char *crew_says(const Crew *c, int from, int to) {
     static const char *const kSound[CR_KINDS] = {
         [CR_SPEAKER] = "COMES OUT OF", [CR_WAVE] = "SCREAMS AT", [CR_NOISE] = "CHOPS UP", [CR_SHAPER] = "GROWLS AT", [CR_FILTER] = "GOES THROUGH",
-        [CR_CRUNCH] = "GETS MANGLED BY", [CR_ECHO] = "BOUNCES OFF", [CR_WOBBLE] = "IS WOBBLED BY", [CR_PUFF] = "IS PUFFED BY", [CR_STEPPER] = "IS CHOPPED BY"};
+        [CR_CRUNCH] = "GETS MANGLED BY", [CR_ECHO] = "BOUNCES OFF", [CR_WOBBLE] = "IS WOBBLED BY", [CR_PUFF] = "IS PUFFED BY", [CR_STEPPER] = "IS CHOPPED BY", [CR_MORPH] = "GARBLES"};
     static const char *const kMove[CR_KINDS] = {
         [CR_SPEAKER] = "SHAKES", [CR_WAVE] = "BENDS", [CR_NOISE] = "CHOPS UP", [CR_SHAPER] = "RESHAPES", [CR_FILTER] = "OPENS",
-        [CR_CRUNCH] = "HURTS", [CR_ECHO] = "STRETCHES", [CR_WOBBLE] = "HURRIES", [CR_PUFF] = "SETS OFF", [CR_STEPPER] = "HURRIES"};
+        [CR_CRUNCH] = "HURTS", [CR_ECHO] = "STRETCHES", [CR_WOBBLE] = "HURRIES", [CR_PUFF] = "SETS OFF", [CR_STEPPER] = "HURRIES", [CR_MORPH] = "SWEEPS"};
     if (!here(c, from) || !here(c, to) || !crew_has_out(c->one[from].kind) || !crew_has_in(c->one[to].kind)) return NULL;
     const int k = c->one[to].kind;
     if (from == to && crew_job(k) == CREW_MOVES) return NULL;  // (nothing to hear)
@@ -293,7 +294,7 @@ void crew_spread(Crew *c) {
 static float between(Rng *r, float a, float b) { return rng_range(r, a, b); }
 
 void crew_surprise(Crew *c, uint32_t seed) {
-    static const uint8_t kMake[4] = {CR_WAVE, CR_WAVE, CR_SHAPER, CR_SHAPER}, kMore[3] = {CR_WAVE, CR_NOISE, CR_SHAPER};
+    static const uint8_t kMake[6] = {CR_WAVE, CR_WAVE, CR_SHAPER, CR_SHAPER, CR_MORPH, CR_MORPH}, kMore[4] = {CR_WAVE, CR_NOISE, CR_SHAPER, CR_MORPH};
     static const uint8_t kChange[4] = {CR_FILTER, CR_FILTER, CR_CRUNCH, CR_ECHO}, kMove[3] = {CR_WOBBLE, CR_PUFF, CR_STEPPER};
     Rng r = {seed | 1u};
     char name[sizeof(c->name)];
@@ -301,7 +302,7 @@ void crew_surprise(Crew *c, uint32_t seed) {
     bare(c);
     memcpy(c->name, name, sizeof(name));
 #define AT(px, py) px + between(&r, -0.02f, 0.02f), py + between(&r, -0.02f, 0.02f)
-    const int a = crew_add(c, kMake[rng_int(&r, 4)], AT(0.18f, 0.4f));
+    const int a = crew_add(c, kMake[rng_int(&r, 6)], AT(0.18f, 0.4f));
     const int fx = crew_add(c, kChange[rng_int(&r, 4)], AT(0.5f, 0.36f));
     const int m = crew_add(c, kMove[rng_int(&r, 3)], AT(0.3f, 0.92f));
     const int env = crew_add(c, CR_PUFF, AT(0.82f, 0.12f));
@@ -326,7 +327,7 @@ void crew_surprise(Crew *c, uint32_t seed) {
     crew_connect(c, env, 0, CREW_SPEAKER, pluck ? 0.85f : 0.6f);
     crew_connect(c, m, 0, rng_int(&r, 2) ? a : fx, between(&r, 0.2f, 0.65f));
     if (rng_int(&r, 3)) {
-        const int b = crew_add(c, kMore[rng_int(&r, 3)], AT(0.18f, 0.67f));
+        const int b = crew_add(c, kMore[rng_int(&r, 4)], AT(0.18f, 0.67f));
         CrewOne *o = &c->one[b];
         o->flavour = (uint8_t)rng_int(&r, crew_flavours(o->kind));
         if (o->kind == CR_WAVE) o->knob[WAVE_PITCH] = between(&r, 0.1f, 0.9f), o->knob[WAVE_TUNE] = between(&r, 0.4f, 0.6f);
@@ -356,7 +357,7 @@ void crew_surprise(Crew *c, uint32_t seed) {
         f->knob[FILTER_SHARP] = between(&r, 0.2f, 0.8f);
     }
     crew_connect(c, CREW_PAD, 0, fx, 0.6f);
-    crew_connect(c, CREW_PAD, 1, s->kind == CR_SHAPER && rng_int(&r, 2) ? a : m, 0.5f);
+    crew_connect(c, CREW_PAD, 1, s->kind != CR_WAVE && rng_int(&r, 2) ? a : m, 0.5f);
     crew_spread(c);
 }
 

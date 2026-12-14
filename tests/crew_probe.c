@@ -9,6 +9,7 @@
 #include <time.h>
 
 #include "crew.h"
+#include "crewmorph.h"
 #include "crewplay.h"
 #include "rng.h"
 
@@ -186,7 +187,7 @@ static void everything_works(void) {  // every knob and flavour is heard
         Crew c;
         empty(&c);
         int at = CREW_SPEAKER;
-        const int src = crew_add(&c, kind == CR_SHAPER ? CR_SHAPER : kind == CR_NOISE ? CR_NOISE : CR_WAVE, 0, 0);
+        const int src = crew_add(&c, crew_job(kind) == CREW_MAKES ? kind : CR_WAVE, 0, 0);
         if (crew_job(kind) == CREW_MAKES) at = src, crew_connect(&c, src, 0, CREW_SPEAKER, 0.5f);
         else if (kind == CR_SPEAKER) crew_connect(&c, src, 0, CREW_SPEAKER, 0.5f);
         else at = crew_add(&c, kind, 0, 0), crew_connect(&c, src, 0, at, 0.6f), crew_connect(&c, at, 0, CREW_SPEAKER, 0.6f);
@@ -226,6 +227,69 @@ static void everything_works(void) {  // every knob and flavour is heard
         double d = 0, e = 1e-9;
         for (int i = RATE / 4; i < RATE * 9 / 10; i++) d += (s_a[i] - s_out[i]) * (s_a[i] - s_out[i]), e += s_a[i] * s_a[i] + s_out[i] * s_out[i];
         if (kind != CR_PUFF) CHECK(wi >= 0 && sqrt(d / e) > 0.08, "the PAD %s %s (%.2f)", crew_says(&a, CREW_PAD, at), crew_kind_name(kind), sqrt(d / e));
+    }
+}
+
+// How much of s_out (half a second of it, from `from`) isn't at hz or one of its overtones, 0..1.
+static double stray(float from, double hz) {
+    const int a = (int)(from * RATE), n = RATE / 2;
+    double all = 0, at = 0, sum = 0;
+    for (int i = 0; i < n; i++) {
+        const double w = 0.5 - 0.5 * cos(6.283185307 * i / n);
+        sum += w;
+        all += w * s_out[a + i] * s_out[a + i];
+    }
+    for (int h = 1; h * hz < RATE / 2; h++) {
+        double re = 0, im = 0;
+        for (int i = 0; i < n; i++) {
+            const double w = 0.5 - 0.5 * cos(6.283185307 * i / n), p = 6.283185307 * fmod(h * hz * i / RATE, 1);
+            re += w * s_out[a + i] * cos(p), im += w * s_out[a + i] * sin(p);
+        }
+        at += 2 * (re * re + im * im) / (sum * sum);
+    }
+    return 1 - at / (all / sum);
+}
+static float jump(int n, float *last) {  // the largest step from a sample to the next
+    float most = 0;
+    for (int i = 0; i < n; i++) most = fmaxf(most, fabsf(s_out[i] - *last)), *last = s_out[i];
+    return most;
+}
+static void morph(void) {
+    Crew c;
+    empty(&c);
+    const int m = crew_add(&c, CR_MORPH, 0, 0);
+    crew_connect(&c, m, 0, CREW_SPEAKER, 0.5f);
+    for (int f = 0; f < crew_flavours(CR_MORPH); f++) {
+        const char *name = crew_flavour_name(CR_MORPH, f);
+        c.one[m].flavour = (uint8_t)f;
+        double off = 0, high = 0;
+        float lo = 9, hi = 0, still = 0, last;
+        for (int i = 0; i <= 2 * (MORPH_PAGES - 1); i++) {  // each page, and halfway to the next
+            c.one[m].knob[MORPH_SWEEP] = i / (2.0f * (MORPH_PAGES - 1));
+            play(&c, 69, 0.7f);
+            const float r = rms(0.1f, 0.7f);
+            lo = fminf(lo, r), hi = fmaxf(hi, r);
+            last = s_out[0];
+            still = fmaxf(still, jump((int)(0.69f * RATE), &last));
+            if (i % 6) continue;
+            off = fmax(off, stray(0.1f, 440));
+            play(&c, 103, 0.7f);
+            high = fmax(high, stray(0.1f, 440 * pow(2, 34 / 12.0)));
+        }
+        CHECK(off < 0.01, "MORPH %s plays A, anywhere along its SWEEP (%.3f%% off it)", name, off * 100);
+        CHECK(high < 0.01, "...and doesn't whistle up high (%.3f%%)", high * 100);
+        CHECK(lo > 0.03f && hi < lo * 1.5f, "...as loud all the way along (%.3f-%.3f)", lo, hi);
+        c.one[m].knob[MORPH_SWEEP] = 0;
+        play(&c, 69, 0.1f);
+        last = s_out[(int)(0.1f * RATE / LEN) * LEN - 1];
+        float most = 0;
+        for (int i = 0; i <= 200; i++) {
+            c.one[m].knob[MORPH_SWEEP] = i / 200.0f;
+            crewplay_set(0, &c);
+            render(0.0081f);
+            most = fmaxf(most, jump((int)(0.0081f * RATE / LEN) * LEN, &last));
+        }
+        CHECK(most < still * 1.15f, "...and turns without a click (%.3f a sample, %.3f standing still)", most, still);
     }
 }
 
@@ -376,10 +440,13 @@ static void cost(void) {
 }
 
 int main(void) {
+    const clock_t t = clock();
+    CHECK(morph_prepare(), "MORPH's waves: %.0f ms to make, on this PC", (double)(clock() - t) / CLOCKS_PER_SEC * 1000);
     the_rule();
     the_notes();
     in_time();
     everything_works();
+    morph();
     ready_made();
     surprises(300);
     tangles(6000);

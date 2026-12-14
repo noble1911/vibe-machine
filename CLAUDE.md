@@ -66,11 +66,11 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
   `make -C tests`: the probe fails if a sound is silent or a macro has no
   audible effect. AMY evaluates `mod0`/`mod1` once per block, so use
   `ALGO` operators (not mod-source FM) for audio-rate FM.
-- `fx.c`, `punch.c`, `tape.c`, `dice.c`, `grooves.c`, `storage.c`, `sampler.c`, `shots.c`, `wav.c`, `click.c`, `mixes.c`, `crew.c`, `crewplay.c` and `seq.c`
+- `fx.c`, `punch.c`, `tape.c`, `dice.c`, `grooves.c`, `storage.c`, `sampler.c`, `shots.c`, `wav.c`, `click.c`, `mixes.c`, `crew.c`, `crewplay.c`, `crewmorph.c` and `seq.c`
   must keep building on a PC (seq.c switches its lock on `__3DS__`):
   `make -C tests` runs probes for all of them. Timing changes to the
   sequencer must keep `tests/seq_probe` passing.
-- MY SYNTHS (`crew.c`, `crewstock.c`, `crewplay.c`; `tests/crew_probe`) isn't
+- MY SYNTHS (`crew.c`, `crewstock.c`, `crewplay.c`, `crewmorph.c`; `tests/crew_probe`) isn't
   AMY's: `crewplay_mix()` adds it to the part's bus in `engine_render_block()`.
   One rule: what goes IN comes OUT changed, and a creature touches only what its
   OUT is wired to. It's sound 20 in memory and 21 in files. `sound_count()`

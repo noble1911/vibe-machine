@@ -1234,8 +1234,14 @@ for the studio, where you wire them up.
 One rule covers it all: **what goes IN comes OUT changed, and a creature only
 touches what its OUT is wired to.**
 
-- **MAKE SOUND**: WAVE, NOISE and SHAPER. They have a **BEND** where the rest
+- **MAKE SOUND**: WAVE, NOISE, SHAPER and MORPH. They have a **BEND** where the rest
   have an IN: what you wire to it bends their sound.
+- **MORPH** has a whole row of waves in it, and its **SWEEP** knob slides from
+  one end to the other. **VOICE** goes from OO through AH to EE, **GLASS** climbs from
+  soft to icy, **GROWL** from dull to snarling, and **ORGAN** pulls out
+  one drawbar after another. It's at its best moving: wire a WOBBLE to it and it
+  talks, a PUFF and each note opens up, a STEPPER and it jumps along in time, or
+  the PAD and it's under your finger.
 - **CHANGE IT**: FILTER, CRUNCH and ECHO change the sound you feed them. With
   none they're asleep.
 - **MOVE THINGS**: WOBBLE goes round and round, PUFF goes once for each note,
@@ -1251,12 +1257,12 @@ To build one: drag a creature up from the bottom (or tap it). Pull a wire from
 an OUT to an IN, or from an IN back to an OUT; who it fits stays in colour. Drag
 a wire up or down for more or less of it, and tap it to snip it. The knob under
 a creature is its main one; **tap the creature** for its flavours and the rest:
-a SHAPE for PUFF, FAT for WAVE and SHAPER, and **KEEP THE SONG'S TIME** for
+a SHAPE for PUFF, FAT for WAVE, SHAPER and MORPH, and **KEEP THE SONG'S TIME** for
 WOBBLE, STEPPER and ECHO. Tap the SPEAKER for CHORDS or ONE NOTE, and GLIDE.
 Carry a creature down to the bottom to bin it. The arrows undo and redo, and
 the die makes one nobody asked for.
 
-The **LIST** has your synths and eight ready-made ones: tap one to play it.
+The **LIST** has your synths and eleven ready-made ones: tap one to play it.
 **SAVE THIS** keeps the one you're on, for every song. A song has its own copy of the
 synths it uses, one for each part, so changing or deleting one in the list never changes a song.
 SHAPE, FILTER, LFO and VOICE aren't there for these: the creatures do all that.

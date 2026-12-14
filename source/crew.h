@@ -1,13 +1,13 @@
 // crew.h -- MY SYNTHS: a synth you wire up yourself, out of creatures.
 //
-// A creature makes a sound (WAVE, NOISE, SHAPER), changes one (FILTER, CRUNCH,
+// A creature makes a sound (WAVE, NOISE, SHAPER, MORPH), changes one (FILTER, CRUNCH,
 // ECHO) or moves things (WOBBLE, PUFF, STEPPER, and the PAD: the finger on the
 // XY pad). A wire runs from one's OUT to another's IN. One rule covers it all:
 // what goes IN comes OUT changed, and a creature touches only what its OUT is
 // wired to.
 //  * Something that moves things, fed a sound, passes that sound on, moved.
 //    With nothing in, it moves whatever it's wired to: its knob, more or less.
-//  * The three that make a sound have a BEND where the rest have an IN: what
+//  * The ones that make a sound have a BEND where the rest have an IN: what
 //    goes in there bends their own sound, and doesn't come out.
 //
 // This file is the synth as a document: what's in it, what may be wired to
@@ -26,11 +26,12 @@
 #define CREW_NAME 16
 
 // (In the files: never renumber them.)
-typedef enum { CR_NONE, CR_SPEAKER, CR_PAD, CR_WAVE, CR_NOISE, CR_SHAPER, CR_FILTER, CR_CRUNCH, CR_ECHO, CR_WOBBLE, CR_PUFF, CR_STEPPER, CR_KINDS } CrewKind;
+typedef enum { CR_NONE, CR_SPEAKER, CR_PAD, CR_WAVE, CR_NOISE, CR_SHAPER, CR_FILTER, CR_CRUNCH, CR_ECHO, CR_WOBBLE, CR_PUFF, CR_STEPPER, CR_MORPH, CR_KINDS } CrewKind;
 
 // The knobs, knob 0 first (the one on the creature itself).
 enum { WAVE_PITCH, WAVE_TUNE, WAVE_FAT };
 enum { SHAPER_SHAPE, SHAPER_PITCH, SHAPER_TUNE, SHAPER_FAT };
+enum { MORPH_SWEEP, MORPH_PITCH, MORPH_TUNE, MORPH_FAT };  // (where SHAPER's are: crewplay.c counts on it)
 enum { FILTER_CUT, FILTER_SHARP, FILTER_FOLLOW };
 enum { CRUNCH_HOW, CRUNCH_MIX };
 enum { ECHO_TIME, ECHO_REPEATS, ECHO_MIX };
@@ -76,7 +77,7 @@ bool crew_can_lock(int kind);
 static inline bool crew_has_in(int kind) { return kind != CR_PAD && kind != CR_NONE; }
 static inline bool crew_has_out(int kind) { return kind != CR_SPEAKER && kind != CR_NONE; }
 // What its knobs mean in real units (crewplay.c plays them, crew_knob_value() shows them).
-int crew_pitch_steps(float v);          // semitones: WAVE's and SHAPER's PITCH
+int crew_pitch_steps(float v);          // semitones: WAVE's, SHAPER's and MORPH's PITCH
 float crew_cut_hz(float v);
 float crew_puff_secs(float v);
 float crew_echo_secs(float v);

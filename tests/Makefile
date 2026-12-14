@@ -51,7 +51,7 @@ build/shots_probe: shots_probe.c ../source/shots.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
-build/crew_probe: crew_probe.c ../source/crew.c ../source/crewstock.c ../source/crewplay.c ../source/storage.c ../source/shots.c ../source/sampler.c ../source/music.c ../source/synthedit.c ../source/drums.c
+build/crew_probe: crew_probe.c ../source/crew.c ../source/crewstock.c ../source/crewplay.c ../source/crewmorph.c ../source/storage.c ../source/shots.c ../source/sampler.c ../source/music.c ../source/synthedit.c ../source/drums.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
@@ -94,7 +94,7 @@ build/dual_probe: dual_probe.c probe_platform.c ../source/amy_split.c ../source/
 
 # core.c, the app's state and actions, with everything it stands on but the
 # screens, the audio output and the mic. Its <3ds.h> is the Android shim's.
-CORE_SRC := core engine crew crewstock crewplay amy_split mixer shots sounds tables synthedit sampler music drums drawwave seq fx punch tape dice grooves \
+CORE_SRC := core engine crew crewstock crewplay crewmorph amy_split mixer shots sounds tables synthedit sampler music drums drawwave seq fx punch tape dice grooves \
 	storage songs samples presets wav mixes click
 SHIM := ../android/shim
 build/core_probe: core_probe.c probe_platform.c $(SHIM)/sys.c $(addprefix ../source/,$(addsuffix .c,$(CORE_SRC))) $(AMY_DUAL_OBJ)
