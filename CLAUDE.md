@@ -29,7 +29,7 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
 
 Start with [the original-console runs](tests/baselines/2026-12-14-3ds-v2/README.md),
 [the code review](tests/AUDIO_REVIEW_V2.md) and [reproduction steps](tests/PERF.md).
-Build with `make -C tests perf-3ds`. The standalone V2 harness uses production
+Build with `make -C tests perf-3ds`. The standalone V3 harness uses production
 audio code and the MIX renderer. Its timing probes are excluded from normal
 builds. Keep core 1 at 65% when comparing. The dry, FX and full MIX page tests
 averaged 12.4, 3.49 and 1.4 submitted frames/s respectively. No empty queue
@@ -38,6 +38,9 @@ Drive added 574 us/block across all strips. The full mix nearly consumes
 the 3.911 ms budget once submission and metering are included. Prioritise
 measuring those paths before changing the synth. Keep emulator and host
 results separate from hardware. V1 and V2 CSVs are under tests/baselines/.
+V3 tests fixed-point drive and batching of held crush samples with the same
+score. It separates DSP flush from queue handoff. Compare v3-001.csv with
+both V2 console runs before drawing conclusions about saved time.
 
 ## Threading rules
 

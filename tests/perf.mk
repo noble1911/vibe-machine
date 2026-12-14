@@ -1,6 +1,6 @@
 # Use the app's production rate and two-core AMY copy. Keep these objects
 # separate from both the ordinary probes and the normal 3DS app.
-PERF_DIR := build/perf2
+PERF_DIR := build/perf3
 PERF_AMY := $(PERF_DIR)/amy
 PERF_APP := engine amy_split mixer shots sounds tables synthedit sampler music drums crew crewstock crewplay crewmorph fx tape audio_out punch seq mixes click
 PERF_FLAGS := $(subst -I$(AMY),-I$(PERF_AMY),$(CFLAGS)) -DVM_AMY_DUALCORE -DVM_AMY_SAMPLE_RATE=32728 -DVM_PERF -DVM_PERF2 -I.
@@ -44,7 +44,7 @@ $(PERF_DIR)/host-probe: $(PERF_HOST_OBJS)
 $(PERF_DIR)/vibe-perf.elf: $(PERF_ARM_OBJS)
 	$(PERF_CC) $(PERF_ARM) -specs=3dsx.specs -Wl,--gc-sections $^ -L$(DEVKITPRO)/libctru/lib -lcitro2d -lcitro3d -lctru -lm -o $@
 $(PERF_DIR)/vibe-perf.3dsx: $(PERF_DIR)/vibe-perf.elf ../cia/icon.png
-	$(DEVKITPRO)/tools/bin/smdhtool --create "Vibe Perf V2" "Audio and graphics benchmark" "Vibe Machine" ../cia/icon.png $(PERF_DIR)/vibe-perf.smdh
+	$(DEVKITPRO)/tools/bin/smdhtool --create "Vibe Perf V3" "Audio and graphics benchmark" "Vibe Machine" ../cia/icon.png $(PERF_DIR)/vibe-perf.smdh
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@ --smdh=$(PERF_DIR)/vibe-perf.smdh
 
 -include $(PERF_HOST_OBJS:.o=.d) $(PERF_ARM_OBJS:.o=.d)

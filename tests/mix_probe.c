@@ -105,6 +105,80 @@ static Measure play(int synth, int n, double hold) {
     return m;
 }
 
+// Compare the fast paths directly with the old sample-by-sample equations.
+// Include changes in hold rate across block boundaries, unequal sends,
+// rail inputs and both settings of the isolated recording mask.
+static void check_strip_math(void) {
+    extern SAMPLE **fbl[AMY_MAX_CORES];
+    enum { N = AMY_BLOCK_SIZE * AMY_NCHANS };
+    SAMPLE input[N], zero[N] = {0};
+    float hold[2] = {0}, mono[AMY_BLOCK_SIZE], previous[AMY_BLOCK_SIZE];
+    int count[2] = {0}, worst = 0, crushed = 0, copies = 0, leaks = 0;
+    uint32_t seed = 17;
+    mixer_set_master_volume(1);
+    for (int b = 0; b < 400; b++) {
+        MixStrip s;
+        mixer_strip_default(&s);
+        float d = b % 5 == 4 ? 0 : (2 + b % 99) / 100.0f;
+        float crush = b % 5 < 2 ? 0 : (2 + b % 99) / 100.0f;
+        s.knob[MIX_DRIVE] = d;
+        s.knob[MIX_CRUSH] = crush;
+        s.knob[MIX_PAN] = (b % 11) / 10.0f;
+        s.knob[MIX_ECHO] = b % 3 == 0 ? 1 : b % 3 == 1 ? 0.25f : 0;
+        s.knob[MIX_VERB] = b % 4 == 0 ? 0 : 0.75f;
+        s.level = b % 7 ? 1 : 0;
+        const bool keep = b & 1;
+        mixer_keep_strips(keep ? 2 : 0);
+        mixer_set_gain(1, &s, true);
+        memcpy(previous, mixer_strip_block(1), sizeof(previous));
+        for (int k = MIX_MASTER_BUS; k <= MIX_VERB_BUS; k++) memset(fbl[0][k], 0, sizeof(input));
+        mixer_hook(0, zero, AMY_BLOCK_SIZE);
+        SAMPLE original[N];
+        for (int i = 0; i < N; i++) {
+            seed = 1664525u * seed + 1013904223u;
+            input[i] = original[i] = d && i == 0 ? INT32_MIN : d && i == 1 ? INT32_MAX : (int32_t)seed >> (8 + b%6);
+        }
+        mixer_hook(1, input, AMY_BLOCK_SIZE);
+        mixer_hook(MIX_MASTER_BUS, fbl[0][MIX_MASTER_BUS], AMY_BLOCK_SIZE);
+        float drive = 2 * exp2f(d * 3), step = exp2f(1 - (12.5f - crush * 7));
+        float level = s.level / MIX_LEVEL_UNITY;
+        float gain = level * level / MIX_HEADROOM;
+        if (d) gain *= powf(drive, -0.6f);
+        int sg = s.knob[MIX_ECHO] * 65536, delta = s.knob[MIX_VERB] * 65536 - sg;
+        for (int i = 0; i < N; i++) {
+            int c = i / AMY_BLOCK_SIZE, j = i % AMY_BLOCK_SIZE;
+            float x = S2F(original[i]), p = s.knob[MIX_PAN];
+            if (d) {
+                float v = fmaxf(-1, fminf(1, x * drive));
+                x = v - v * v * v * (1.0f / 3);
+            }
+            if (crush) {
+                if (--count[c] <= 0) {
+                    hold[c] = floorf(x / step + 0.5f) * step;
+                    count[c] = 1 + (int)(crush * 14);
+                }
+                x = hold[c];
+            }
+            x *= gain * fminf(1, c ? 2*p : 2*(1-p));
+            int32_t ref = F2S(x), got = fbl[0][MIX_MASTER_BUS][i];
+            int err = abs(ref - got);
+            if (crush && err > crushed) crushed = err;
+            if (err > worst) worst = err;
+            int32_t wet = ((int64_t)got * sg) >> 16;
+            // A wholly unfed reverb bus stays silent, even when rounding
+            // the two partial sends independently would leave a -1.
+            int32_t verb = s.knob[MIX_VERB] ? wet + (((int64_t)got * delta) >> 16) : 0;
+            leaks += input[i] != 0 || wet != fbl[0][MIX_ECHO_BUS][i] || verb != fbl[0][MIX_VERB_BUS][i];
+            mono[j] = (c ? mono[j] : 0) + x * 0.05f;
+        }
+        for (int i = 0; i < AMY_BLOCK_SIZE; i++)
+            copies += mixer_strip_block(1)[i] != (keep ? mono[i] : previous[i]);
+    }
+    mixer_keep_strips(~0u);
+    check("drive within 8 Q23 units, crush exact", worst <= 8 && !crushed, "max %.0f, crush %.0f", worst, crushed);
+    check("strip copies, source clearing and both sends", !copies && !leaks, "copies %.0f, routing %.0f", copies, leaks);
+}
+
 int main(void) {
     amy_config_t c = amy_default_config();
     c.audio = AMY_AUDIO_IS_NONE;
@@ -433,6 +507,7 @@ int main(void) {
     Measure full = render(0.6);
     printf("meter: a loud 3-note chord peaks at %.3f (bus units)\n", full.peak[1]);
 
+    check_strip_math();
     printf(s_fail ? "\n%d mixer checks FAILED\n" : "\nall mixer checks OK\n", s_fail);
     return s_fail ? 1 : 0;
 }

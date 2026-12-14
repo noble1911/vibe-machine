@@ -24,7 +24,7 @@ static void card(const char *path, bool done) {
     ui_update(&g_app, &stats);
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
     begin(top);
-    ui_text(200, 46, 0.65f, rgba(0x8BF8DB, 255), C2D_AlignCenter, "VIBE PERF   /   V2");
+    ui_text(200, 46, 0.65f, rgba(0x8BF8DB, 255), C2D_AlignCenter, "VIBE PERF   /   V3");
     ui_text(200, 99, 0.52f, rgba(0xFFFFFF, 255), C2D_AlignCenter, "%s", title);
     ui_text(200, 158, 0.4f, rgba(0xFFCD63, 255), C2D_AlignCenter, "%s", path);
     begin(bottom);

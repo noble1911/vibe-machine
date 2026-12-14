@@ -228,7 +228,7 @@ static bool poll(void) {
 static const char *run(FILE *out, const char *path_for_display) {
     const double us = 1e6 / SYSCLOCK_ARM11;
     const double budget = 1e6 * engine_block_frames() / engine_sample_rate();
-    fprintf(out, "suite,platform,scenario,rate,frames,requested_cpu_pct,core1_worker,blocks,deadline_us,mean_us,p50_us,p95_us,p99_us,max_us,over_budget,dsp_gaps,worker_stalls,core0_us,core1_us,mixdown_us,mixer_hook_us,wait_max_us,weight_mean,share_end_pct,level,cb_gap_max_us,wake_gap_max_us,wait_us,merge_us,events_us,split_us,render0_us,transport_tape_us,punch_us,fx_us,tail_us,stats_us,submit_us,submit_max_us,refill_max_us,pre_checks,pre_empty,min_ready,dry_edges,dry_callbacks,callbacks,elapsed_ms,ui_frames,ui_fps,core_report\n");
+    fprintf(out, "suite,platform,scenario,rate,frames,requested_cpu_pct,core1_worker,blocks,deadline_us,mean_us,p50_us,p95_us,p99_us,max_us,over_budget,dsp_gaps,worker_stalls,core0_us,core1_us,mixdown_us,mixer_hook_us,wait_max_us,weight_mean,share_end_pct,level,cb_gap_max_us,wake_gap_max_us,wait_us,merge_us,events_us,split_us,render0_us,transport_tape_us,punch_us,fx_us,tail_us,stats_us,flush_us,handoff_us,submit_us,submit_max_us,refill_max_us,pre_checks,pre_empty,min_ready,dry_edges,dry_callbacks,callbacks,elapsed_ms,ui_frames,ui_fps,core_report\n");
     for (int k = 0; k < CASES; ++k) {
 #ifdef __3DS__
         perf_ui_begin(k + 1, CASES, cases[k].name, cases[k].extra & VISUAL, cases[k].extra & STEREO, path_for_display);
@@ -265,7 +265,7 @@ static const char *run(FILE *out, const char *path_for_display) {
         printf("%5.1f%%  %4lu over", p.w_total * 100, (unsigned long)p.w_over);
         if (late >= 0) printf(" %3d gaps", late);
         printf("\n");
-        fprintf(out, "2,%s,%s,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%lu,%d,%lu,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.5f,%d,%d,",
+        fprintf(out, "3,%s,%s,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%lu,%d,%lu,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.5f,%d,%d,",
             PLATFORM, cases[k].name, engine_sample_rate(), engine_block_frames(), engine_core1_limit(),
             engine_two_cores(), COUNT, budget, p.w_total * budget, us * ticks[COUNT / 2],
             us * ticks[COUNT * 95 / 100], us * ticks[COUNT * 99 / 100], us * ticks[COUNT - 1],
@@ -278,13 +278,15 @@ static const char *run(FILE *out, const char *path_for_display) {
                 timing.split * scale, timing.render * scale, timing.tape * scale,
                 timing.punch * scale, timing.fx * scale, timing.tail * scale, timing.stats * scale);
 #ifdef __3DS__
+        double per_buffer = us / (timing.submissions ? timing.submissions : 1);
+        fprintf(out, "%.2f,%.2f,", timing.flush * per_buffer, (timing.submit - timing.flush) * per_buffer);
         fprintf(out, "%.2f,%u,%u,%u,%u,%u,%u,%u,%u,",
-                timing.submit * us / (timing.submissions ? timing.submissions : 1),
+                timing.submit * per_buffer,
                 (unsigned)diag.queue_us, (unsigned)diag.fill_us, (unsigned)timing.pre_checks,
                 (unsigned)timing.pre_empty, (unsigned)timing.pre_min, (unsigned)edges,
                 (unsigned)dry_frames, (unsigned)diag.callbacks);
 #else
-        fprintf(out, "-1,-1,-1,-1,-1,-1,-1,-1,-1,");
+        fprintf(out, "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,");
 #endif
         fprintf(out, "%.2f,%d,%.2f,\"%s\"\n", elapsed, ui_frames,
                 elapsed > 0 ? ui_frames * 1000.0 / elapsed : 0, engine_core_report());
@@ -303,7 +305,7 @@ int main(void) {
     char path[64];
     FILE *out = NULL;
     for (int i = 1; i < 1000; ++i) {
-        snprintf(path, sizeof(path), "sdmc:/3ds/vibe-perf/v2-%03d.csv", i);
+        snprintf(path, sizeof(path), "sdmc:/3ds/vibe-perf/v3-%03d.csv", i);
         struct stat st;
         if (stat(path, &st) == 0) continue;
         out = fopen(path, "w");

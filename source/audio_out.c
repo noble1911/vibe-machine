@@ -256,9 +256,13 @@ static void fill_wavebuf(ndspWaveBuf *wb) {
         render_studio(wb->data_pcm16);
     const uint64_t tq = svcGetSystemTick();
     DSP_FlushDataCache(wb->data_pcm16, (u32)s_frames_per_wavebuf * 2 * sizeof(int16_t));
+#ifdef VM_PERF2
+    const uint64_t flushed = svcGetSystemTick();
+#endif
     ndspChnWaveBufAdd(CHANNEL, wb);
 #ifdef VM_PERF2
     perf_timing.submit += svcGetSystemTick() - tq;
+    perf_timing.flush += flushed - tq;
     perf_timing.submissions++;
 #endif
     {

@@ -1,4 +1,4 @@
-"""Inspect Vibe Perf CSVs. Supports V1, V2 and the 15 shared scenarios."""
+"""Inspect Vibe Perf CSVs. Supports V1 through V3."""
 import argparse
 import csv
 import math
@@ -20,10 +20,10 @@ def load(path):
                 raise ValueError(f"{path} has a truncated or malformed row")
             if not rows:
                 first = row
-                if first["suite"] not in ("1", "2") or first["platform"] not in ("host", "3ds"):
+                if first["suite"] not in ("1", "2", "3") or first["platform"] not in ("host", "3ds"):
                     raise ValueError(f"{path} has an unsupported suite or platform")
                 expected = COMMON[:]
-                if first["suite"] == "2":
+                if first["suite"] in ("2", "3"):
                     expected += EFFECTS
                     if first["platform"] == "3ds":
                         expected += VISUAL
@@ -89,14 +89,14 @@ def breakdown(rows):
 
 def report(current, baseline=None):
     first = next(iter(current.values()))
-    v2 = first["suite"] == "2"
+    detailed = first["suite"] in ("2", "3")
     if baseline:
         other = next(iter(baseline.values()))
         for field in CONFIG:
             if first[field] != other[field]:
                 raise ValueError(f"{field} differs between runs")
         if first["suite"] != other["suite"]:
-            print("Cross-version comparison on shared rows only. V2 adds timing probes.")
+            print("Cross-version comparison on shared rows only. Timing probes differ.")
         elif set(current) != set(baseline):
             raise ValueError("Run coverage differs")
         if not set(current).intersection(baseline):
@@ -104,7 +104,7 @@ def report(current, baseline=None):
     print("scenario       mean us    p95 us    p99 us    max us  late   dry  stalls" +
           ("   mean change" if baseline else ""))
     for name, row in current.items():
-        dry = row["dry_edges"] if v2 else row["dsp_gaps"]
+        dry = row["dry_edges"] if detailed else row["dsp_gaps"]
         change = ""
         if baseline and name in baseline:
             ratio = float(row["mean_us"]) / float(baseline[name]["mean_us"])
@@ -116,14 +116,32 @@ def report(current, baseline=None):
             print("  Warning: silent test")
         if name in VISUAL and int(row["ui_frames"]) == 0:
             print("  Warning: no UI frames submitted")
+    if baseline and detailed and other["suite"] != "1" and first["platform"] == "3ds":
+        print("\nChange vs baseline in us per block, late count and submitted FPS")
+        print("case              hook       p99     late      FPS")
+        for name, row in current.items():
+            if name not in baseline:
+                continue
+            def diff(key):
+                return float(row[key]) - float(baseline[name][key])
+            fps = f"{diff('ui_fps'):+8.2f}" if name in VISUAL else ""
+            print(f"{name:12} {diff('mixer_hook_us'):+9.1f} {diff('p99_us'):+9.1f} "
+                  f"{diff('over_budget'):+8.0f} {fps}")
     if first["platform"] == "host":
         print("Host throughput only. No simulated DSP queue or real-time console scheduling.")
-    elif v2:
+    elif detailed:
         print("Dry counts callback transitions to an empty queue. Audible dropout count is unknown.")
     else:
         print("V1 dry counts legacy refill flags. They can overstate queue starvation.")
-    if v2:
+    if detailed:
         breakdown(current)
+    if first["suite"] == "3" and first["platform"] == "3ds":
+        print("\nMean us per four-block buffer")
+        print("case             flush    handoff     total")
+        for name in ("idle", "mix_shots", "drive", "crush", "mix_all", "all_ui", "all_3d"):
+            if name in current:
+                r = current[name]
+                print(f"{name:12} {r['flush_us']:>9} {r['handoff_us']:>10} {r['submit_us']:>9}")
 
 
 if __name__ == "__main__":

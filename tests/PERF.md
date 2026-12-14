@@ -1,11 +1,11 @@
-# Vibe Perf V2
+# Vibe Perf V3
 
 ## Run on the console
 
-1. Open **Vibe Perf V2** in Homebrew Launcher. Leave the lid open and the volume low. The executable is `/3ds/Vibe-Perf-V2.3dsx` and uses the usual `/3ds/dspfirm.cdc`.
+1. Open **Vibe Perf V3** in Homebrew Launcher. Leave the lid open and the volume low. The executable is `/3ds/Vibe-Perf-V3.3dsx` and uses the usual `/3ds/dspfirm.cdc`.
 2. Allow about four minutes for 29 tests. The first 23 show a static progress card. The last six draw both screens automatically. Leave the 3D slider down if preferred. The two-eye tests submit both views regardless of slider setting.
 3. Wait for **Finished** and press **START**. During a run START stops early and preserves completed rows. A second run on the same console helps identify noise.
-4. Retrieve `/3ds/vibe-perf/v2-001.csv` and subsequent numbered files. V2 leaves V1's `runNNN.csv` files in place. Record console model and build alongside the CSV. The console and Azahar both report platform `3ds`.
+4. Retrieve `/3ds/vibe-perf/v3-001.csv` and subsequent numbered files. V3 leaves previous CSVs in place. Record console model and build alongside the CSV. The console and Azahar both report platform `3ds`.
 
 The harness never starts the song manager, loads projects or saves to the music library. It uses the built-in 808 kit and generated test audio. The app requests the same 65% allowance for core 1 and keeps adaptive oscillator balancing enabled. The CSV ends with the system's response and worker selection.
 
@@ -16,12 +16,21 @@ From the synths-beta worktree with devkitPro installed, run these commands.
 ```sh
 make -C tests perf-3ds
 make -C tests perf
-python tests/perf_report.py v2-001.csv
-python tests/perf_report.py v2-002.csv --baseline v2-001.csv
-python tests/perf_report.py v2-001.csv --baseline tests/baselines/2026-12-14-3ds-audio/run001.csv
+python tests/perf_report.py v3-001.csv
+python tests/perf_report.py v3-002.csv --baseline v3-001.csv
+python tests/perf_report.py v3-001.csv --baseline tests/baselines/2026-12-14-3ds-v2/v2-001.csv
 ```
 
-The console output is `tests/build/perf2/vibe-perf.3dsx`. The host target runs 23 cases without graphics and writes `tests/build/perf2/host.csv`. Archive it before rerunning. This native sink drains as fast as possible, with no simulated DSP queue, device CPU quotas or realistic display scheduling. Compare host runs to host runs. Treat emulator measurements as functional checks. For physical V1 to V2 comparisons the report aligns the first 15 workloads, with extra timing overhead in V2. Use V2 against V2 when evaluating small changes.
+The console output is `tests/build/perf3/vibe-perf.3dsx`. The host target runs 23 cases without graphics and writes `tests/build/perf3/host.csv`. Archive it before rerunning. This native sink drains as fast as possible, with no simulated DSP queue, device CPU quotas or realistic display scheduling. Compare host runs to host runs. Treat emulator measurements as functional checks. Compare the same hardware against both [V2 runs](baselines/2026-12-14-3ds-v2/README.md). The V2 binary was built at the original performance baseline. V3 preserves all 29 scores and adds one clock read per submitted buffer.
+
+## V3 mixer experiment
+
+The first console test build copied to the SD card has SHA-256 `97660845ba55ec070e490c4c2f58d8b5b29a67f89b07fea38ed805c7e343ab8e`. Keep its CSVs with that identifier when comparing builds.
+
+- DRIVE alone with no isolated recording uses the cubic knee in fixed point on 3DS. The AMY bus uses 23 fractional bits. The 400-block stereo comparison in `mix_probe` measured a maximum difference of five bus units from the float reference. The recording path retains the floating point curve.
+- CRUSH computes the curve and send values once per held value and carries the remaining frames across blocks. The reference comparison requires exact output, including when DRIVE is also enabled. Both paths respect the tape copy mask.
+- Compare `drive` and `crush` against `mix_shots` within each run, then compare those differences with V2. Inspect p99, late blocks, queue observations and submitted FPS in the full mixes. Check `dry_repeat`, Juno and DX7 for regressions. No console speedup is established until this comparison.
+- `flush_us` measures DSP cache flush and `handoff_us` measures the subsequent queue call. Both are means per four-block buffer. Their sum is `submit_us` before rounding. Divide by four for per-block cost.
 
 ## Score
 
@@ -29,7 +38,7 @@ Every case runs at 120 BPM and 32,728 Hz. Each 128-frame block has 3.911 ms. The
 
 - V1 controls include an empty running pattern, drums, four overlapping SHOTS, four tape tracks and a three-note sampler chord held across an eight-second take. The Juno and DX7 cases progress from one note to three parts playing chords every beat. Juno uses patches 10, 0 and 10. DX7 uses 128, 142 and 128.
 - `mix` combines two notes per part on Juno, DX7 and sampler with drums. `mix_shots` adds SHOTS. `mix_fx` adds drive, tone, echo, reverb and sweep together. `mix_all` adds four tape tracks.
-- V2 uses `mix_shots` as the control. `no_sends` zeros strip sends while returns remain at zero. `drive` and `crush` set one strip control to 0.4 on every strip. `tone` sets each strip to 0.65. `echo` and `reverb` set one return to 0.15 and 0.25 respectively. `sweep` automates only the master sweep. `dry_repeat` repeats the control after those tests to expose drift. Crush is a separate test and was never in the combined FX case.
+- V2 and V3 use `mix_shots` as the control. `no_sends` zeros strip sends while returns remain at zero. `drive` and `crush` set one strip control to 0.4 on every strip. `tone` sets each strip to 0.65. `echo` and `reverb` set one return to 0.15 and 0.25 respectively. `sweep` automates only the master sweep. `dry_repeat` repeats the control after those tests to expose drift. Crush is a separate test and was never in the combined FX case.
 - On 3DS, `dry_ui`, `fx_ui` and `all_ui` replay the dry, effects and tape mixes using the real scope, animated top scene, note bursts and MIX page. The corresponding `_3d` tests add the right-eye draw. These exercise rendering with scripted state. They exclude user input, project saves, SD streaming and other app pages.
 
 ## Reading the CSV
