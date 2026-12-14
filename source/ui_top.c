@@ -426,9 +426,9 @@ static void draw_cards(const AppState *app) {
         sh_rect(72, 122, TOP_W - 144, 13, rgba(t->pal[0], 0xFF));
         ui_text(78, 121, 0.4f, rgba(ink_on(t, t->pal[0]), 0xFF), 0, "ERROR");
         ui_text(TOP_W / 2.0f, 138, 0.48f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter,
-                "No audio: DSP firmware missing");
+                "Audio could not start");
         ui_text(TOP_W / 2.0f, 154, 0.4f, rgba(ink_on(t, t->card), 0xC0), C2D_AlignCenter,
-                "Copy dspfirm.cdc to sdmc:/3ds/");
+                "%s", audio_out_error());
     }
     if (app->seq.count > 0) {
         sh_card(164, 66, 72, 72, rgba(t->pal[0], 0xFF), rgba(t->ink, 0xFF), 5);

@@ -44,7 +44,7 @@ $(PERF_DIR)/host-probe: $(PERF_HOST_OBJS)
 $(PERF_DIR)/vibe-perf.elf: $(PERF_ARM_OBJS)
 	$(PERF_CC) $(PERF_ARM) -specs=3dsx.specs -Wl,--gc-sections $^ -L$(DEVKITPRO)/libctru/lib -lcitro2d -lcitro3d -lctru -lm -o $@
 $(PERF_DIR)/vibe-perf.3dsx: $(PERF_DIR)/vibe-perf.elf ../cia/icon.png
-	$(DEVKITPRO)/tools/bin/smdhtool --create "Vibe Perf V3" "Audio and graphics benchmark" "Vibe Machine" ../cia/icon.png $(PERF_DIR)/vibe-perf.smdh
+	$(DEVKITPRO)/tools/bin/smdhtool --create "Vibe Perf V3.1" "Audio and graphics benchmark" "Vibe Machine" ../cia/icon.png $(PERF_DIR)/vibe-perf.smdh
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@ --smdh=$(PERF_DIR)/vibe-perf.smdh
 
 -include $(PERF_HOST_OBJS:.o=.d) $(PERF_ARM_OBJS:.o=.d)

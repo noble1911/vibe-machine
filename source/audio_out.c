@@ -8,6 +8,8 @@
 #include "audio_out.h"
 
 #include <3ds.h>
+#include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -328,7 +330,12 @@ static void audio_thread(void *arg) {
     }
 }
 
+static char s_audio_error[48];
+
+const char *audio_out_error(void) { return s_audio_error; }
+
 bool audio_out_init(void) {
+    s_audio_error[0] = 0;
     mixer_keep_strips(0);  // (nothing records a strip on its own)
     LightLock_Init(&s_stats_lock);
     LightEvent_Init(&s_event, RESET_ONESHOT);
@@ -336,7 +343,16 @@ bool audio_out_init(void) {
 
     fx_init(engine_sample_rate());
     punch_init(engine_sample_rate());
-    if (R_FAILED(ndspInit())) return false;
+    Result rc = ndspInit();
+    if (R_FAILED(rc)) {
+        snprintf(s_audio_error, sizeof(s_audio_error), "Audio init failed (0x%08lX)", (unsigned long)(uint32_t)rc);
+#ifdef __3DS__
+        FILE *firmware = fopen("sdmc:/3ds/dspfirm.cdc", "rb");
+        if (firmware) fclose(firmware);
+        else if (errno == ENOENT) strcpy(s_audio_error, "Missing sdmc:/3ds/dspfirm.cdc");
+#endif
+        return false;
+    }
 
     ndspSetOutputMode(NDSP_OUTPUT_STEREO);
     ndspChnReset(CHANNEL);
@@ -352,6 +368,7 @@ bool audio_out_init(void) {
     size_t bytes = (size_t)s_frames_per_wavebuf * 2 * sizeof(int16_t) * NUM_WAVEBUFS;
     s_audio_mem = (int16_t *)linearAlloc(bytes);
     if (!s_audio_mem) {
+        strcpy(s_audio_error, "Out of audio buffer memory");
         ndspExit();
         return false;
     }
@@ -371,6 +388,7 @@ bool audio_out_init(void) {
     s_quit = false;
     s_thread = threadCreate(audio_thread, NULL, AUDIO_STACK_SIZE, prio - 1, -2, false);
     if (!s_thread) {
+        strcpy(s_audio_error, "Audio thread failed to start");
         ndspExit();
         linearFree(s_audio_mem);
         s_audio_mem = NULL;

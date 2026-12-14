@@ -324,7 +324,7 @@ int main(int argc, char **argv) {
         seq_init(play_note);
         printf("CPU request %d%%   Core 1 worker %s\n", engine_core1_limit(), engine_two_cores() ? "yes" : "no");
         if (!prepare()) msg = "Memory allocation failed";
-        else if (!audio_out_init()) msg = "Audio failed. Check dspfirm.cdc";
+        else if (!audio_out_init()) msg = audio_out_error();
         else {
             msg = run(out, path);
             audio_out_exit();
