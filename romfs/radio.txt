@@ -1,0 +1,12 @@
+FIP Groove|Soul / Funk|http://icecast.radiofrance.fr/fipgroove-midfi.mp3
+FIP Jazz|Jazz|http://icecast.radiofrance.fr/fipjazz-midfi.mp3
+Groove Salad|Downtempo|http://ice1.somafm.com/groovesalad-128-mp3
+Drone Zone|Ambient|http://ice2.somafm.com/dronezone-128-mp3
+FIP Electro|Electronic|http://icecast.radiofrance.fr/fipelectro-midfi.mp3
+FIP Monde|World|http://icecast.radiofrance.fr/fipworld-midfi.mp3
+Radio Paradise|Eclectic|http://stream.radioparadise.com/mp3-128
+France Musique|Classical|http://icecast.radiofrance.fr/francemusique-midfi.mp3
+BBC World Service|English / Talk|http://stream.live.vc.bbcmedia.co.uk/bbc_world_service
+France Info|French / Talk|http://icecast.radiofrance.fr/franceinfo-midfi.mp3
+NPO Radio 1|Dutch / Talk|http://icecast.omroep.nl/radio1-bb-mp3
+FIP|Eclectic|http://icecast.radiofrance.fr/fip-midfi.mp3

@@ -1232,7 +1232,12 @@ static void draw_sampler(const AppState *app, const Sound *s) {
         sh_tri(SMP_TOKIT_X + 8, SYN_DICE_Y + 8, 4, 0.0f, rgba(ink_on(t, colourful(t, 3)), 0xFF));
         ui_text(SMP_TOKIT_X + 27, SYN_DICE_Y, 0.36f, rgba(ink_on(t, colourful(t, 3)), 0xFF), C2D_AlignCenter, "KIT");
     } else {
+#ifdef __3DS__
+        sticker(SMP_TOKIT_X, SYN_DICE_Y, SMP_TOKIT_W, 16, t->card, false, 0);
+        ui_text(SMP_TOKIT_X + 22, SYN_DICE_Y, 0.34f, rgba(lab, 0xFF), C2D_AlignCenter, "RADIO");
+#else
         ui_text(SYN_PAD_X + 6, SYN_PAD_Y + 2, 0.4f, rgba(lab, 0xFF), 0, "%s", s->name);
+#endif
     }
 
     // CHOP, LIB, REC.
@@ -1246,9 +1251,16 @@ static void draw_sampler(const AppState *app, const Sound *s) {
     uint32_t face = app->mic_rec ? (((s_frame / 8) & 1) ? t->pal[0] : t->card) : t->card;
     sticker(SYN_REC_X, SYN_DICE_Y, SYN_REC_W, 16, face, app->mic_rec, 0);
     float o = app->mic_rec ? 2.0f : 0.0f;
-    sh_circle(SYN_REC_X + 8 + o, SYN_DICE_Y + 8 + o, 4.0f, rgba(app->mic_ok ? t->pal[0] : t->ink, 0xFF));
-    ui_text(SYN_REC_X + 24 + o, SYN_DICE_Y + o, 0.36f, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter,
+#ifdef __3DS__
+    if (app->mode == PLAY_CHORD && !app->mic_rec) {
+        ui_text(SYN_REC_X + 19, SYN_DICE_Y, 0.32f, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter, "RADIO");
+    } else
+#endif
+    {
+        sh_circle(SYN_REC_X + 8 + o, SYN_DICE_Y + 8 + o, 4.0f, rgba(app->mic_ok ? t->pal[0] : t->ink, 0xFF));
+        ui_text(SYN_REC_X + 24 + o, SYN_DICE_Y + o, 0.36f, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter,
             app->mic_ok ? "REC" : "N/A");
+    }
 
     // The take.
     const float x0 = SMP_WAVE_X, y0 = SMP_WAVE_Y, w = SMP_WAVE_W, h = SMP_WAVE_H, mid = y0 + h / 2.0f;

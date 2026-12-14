@@ -1,6 +1,9 @@
 // engine.c -- see engine.h.
 
 #include "engine.h"
+#ifdef VM_PERF2
+#include "perf_timing.h"
+#endif
 
 #include <3ds.h>
 
@@ -853,7 +856,15 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
         const float w = (float)(svcGetSystemTick() - t_wait);
         if (w > s_perf.wait_max) s_perf.wait_max = w;
     }
+#ifdef VM_PERF2
+    const uint64_t merged_start = svcGetSystemTick();
+#endif
     vm_amy_merge_cores();
+#ifdef VM_PERF2
+    const uint64_t merged = svcGetSystemTick();
+    perf_timing.merge += merged - merged_start;
+    perf_timing.wait += merged_start - t_wait;
+#endif
     if (s_rendered) vm_amy_advance_time();
     const uint64_t t_park = svcGetSystemTick();
 
@@ -883,6 +894,10 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
     amy_execute_deltas();
 
     // 3. Core 1's share of the next block.
+#ifdef VM_PERF2
+    const uint64_t split_start = svcGetSystemTick();
+    perf_timing.events += split_start - merged;
+#endif
     int oscs0 = 0, oscs1 = 0;
     const bool worker = s_worker && s_core1_limit > 0 && (s_worker_rest == 0 || --s_worker_rest == 0);
     amy_split_point_n(0.0f, &oscs0, &oscs1);  // (the count: how much there is to render)
@@ -909,6 +924,9 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
 
     // 4. This block, mixed down.
     const uint64_t tf = svcGetSystemTick();
+#ifdef VM_PERF2
+    perf_timing.split += tf - split_start;
+#endif
     for (int k = 0; k < PARTS; k++) crewplay_mix(k, fbl[0][k], AMY_BLOCK_SIZE, AMY_NCHANS, AMY_SAMPLE_RATE);  // (ahead of their strips' TONE)
     const int16_t *block = amy_fill_buffer();
     s_fill_ticks = (uint32_t)(svcGetSystemTick() - tf);
@@ -919,6 +937,9 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
     const uint64_t t0 = svcGetSystemTick();
     amy_render(0, split, 0);
     s_r0_ticks = (uint32_t)(svcGetSystemTick() - t0);
+#ifdef VM_PERF2
+    perf_timing.render += s_r0_ticks;
+#endif
     s_rendered = true;
 
     amy_release_render_lock();

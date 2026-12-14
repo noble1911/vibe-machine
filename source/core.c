@@ -1005,7 +1005,7 @@ static bool load_takes(const char *dir, const SaveState *st) {
 // A new take for a part (recorded, or from the library or the tape). It plays
 // whole; CHOP stays as it was, so a bar put into a chopped SAMPLER is ready to
 // play as slices.
-static bool use_take(int part, const int16_t *data, int frames) {
+bool use_take(int part, const int16_t *data, int frames) {
     if (part < 0 || part >= PARTS || frames <= 0) return false;
     if (frames > SAMPLER_MAX_FRAMES) frames = SAMPLER_MAX_FRAMES;
     memmove(s_take_buf[part], data, (size_t)frames * sizeof(int16_t));
@@ -2429,12 +2429,23 @@ void load_sample(int i) {
         copy_take(s_lib_take[i]);
         return;
     }
-    static int16_t raw[SAMPLER_SECONDS * 48000], res[SAMPLER_MAX_FRAMES];
+    // Allocate the import workspace only while reading a WAV.
+    const int max = SAMPLER_SECONDS * 48000;
+    int16_t *raw = malloc(max * sizeof(*raw)), *res = malloc(SAMPLER_MAX_FRAMES * sizeof(*res));
+    if (!raw || !res) {
+        free(raw);
+        free(res);
+        notice("NOT ENOUGH MEMORY");
+        return;
+    }
     char path[160];
     sample_path(SAMPLES_ROOT, s_sample_files[i].file, path, sizeof(path));
-    int rate = 0, frames = wav_read(path, raw, (int)(sizeof(raw) / sizeof(raw[0])), &rate);
+    int rate = 0, frames = wav_read(path, raw, max, &rate);
     int n = frames > 0 ? sampler_resample(raw, frames, rate, res, SAMPLER_MAX_FRAMES, SAMPLER_RATE) : 0;
-    if (n < SAMPLER_RATE / 50 || !use_take(g_app.part, res, n)) {
+    free(raw);
+    bool loaded = n >= SAMPLER_RATE / 50 && use_take(g_app.part, res, n);
+    free(res);
+    if (!loaded) {
         notice("CAN'T READ THAT WAV");
         return;
     }

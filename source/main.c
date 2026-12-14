@@ -19,6 +19,7 @@
 #include "engine.h"
 #include "grooves.h"
 #include "mic.h"
+#include "radio.h"
 #include "music.h"
 #include "samples.h"
 #include "seq.h"
@@ -32,6 +33,10 @@ u32 __stacksize__ = 256 * 1024;
 #include "ui.h"
 #ifdef __ANDROID__
 #include "phone.h"
+#endif
+
+#ifdef __3DS__
+static bool s_radio_requested;
 #endif
 
 #define QUIT_HOLD_FRAMES 60   // hold START this long to quit
@@ -382,6 +387,9 @@ static bool sampler_begin(int x, int y) {
         open_library(true);
     } else if (hit == SMP_HIT_TOKIT) {
         if (e->slices) slices_to_kit();
+#ifdef __3DS__
+        else s_radio_requested = true;
+#endif
     } else if (hit == SMP_HIT_WAVE) {
         const float pos = ui_sampler_pos(x), near = 8.0f / SMP_WAVE_W;
         // The nearest boundary: START (0), the cuts, END (slices).
@@ -875,6 +883,13 @@ static void touch_begin(int x, int y) {
     }
     if (g_app.page == PAGE_SYNTH && edit_touch(x, y)) return;
     if (g_app.page == PAGE_SYNTH && g_app.sound == sound_sampler_index() && ui_hit_synth_rec(x, y)) {
+#ifdef __3DS__
+        if (s_keys_held & KEY_L) {
+            s_radio_requested = true;
+            s_touch = TOUCH_IGNORE;
+            return;
+        }
+#endif
         mic_begin();
         s_touch = TOUCH_REC;
         return;
@@ -2306,6 +2321,14 @@ int main(void) {
         ui_draw_bottom(&g_app);
         C3D_FrameEnd(0);
         core_run_job();  // after the frame that shows "SAVING..." has gone out
+#ifdef __3DS__
+        if (s_radio_requested) {
+            s_radio_requested = false;
+            // The radio modal consumes the stylus-up event.
+            handle_touch(0, 0, KEY_TOUCH);
+            if (!radio_run(top, top_right, bottom)) break;
+        }
+#endif
     }
 
     core_exit();

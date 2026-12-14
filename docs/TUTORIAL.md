@@ -587,7 +587,7 @@ the part first, then record.
 **Getting a sample in:**
 
 - **REC**: hold it and sing, beatbox or tap something into the 3DS
-  microphone, for up to 4 seconds. Let go and the take is tidied up
+  microphone, for up to 8 seconds. Let go and the take is tidied up
   (silence trimmed, level evened out).
 - **From the tape**: on the TAPE page, put the playhead in a bar and tap
   **TOOLS** → **SAVE BAR**. That bar of the picked track goes into the sample

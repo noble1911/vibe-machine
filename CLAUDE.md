@@ -25,6 +25,20 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
 - The DSP mixes 24 hardware channels. Plain sample playback (drums, tape)
   should eventually use extra ndsp channels instead of CPU.
 
+## Hardware performance baseline (14 December 2026)
+
+Start with [the original-console runs](tests/baselines/2026-12-14-3ds-v2/README.md),
+[the code review](tests/AUDIO_REVIEW_V2.md) and [reproduction steps](tests/PERF.md).
+Build with `make -C tests perf-3ds`. The standalone V2 harness uses production
+audio code and the MIX renderer. Its timing probes are excluded from normal
+builds. Keep core 1 at 65% when comparing. The dry, FX and full MIX page tests
+averaged 12.4, 3.49 and 1.4 submitted frames/s respectively. No empty queue
+was observed in either run. The old staggered gap counter can overcount.
+Drive added 574 us/block across all strips. The full mix nearly consumes
+the 3.911 ms budget once submission and metering are included. Prioritise
+measuring those paths before changing the synth. Keep emulator and host
+results separate from hardware. V1 and V2 CSVs are under tests/baselines/.
+
 ## Threading rules
 
 - `engine.c` is the **only** file that calls AMY. Everything goes through
@@ -33,7 +47,7 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
   than the UI. Never block it on the UI, the filesystem or the network.
 - ndsp's callback only signals an event; the refill happens on our thread.
 - The sequencer clock (`seq_advance`) runs on the audio thread once per AMY
-  block (128 samples, ~2.9 ms), so steps follow the sample clock. It must
+  block (128 samples, ~3.91 ms on 3DS), so steps follow the sample clock. It must
   never call into UI code; the UI polls `seq_status()` / `seq_snapshot()`
   once per frame instead.
 

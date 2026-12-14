@@ -11,8 +11,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "radio.h"
 #include "click.h"
 #include "engine.h"
+#ifdef VM_PERF2
+#include "perf_timing.h"
+#endif
 #include "fx.h"
 #include "mixer.h"
 #include "mixes.h"
@@ -113,6 +117,21 @@ AudioDiag audio_out_diag(void) {
 }
 
 static void ndsp_callback(void *arg) {
+#ifdef VM_PERF2
+    // Observe the four statuses together on each DSP callback. This is
+    // separate from the old staggered scan, and calls no ndsp APIs here.
+    static bool was_dry;
+    bool dry = true;
+    for (int i = 0; i < NUM_WAVEBUFS; ++i) {
+        u8 state = s_wavebufs[i].status;
+        if (state == NDSP_WBUF_PLAYING || state == NDSP_WBUF_QUEUED) dry = false;
+    }
+    if (dry) {
+        __atomic_fetch_add(&perf_dry_frames, 1, __ATOMIC_RELAXED);
+        if (!was_dry) __atomic_fetch_add(&perf_dry_edges, 1, __ATOMIC_RELAXED);
+    }
+    was_dry = dry;
+#endif
     {
         const uint32_t us = us_since(&s_last_cb);
         s_diag.callbacks++;
@@ -164,8 +183,7 @@ static void block_safe_point(void) {
     if (s_clk_next.bpm != s_clk.bpm) engine_set_tempo((float)s_clk_next.bpm);
 }
 
-static void fill_wavebuf(ndspWaveBuf *wb) {
-    int16_t *dst = wb->data_pcm16;
+static void render_studio(int16_t *dst) {
     const int frames = engine_block_frames();
     for (int b = 0; b < BLOCKS_PER_WAVEBUF; b++) {
         // The CPU meter times all of the block's work, not just the synth.
@@ -173,6 +191,9 @@ static void fill_wavebuf(ndspWaveBuf *wb) {
         // The sequencer's clock runs inside the engine's block, at its safe
         // point (block_safe_point, below).
         const int16_t *block = engine_render_block(block_safe_point);
+#ifdef VM_PERF2
+        uint64_t stage = svcGetSystemTick();
+#endif
         // PUNCH and the FX pad's recorded moves follow the step whose notes
         // are in THIS block: the one the sequencer fired a block ago.
         punch_clock(s_clk.fired, s_clk.step, s_clk.playing, s_clk.punch, (float)s_clk.bpm);
@@ -193,23 +214,53 @@ static void fill_wavebuf(ndspWaveBuf *wb) {
         }
         memcpy(dst, block, (size_t)frames * 2 * sizeof(int16_t));
         if (!counting) tape_play_block(dst, frames, engine_sample_rate());  // the tape plays along...
+#ifdef VM_PERF2
+        { uint64_t now = svcGetSystemTick(); perf_timing.tape += now - stage; stage = now; }
+#endif
         punch_process(dst, frames);                          // ...PUNCH-ins and the performance FX go
+#ifdef VM_PERF2
+        { uint64_t now = svcGetSystemTick(); perf_timing.punch += now - stage; stage = now; }
+#endif
         fx_process(dst, frames);                             // over everything...
+#ifdef VM_PERF2
+        { uint64_t now = svcGetSystemTick(); perf_timing.fx += now - stage; stage = now; }
+#endif
         if (!counting) tape_record_block(dst, frames);       // ...(the armed track, and a bounce, record)
         capture_block(dst, frames);                          // the mixdown, if one is running
         mix_play_block(dst, frames, engine_sample_rate());   // a finished mix, played back
         click_block(dst, frames, engine_sample_rate(), &heard);  // the metronome: for your ears only
+#ifdef VM_PERF2
+        { uint64_t now = svcGetSystemTick(); perf_timing.tail += now - stage; stage = now; }
+#endif
         const uint64_t block_ticks = svcGetSystemTick() - t0;
         engine_block_done((uint32_t)block_ticks);
+#ifdef VM_PERF2
+        const uint64_t stats_start = svcGetSystemTick();
+#endif
         record_block(dst, frames, block_ticks);
+#ifdef VM_PERF2
+        perf_timing.stats += svcGetSystemTick() - stats_start;
+#endif
 #ifdef VM_DEMO
         memset(dst, 0, (size_t)frames * 2 * sizeof(int16_t));  // attract mode: scope moves, speakers stay quiet
 #endif
         dst += frames * 2;
     }
+}
+
+static void fill_wavebuf(ndspWaveBuf *wb) {
+#if defined(__3DS__) && !defined(VM_PERF)
+    // Radio owns this entire wave buffer. No synth, transport, FX or tape.
+    if (!radio_audio(wb->data_pcm16, s_frames_per_wavebuf))
+#endif
+        render_studio(wb->data_pcm16);
     const uint64_t tq = svcGetSystemTick();
     DSP_FlushDataCache(wb->data_pcm16, (u32)s_frames_per_wavebuf * 2 * sizeof(int16_t));
     ndspChnWaveBufAdd(CHANNEL, wb);
+#ifdef VM_PERF2
+    perf_timing.submit += svcGetSystemTick() - tq;
+    perf_timing.submissions++;
+#endif
     {
         const uint32_t us = (uint32_t)((svcGetSystemTick() - tq) * 1000000ULL / SYSCLOCK_ARM11);
         if (us > s_diag.queue_us) s_diag.queue_us = us;
@@ -226,6 +277,16 @@ static void audio_thread(void *arg) {
         }
         int queued = 0, filled = 0;
         const uint64_t tfill = svcGetSystemTick();
+#ifdef VM_PERF2
+        unsigned ready = 0;
+        for (int i = 0; i < NUM_WAVEBUFS; ++i) {
+            u8 st = s_wavebufs[i].status;
+            ready += st == NDSP_WBUF_PLAYING || st == NDSP_WBUF_QUEUED;
+        }
+        if (!perf_timing.pre_checks || ready < perf_timing.pre_min) perf_timing.pre_min = ready;
+        ++perf_timing.pre_checks;
+        if (!ready) ++perf_timing.pre_empty;
+#endif
         for (int i = 0; i < NUM_WAVEBUFS; i++) {
             u8 st = s_wavebufs[i].status;
             if (st == NDSP_WBUF_FREE || st == NDSP_WBUF_DONE) {

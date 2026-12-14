@@ -13,7 +13,7 @@ layer that reaches inside any of them (a drawable envelope, filter, LFO,
 mono and glide, unison, DX7 brightness, A/B morphing, mutation) with
 presets to keep what you make, seven drum kits (TR-808, TR-909, Linn 9000, MR-12 and more)
 plus kits you build yourself from any of their 155 samples or your own, a sampler
-(microphone, tape or WAV; trim it, chop it at the hits into slices across the keys or
+(microphone, 3DS internet radio, tape or WAV; trim it, chop it at the hits into slices across the keys or
 onto the drum lanes), eight SHOTS pads that drop a vocal line or a shout onto a step, a 16-step sequencer and piano
 roll with 8 pattern slots and song mode, a mixer with drive, crush, tone, pan and
 echo / reverb sends on every part, four performance effects you play with the stylus
@@ -116,6 +116,35 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 | 3D slider | The top-screen scene in real stereoscopic depth |
 
 The [tutorial](docs/TUTORIAL.md) explains every page in detail.
+
+## Radio sampling on 3DS
+
+In **SYNTH**, pick **SMPL** and tap **RADIO** above the waveform. When
+CHOP is on, **KIT** occupies that space. Hold **L** and tap the **REC**
+button, which changes to **RADIO**. Finish any recording or bounce first.
+Radio stops the transport and takes over audio output until you leave.
+The 3DS connects directly to stations over Wi-Fi.
+
+- Left and right change stations. **R** picks a random one. **Y** reconnects.
+- Tap **FAV** to toggle a favourite. **X** jumps to the next favourite.
+- Select **1**, **2**, **4** or **8 seconds** and tap **GRAB** or press **A**.
+  The current part's take is replaced with the last audio played, up to
+  the amount available since tuning in. Save a take in **LIB** first if
+  you want to keep it. **B** leaves the take unchanged.
+- Use the usual trim handles, CHOP, KIT and LIB. Press START to play again.
+
+The 12 [presets](romfs/radio.txt) are bundled. Copy that file to
+`sdmc:/3ds/vibe-machine/radio.txt` to override them. Each line is
+`Name|Genre|http://host/path` with up to 20 characters for the name,
+18 for the genre and 48 stations per file. Use direct HTTP MP3 streams.
+Redirects, HTTPS, playlists, AAC, chunked responses and interleaved
+station metadata are unsupported. Favourites are stored by URL in
+`radio-favourites.txt` beside the custom list.
+
+Run `make -C tests radio` for offline buffer checks. Pass
+`STATIONS="http://icecast.radiofrance.fr/fipjazz-midfi.mp3"` to test a
+live stream too. For the separate on-console audio benchmark, see
+[Vibe Perf](tests/PERF.md).
 
 ## Saving
 

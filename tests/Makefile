@@ -104,3 +104,13 @@ build/core_probe: core_probe.c probe_platform.c $(SHIM)/sys.c $(addprefix ../sou
 
 clean:
 	rm -rf build
+
+include perf.mk
+
+.PHONY: radio
+radio: build/radio_probe
+	./build/radio_probe $(STATIONS)
+
+build/radio_probe: radio_probe.c ../source/radio_stream.c ../source/radio_stream.h ../source/sampler.h ../third_party/minimp3.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Wall -DRADIO_TEST radio_probe.c ../source/radio_stream.c -lm -o $@
