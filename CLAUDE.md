@@ -39,8 +39,10 @@ the 3.911 ms budget once submission and metering are included. Prioritise
 measuring those paths before changing the synth. Keep emulator and host
 results separate from hardware. V1 and V2 CSVs are under tests/baselines/.
 V3 tests fixed-point drive and batching of held crush samples with the same
-score. It separates DSP flush from queue handoff. Compare v3-001.csv with
-both V2 console runs before drawing conclusions about saved time.
+score. It separates DSP flush from queue handoff. The [two V3 runs](tests/baselines/2026-12-14-3ds-v3/README.md)
+cut the added drive and crush costs by 68% and 80%. Full MIX rose to 3.83
+FPS. Triple Juno and DX7 still missed 25 deadlines per run each. V2 and V3
+drew a false firmware alert during graphics tests, fixed in V3.1.
 
 ## Threading rules
 

@@ -1,5 +1,13 @@
 # Vibe Perf V3
 
+## Audio warning in older builds
+
+V2 and the first V3 build skipped the app audio flag when drawing MIX.
+A firmware warning over the live scene in the final six tests was a UI bug.
+V3.1 sets the flag after audio startup succeeds and reports startup failures
+separately. The score and CSV format are unchanged. Label the build when
+comparing visual tests because drawing the warning itself adds work.
+
 ## Run on the console
 
 1. Open **Vibe Perf V3** in Homebrew Launcher. Leave the lid open and the volume low. The executable is `/3ds/Vibe-Perf-V3.3dsx` and uses the usual `/3ds/dspfirm.cdc`.
@@ -29,7 +37,7 @@ The first console test build copied to the SD card has SHA-256 `97660845ba55ec07
 
 - DRIVE alone with no isolated recording uses the cubic knee in fixed point on 3DS. The AMY bus uses 23 fractional bits. The 400-block stereo comparison in `mix_probe` measured a maximum difference of five bus units from the float reference. The recording path retains the floating point curve.
 - CRUSH computes the curve and send values once per held value and carries the remaining frames across blocks. The reference comparison requires exact output, including when DRIVE is also enabled. Both paths respect the tape copy mask.
-- Compare `drive` and `crush` against `mix_shots` within each run, then compare those differences with V2. Inspect p99, late blocks, queue observations and submitted FPS in the full mixes. Check `dry_repeat`, Juno and DX7 for regressions. No console speedup is established until this comparison.
+- Compare `drive` and `crush` against `mix_shots` within each run, then compare those differences with V2. Inspect p99, late blocks, queue observations and submitted FPS in the full mixes. Check `dry_repeat`, Juno and DX7 for regressions. See the [V3 hardware comparison](baselines/2026-12-14-3ds-v3/README.md) for both runs.
 - `flush_us` measures DSP cache flush and `handoff_us` measures the subsequent queue call. Both are means per four-block buffer. Their sum is `submit_us` before rounding. Divide by four for per-block cost.
 
 ## Score
