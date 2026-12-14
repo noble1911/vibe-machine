@@ -68,6 +68,16 @@ int sound_draw_index(void);
 // filter and so on, as designed.
 void sound_edit_defaults(int index, float out[ED_PARAMS]);
 
+// Single pitch oscillator patches can slide without restarting their envelopes.
+// AMY tracks the original MIDI key until the last target is released.
+typedef struct {
+    bool enabled, held;
+    int original, target;
+} SoundLegato;
+bool sound_legato_enabled(int sound, const SynthEdit *edit);
+typedef enum { LEGATO_NORMAL, LEGATO_PITCH, LEGATO_SKIP } LegatoAction;
+LegatoAction sound_legato_event(SoundLegato *state, int *note, bool on);
+
 // The edit's structure: what needs the patch reloaded to change (voice
 // count, the extra LFO oscillator, unison). Two edits with the same key can
 // be swapped live.

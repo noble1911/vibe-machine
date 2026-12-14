@@ -433,9 +433,12 @@ static int crew_part(int synth) {    // the part whose crew plays this synth's n
     return -1;
 }
 
+bool engine_prepare_crew(int part, const Crew *c) {
+    return crewplay_prepare(part, c);
+}
+
 void engine_load_crew(int part, const Crew *c) {
     if (part < 0 || part >= PARTS || s_part_sound[part] != sound_crew_index()) return;
-    crewplay_prepare(part, c);  // (it may allocate: before the lock)
     amy_enter();
     crewplay_set(part, c);
     amy_leave();
@@ -449,7 +452,43 @@ void engine_set_tempo(float bpm) {
     amy_leave();
 }
 
+static SoundLegato s_legato[PARTS];
+
+static void part_note(int synth, int note, float velocity) {
+    amy_enter();
+    LegatoAction action = LEGATO_NORMAL;
+    for (int k = 0; k < PARTS; k++)
+        if (part_synth(k) == synth) {
+            action = sound_legato_event(&s_legato[k], &note, velocity > 0);
+            break;
+        }
+    if (action != LEGATO_SKIP) {
+        amy_event e = amy_default_event();
+        e.synth = (uint8_t)synth;
+        sampler_note(&e, synth, note);
+        // No velocity means retune the held oscillator. A second note-on
+        // would steal the voice and force a release in the middle of a slide.
+        if (action == LEGATO_PITCH) e.osc = 0;
+        else e.velocity = velocity;
+        amy_add_event(&e);
+    }
+    amy_leave();
+}
+
+#ifdef __ANDROID__
+static unsigned s_attacks;
+unsigned engine_take_attacks(void) {
+    return __atomic_exchange_n(&s_attacks, 0, __ATOMIC_RELAXED);
+}
+#endif
+
 void engine_note_on(int synth, int note, float velocity) {
+#ifdef __ANDROID__
+    // A new note can arrive while the previous peak is still decaying.
+    const int track = synth == SYNTH_DRUMS ? MIX_DRUMS : synth == SYNTH_SHOTS ? MIX_SHOTS : synth - part_synth(0);
+    if (velocity > 0 && track >= 0 && track <= MIX_SHOTS)
+        __atomic_fetch_or(&s_attacks, 1u << track, __ATOMIC_RELAXED);
+#endif
     if (synth == SYNTH_DRUMS) {
         drum_hit(note, velocity);
         return;
@@ -467,11 +506,7 @@ void engine_note_on(int synth, int note, float velocity) {
         amy_leave();
         return;
     }
-    amy_event e = amy_default_event();
-    e.synth = (uint8_t)synth;
-    sampler_note(&e, synth, note);
-    e.velocity = velocity;
-    send_locked(&e);
+    part_note(synth, note, velocity);
 }
 
 void engine_note_off(int synth, int note) {
@@ -490,11 +525,7 @@ void engine_note_off(int synth, int note) {
         amy_leave();
         return;
     }
-    amy_event e = amy_default_event();
-    e.synth = (uint8_t)synth;
-    sampler_note(&e, synth, note);
-    e.velocity = 0.0f;
-    send_locked(&e);
+    part_note(synth, note, 0.0f);
 }
 
 
@@ -555,6 +586,7 @@ static void send_edit(int part, int sound, const SynthEdit *e) {
     char cmds[16][64];
     const int n = sound_edit_wire(sound, e, part_synth(part), &cmds[0][0], 64, 16);
     amy_enter();
+    if (part >= 0 && part < PARTS) s_legato[part].enabled = sound_legato_enabled(sound, e);
     for (int i = 0; i < n; i++) wire_locked(cmds[i]);
     amy_leave();
 }
@@ -579,6 +611,7 @@ static void engine_load_sound_in(int part, int sound, int patch, const SynthEdit
         s_part_patch[part] = patch;
         s_part_key[part] = sound_edit_key(sound, edit);
         amy_enter();
+        s_legato[part] = (SoundLegato){0};
         s_bright_due[part] = false;  // nothing for the old patch from here on
         if (sound != sound_crew_index()) crewplay_set(part, NULL);
         amy_leave();

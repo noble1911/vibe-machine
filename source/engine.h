@@ -19,6 +19,10 @@ struct ShotPad;
 #define DRUM_SYNTH0 11  // drum lane n plays on AMY synth DRUM_SYNTH0 + n
 static inline int part_synth(int part) { return 1 + part; }
 
+#ifdef __ANDROID__
+unsigned engine_take_attacks(void);  // one bit per mixer track since the last frame
+#endif
+
 #define LEAD_VOICES 6
 
 typedef enum {
@@ -61,6 +65,7 @@ void engine_pitch_bend(float semitones);
 // MY SYNTHS: the crew a part plays while its sound is sound_crew_index()
 // (load that first). Live: notes go on through a change. crewplay.h makes the
 // sound, into the part's mixer strip.
+bool engine_prepare_crew(int part, const Crew *c);
 void engine_load_crew(int part, const Crew *c);
 void engine_watch_crew(int part, CrewWatch *w);  // how each of them is doing, for the screen
 void engine_set_tempo(float bpm);                // for the ones that keep time

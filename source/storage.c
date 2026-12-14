@@ -271,7 +271,12 @@ static void encode(Writer *w, const SaveState *st) {
         put_some(w, st->slots[i].shot_late);
     }
     // MY SYNTHS: each part's own copy. (Nothing here if there are none.)
-    bool crews = false;
+    // Optional v18 tail after the three synth records. Older readers
+    // stop there. Don't grow songs that have no ghost strokes.
+    bool ghosts = false;
+    for (int i = 0; i < SEQ_SLOTS; i++)
+        for (int s = 0; s < SEQ_STEPS_MAX; s++) ghosts |= st->slots[i].ghost[s] != 0;
+    bool crews = ghosts;
     for (int k = 0; k < PARTS; k++) crews |= !crew_empty(&st->crew[k]);
     for (int k = 0; crews && k < PARTS; k++) {
         uint8_t b[CREW_PACK_MAX];
@@ -279,6 +284,8 @@ static void encode(Writer *w, const SaveState *st) {
         put(w, &n, 2);
         put(w, b, n);
     }
+    if (ghosts)
+        for (int i = 0; i < SEQ_SLOTS; i++) put(w, st->slots[i].ghost, SEQ_STEPS_MAX);
 }
 
 static void get_some(Reader *r, uint32_t v[SEQ_STEPS_MAX]) {
@@ -560,6 +567,8 @@ static void decode(Reader *r, SaveState *st, int version) {
                 if (!r->ok || crew_unpack(&st->crew[k], b, n) != n) r->ok = false;
             }
         }
+        if (r->ok && r->pos < r->n)
+            for (int i = 0; i < SEQ_SLOTS; i++) get(r, st->slots[i].ghost, SEQ_STEPS_MAX);
     }
     for (int k = 0; k < PARTS; k++)  // (its old number, 20, is the SAMPLER by now)
         if (st->parts[k].sound == SOUND_CREW_FILE) st->parts[k].sound = SOUND_CREW;

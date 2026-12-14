@@ -24,7 +24,6 @@ static char s_say[64];
 static int s_say_t;
 static bool s_changed;   // the crew, this frame: the sound has to hear of it
 static bool s_editing;   // this touch has changed something: one step to undo
-static float s_sway;     // 0..1, the wires move: only while a note does
 static float s_hop[CREW_MAX];
 
 static void say(const char *s) {
@@ -476,7 +475,7 @@ static uint32_t in_rgb(void) { return crew_hue(1); }
 static uint32_t out_rgb(void) { return crew_hue(0); }
 static uint32_t grey(void) { return rgb_lerp(ui_theme()->card, ui_theme()->ink, 0.45f); }
 
-static void draw_wires(uint16_t fed) {
+static void draw_wires(uint16_t fed, const CrewWatch *live) {
     const Crew *c = part_crew();
     for (int i = 0; i < c->wires; i++) {
         const CrewWire *w = &c->wire[i];
@@ -486,7 +485,7 @@ static void draw_wires(uint16_t fed) {
         out_at(w->from, w->port, &a[0], &a[1]);
         in_at(w->to, &b[0], &b[1]);
         rope_step(q->p, q->was, a, b, w->from == w->to ? 60 : idle ? 60 : 22);
-        const float buzz = idle ? 0 : s_sway * (sound ? 1.5f : 2.0f + 2.5f * w->amount);
+        const float buzz = idle ? 0 : wire_activity(live, w->from) * (sound ? 1.5f : 2.0f + 2.5f * w->amount);
         wire_draw((const float(*)[2])q->p, ROPE, opaque(idle ? grey() : crew_rgb(c->one[w->from].kind)), wire_w(w->amount), buzz, sound ? 0.3f : 0.09f);
         for (int k = 0; k < 3 && !idle; k++) {  // which way it goes
             const float t = fmodf(g_tick * 0.005f + k / 3.0f, 1) * (ROPE - 1), u = t - floorf(t), z = 2 + wire_w(w->amount) * 0.16f;
@@ -740,12 +739,11 @@ void page_studio(R r) {
     s_r = fminf(34, fmaxf(15, fminf(r.w * 0.074f, r.h * 0.07f)));
     const uint16_t fed = crew_fed(part_crew());
     const CrewWatch *w = crew_live();
-    s_sway += ((w->playing ? 1.0f : 0.0f) - s_sway) * 0.06f;
     ropes_tidy();
     sh_rect(r.x - 2, r.y - 2, r.w + 4, r.h + 4, opaque(t->ink));
     sh_rect(r.x, r.y, r.w, r.h, opaque(crew_floor()));
     clip(r);
-    draw_wires(fed);
+    draw_wires(fed, w);
     unclip();
     draw_tray();
     draw_crew(fed);

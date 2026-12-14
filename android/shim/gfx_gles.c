@@ -180,6 +180,15 @@ static GLint s_u_size;
 
 // The current transform: 3DS units -> device pixels.
 static float s_ox, s_oy, s_k = 1.0f;
+static float s_sx = 1, s_sy = 1, s_tx, s_ty;
+
+// Local body transform, independent of the page zoom and hit rectangles.
+void gfx_android_stretch(float x, float y, float sx, float sy) {
+    s_sx = sx;
+    s_sy = sy;
+    s_tx = x * (1 - sx);
+    s_ty = y * (1 - sy);
+}
 static VmScreenRect s_screens[2];
 
 static const char *VS = "attribute vec2 a_pos; attribute vec2 a_uv; attribute vec4 a_col;\n"
@@ -243,8 +252,8 @@ static void flush(void) {
 
 static inline void vtx(float x, float y, float u, float v, u32 c) {
     Vtx *p = &s_vtx[s_n++];
-    p->x = s_ox + x * s_k;
-    p->y = s_oy + y * s_k;
+    p->x = s_ox + (x * s_sx + s_tx) * s_k;
+    p->y = s_oy + (y * s_sy + s_ty) * s_k;
     p->u = u;
     p->v = v;
     p->c = c;

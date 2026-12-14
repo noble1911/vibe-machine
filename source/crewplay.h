@@ -15,7 +15,7 @@
 #define CREW_PARTS 3
 
 // The echoes' memory, for crewplay_set(). Not under the lock: it allocates.
-// False: there's none (they'll be silent).
+// False on allocation failure. Missing echoes pass dry audio.
 bool crewplay_prepare(int part, const Crew *c);
 // The part's synth from here on. Notes go on playing: only who's new starts
 // afresh. NULL: none (its notes are cut off).
@@ -32,10 +32,10 @@ void crewplay_off(int part, int note);
 // other), in AMY's 8.23 at the strips' headroom. False: silent.
 bool crewplay_mix(int part, int32_t *bus, int len, int channels, int rate);
 
-// For the screen, from any thread: how each of them is doing in the newest note.
+// For the screen, from any thread: activity across voices and the newest note's controls.
 typedef struct {
     bool playing;
     float loud[CREW_MAX];  // what it's putting out, 0..1
-    float at[CREW_MAX];    // where a MOVES one is: -1..1, or STEPPER's step, 0..8
+    float at[CREW_MAX];    // control, step, FILTER dial offset or ECHO return level
 } CrewWatch;
 void crewplay_watch(int part, CrewWatch *w);

@@ -241,12 +241,15 @@ void upload_wave(int part) {
 // on top (so the edit wins where both touch the same thing).
 static void reload_sound(void) {
     const SynthEdit *e = &part_edit()->cur;
+    const bool custom = g_app.sound == sound_crew_index();
+    if (custom) {
+        if (crew_empty(part_crew())) crew_stock(0, part_crew());
+        // Allocation and wavetable generation must precede the batch lock.
+        if (!engine_prepare_crew(g_app.part, part_crew())) notice("LOW MEMORY: CHECK SYNTH");
+    }
     engine_batch_begin();
     engine_load_sound(g_app.part, g_app.sound, g_app.patch, e);
-    if (g_app.sound == sound_crew_index()) {
-        if (crew_empty(part_crew())) crew_stock(0, part_crew());  // the first time here
-        engine_load_crew(g_app.part, part_crew());
-    }
+    if (custom) engine_load_crew(g_app.part, part_crew());
     s_edit_key[g_app.part] = sound_edit_key(g_app.sound, e);
     if (g_app.sound == sound_draw_index()) upload_wave(g_app.part);
     for (int m = 0; m < SOUND_MACROS; m++) engine_set_macro(g_app.part, g_app.sound, m, g_app.macro[m]);
@@ -389,7 +392,10 @@ static void load_part(int part, int sound, int patch, const float *macro, const 
 
 void crew_apply(void) {
     crew_clamp(part_crew());
-    if (g_app.sound == sound_crew_index()) engine_load_crew(g_app.part, part_crew());
+    if (g_app.sound == sound_crew_index()) {
+        if (!engine_prepare_crew(g_app.part, part_crew())) notice("LOW MEMORY: CHECK SYNTH");
+        engine_load_crew(g_app.part, part_crew());
+    }
 }
 
 // Undo: the crew as it was, a few steps back (of the part they were on).
@@ -2757,6 +2763,7 @@ static bool same_pattern(const SeqPattern *a, const SeqPattern *b) {
     if (seq_len(a) != seq_len(b) || a->count != b->count || a->accents != b->accents) return false;
     if (memcmp(a->drums, b->drums, sizeof(a->drums)) || memcmp(a->fx, b->fx, sizeof(a->fx)) ||
         memcmp(a->punch, b->punch, sizeof(a->punch)) || memcmp(a->late, b->late, sizeof(a->late)) || memcmp(a->again, b->again, sizeof(a->again)) ||
+        memcmp(a->ghost, b->ghost, sizeof(a->ghost)) ||
         memcmp(a->shots, b->shots, sizeof(a->shots)) || memcmp(a->shot_late, b->shot_late, sizeof(a->shot_late)) ||
         memcmp(a->fx_x, b->fx_x, sizeof(a->fx_x)) || memcmp(a->fx_y, b->fx_y, sizeof(a->fx_y)))
         return false;
@@ -3043,6 +3050,7 @@ static void repeat_bar(SeqPattern *p, int len) {
         p->drums[s] = p->drums[s % SEQ_STEPS];
         p->late[s] = p->late[s % SEQ_STEPS];
         p->again[s] = p->again[s % SEQ_STEPS];
+        p->ghost[s] = p->ghost[s % SEQ_STEPS];
         if ((p->accents >> (s % SEQ_STEPS)) & 1ull) p->accents |= 1ull << s;
     }
     for (int start = SEQ_STEPS; start < len; start += SEQ_STEPS)
@@ -3078,6 +3086,7 @@ void clear_track(int track) {
     memset(p.drums, 0, sizeof(p.drums));
     memset(p.late, 0, sizeof(p.late));
     memset(p.again, 0, sizeof(p.again));
+    memset(p.ghost, 0, sizeof(p.ghost));
     p.accents = 0;
     seq_set_pattern(&p);
 }
@@ -3091,6 +3100,7 @@ void dice_track(int track) {
         memcpy(d.drums, p.drums, sizeof(d.drums));
         memcpy(d.late, p.late, sizeof(d.late));
         memcpy(d.again, p.again, sizeof(d.again));
+        memcpy(d.ghost, p.ghost, sizeof(d.ghost));
         d.accents = p.accents;
         seq_set_part_pattern(track, &d);
         return;
@@ -3098,6 +3108,7 @@ void dice_track(int track) {
     memcpy(p.drums, d.drums, sizeof(p.drums));
     memcpy(p.late, d.late, sizeof(p.late));
     memcpy(p.again, d.again, sizeof(p.again));
+    memcpy(p.ghost, d.ghost, sizeof(p.ghost));
     p.accents = d.accents;
     seq_set_pattern(&p);
 }
@@ -3114,7 +3125,7 @@ static uint32_t part_sum(const SeqPattern *p, int target) {
     const int len = seq_len(p);
     uint32_t h = sum_add(2166136261u, (uint32_t)len);
     if (target == PARTS) {
-        for (int s = 0; s < len; s++) h = sum_add(sum_add(sum_add(h, p->drums[s]), p->late[s]), p->again[s]);
+        for (int s = 0; s < len; s++) h = sum_add(sum_add(sum_add(sum_add(h, p->ghost[s]), p->drums[s]), p->late[s]), p->again[s]);
         return h;
     }
     uint32_t all = 0;  // (the notes' order may change)
@@ -3165,6 +3176,7 @@ void groove_pick(int genre, int i) {
             p.drums[s] = g.drums[s % g.len];
             p.late[s] = g.late[s % g.len];
             p.again[s] = g.again[s % g.len];
+            p.ghost[s] = g.ghost[s % g.len];
             if ((g.accents >> (s % g.len)) & 1ull) p.accents |= 1ull << s;
         }
         seq_set_pattern(&p);
@@ -3194,8 +3206,19 @@ void groove_pick(int genre, int i) {
         roll_scroll_by(music_roll_row((lo + hi) / 2, g_app.roll_chromatic) - g_app.roll_rows / 2 - g_app.roll_scroll);
         if (g_app.groove_sounds)
             for (int k = 0; k < sound_count(); k++)
-                if (!strcmp(sound_get(k)->name, groove_sound(genre, i)) && k != g_app.sound) {
-                    select_sound(k);
+                if (!strcmp(sound_get(k)->name, groove_sound(genre, i))) {
+                    const bool recalled = k < SOUND_MEMORY && s_sound_mem[g_app.part][k].kept;
+                    if (k != g_app.sound) select_sound(k);
+                    // Only supply articulation on a pristine factory sound.
+                    PartEdit *pe = part_edit();
+                    if (!recalled && !pe->snaps && !pe->cur.set && !pe->cur.mono && pe->cur.unison == 1)
+                        for (int j = 0; j < g.count; j++)
+                            if (g.notes[j].flags & SEQ_NOTE_SLIDE) {
+                                pe->cur.mono = 1;
+                                edit_set(&pe->cur, ED_GLIDE, edit_norm(ED_GLIDE, kind == GROOVE_BASS ? 55 : 32));
+                                apply_edit();
+                                break;
+                            }
                     break;
                 }
     }

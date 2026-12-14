@@ -241,6 +241,10 @@ int main(void) {
             Measure hi = play(0.4);
             sound_macro_wire(i, k, s->macro_default[k], 1, msg, sizeof(msg));
             wire(msg);
+            if (!strcmp(s->name, "SQUELCH") && k == 1 && hi.rms > 2.5 * lo.rms) {
+                printf(" RESONANCE TOO LOUD");
+                failures++;
+            }
             double drms = fabs(hi.rms - lo.rms) / fmax(fmax(hi.rms, lo.rms), 1e-6);
             double dbr = fabs(hi.bright - lo.bright) / fmax(fmax(hi.bright, lo.bright), 1e-6);
             bool dead = drms < 0.03 && dbr < 0.03;
@@ -479,6 +483,36 @@ int main(void) {
         CHECK(sound_edit_voices(draw, &e) == 1 && uni.rms > 0.01, "  UNISON x3: %d voice(s), rms %.4f",
               sound_edit_voices(draw, &e), uni.rms);
         // GLIDE in MONO: the second note slides up from the first.
+        for (int i = 0; i < sound_count(); i++) {
+            if (strcmp(sound_get(i)->name, "BOOM") && strcmp(sound_get(i)->name, "SQUELCH")) continue;
+            fresh_edit(i, &e);
+            e.mono = 1;
+            edit_set(&e, ED_GLIDE, edit_norm(ED_GLIDE, 55));
+            load_edit(i, &e);
+            SoundLegato slide = {.enabled = sound_legato_enabled(i, &e)};
+            int key = 45;
+            bool ok = sound_legato_event(&slide, &key, true) == LEGATO_NORMAL;
+            note(key, 0.8f);
+            render(0.4);
+            key = 52;
+            ok &= sound_legato_event(&slide, &key, true) == LEGATO_PITCH;
+            amy_event pitch = amy_default_event();
+            pitch.synth = 1;
+            pitch.osc = 0;
+            pitch.midi_note = key;
+            amy_add_event(&pitch);
+            render(0.016);
+            key = 45;
+            ok &= sound_legato_event(&slide, &key, false) == LEGATO_SKIP;
+            render(0.2);
+            const Measure held = render(0.15);
+            key = 52;
+            ok &= sound_legato_event(&slide, &key, false) == LEGATO_NORMAL && key == 45;
+            note(key, 0);
+            render(1.0);
+            CHECK(ok && held.rms > 0.001 && render(0.1).rms < 0.001,
+                  "  %s slide sustains through old note-off and releases (%.4f)", sound_get(i)->name, held.rms);
+        }
         const int gs = getenv("GLIDE_SOUND") ? atoi(getenv("GLIDE_SOUND")) : draw;
         fresh_edit(gs, &e);
         e.mono = 1;

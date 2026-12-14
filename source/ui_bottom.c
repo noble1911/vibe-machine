@@ -13,6 +13,7 @@
 
 #include "core.h"
 #include "grooves.h"
+#include "mascot.h"
 #include "motif.h"
 #include "tape.h"
 #include "shapes.h"
@@ -1071,7 +1072,7 @@ static void draw_mascot(int sound, float x, float y, float size, float look_x, f
     m.rgb = rgb;
     m.seed = (uint32_t)sound * 31u + 7u;
     motif_draw(&m, 0, 1.0f, 0xFF, t->ink, 2.0f);
-    bool blink = ((s_frame + sound * 37) % 190) < 6;
+    bool blink = mascot_blink(s_frame, sound);
     sh_eyes(x, y - size * 0.05f, size * 0.22f, look_x, look_y, blink, rgba(t->ink, 0xFF));
 }
 
@@ -1325,12 +1326,22 @@ static void draw_creature_pad(const AppState *app, const Sound *s) {
     sh_tri(x0 + 4, y0 + 3, 4, -1.5708f, rgba(t->pal[1], 0xFF));
     ui_text(x0 + 10, y0 - 3, 0.36f, rgba(lab, 0xFF), 0, "%s %d", s->macro_name[1], (int)(app->macro[1] * 100.0f + 0.5f));
 
-    // The creature itself; its eyes follow the stylus while you drag.
+    // The pad follows the stylus. A little eye drag gives quick sweeps weight.
+    static float last_x, last_y;
+    static unsigned last_frame;
+    static int last_sound = -1;
     float lx = 0, ly = 0;
-    if (!app->pad_touch) {
-        lx = sinf(s_frame * 0.031f) * 0.8f;
-        ly = cosf(s_frame * 0.023f) * 0.5f;
+    if (!app->pad_touch) mascot_look(s_frame, app->sound, &lx, &ly);
+    else if (last_sound == app->sound && s_frame - last_frame == 1) {
+        const float dx = last_x - cx, dy = cy - last_y;
+        const float span = fmaxf(10, sqrtf(dx * dx + dy * dy));
+        lx = dx / span;
+        ly = dy / span;
     }
+    last_x = cx;
+    last_y = cy;
+    last_frame = s_frame;
+    last_sound = app->sound;
     draw_mascot(app->sound, cx, cy, app->pad_touch ? 17.0f : 15.0f, lx, ly, t->pal[(app->sound + 1) % THEME_PALETTE]);
     (void)ink;
 }

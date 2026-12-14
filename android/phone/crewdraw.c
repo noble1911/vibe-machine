@@ -44,14 +44,20 @@ uint32_t crew_floor(void) {
 const CrewWatch *crew_live(void) {
     static CrewWatch s;
     static unsigned at;
-    if (at == g_tick) return &s;
+    static int part = -1;
+    if (part == g_app.part && at == g_tick) return &s;
+    if (part != g_app.part || g_tick - at > 1) s = (CrewWatch){0};
+    part = g_app.part;
     at = g_tick;
     CrewWatch w;
     engine_watch_crew(g_app.part, &w);
     s.playing = w.playing;
     for (int i = 0; i < CREW_MAX; i++) {
         s.loud[i] += (w.loud[i] - s.loud[i]) * (w.loud[i] > s.loud[i] ? 0.6f : 0.15f);
-        s.at[i] = w.playing ? w.at[i] : s.at[i] * 0.85f;
+        const int kind = part_crew()->one[i].kind;
+        if (kind == CR_ECHO) s.at[i] = fmaxf(w.at[i], s.at[i] * 0.84f);
+        else if (kind == CR_FILTER) s.at[i] += (w.at[i] - s.at[i]) * 0.46f;
+        else s.at[i] = w.playing ? w.at[i] : s.at[i] * 0.85f;
     }
     return &s;
 }
@@ -140,7 +146,7 @@ static void outline(const Pose *p, float dx, float fat, u32 c) {
 static void eyes(const Pose *p, float y, float q, bool asleep, uint32_t rgb) {
     const Theme *t = ui_theme();
     const float edge = fmaxf(0.8f, q * 0.22f);
-    if (asleep || (g_tick + (int)(p->x * 7) % 90) % 200 < 6) {
+    if (asleep || creature_blink(p->o->kind * 5 + (int)(p->o->y * 19))) {
         for (int side = -1; side <= 1; side += 2) {
             const float ex = p->x + side * q * 1.05f;
             sh_circle(ex, y, q + edge, opaque(t->ink));
@@ -164,7 +170,7 @@ void crew_one(const CrewOne *o, float x, float y, float r, float loud, float at,
     const float edge = fminf(2.5f, fmaxf(0.8f, r * 0.1f));
     if (r > 9) outline(&p, edge * 1.3f, edge, ink);
     if (o->kind == CR_ECHO)  // the ones that came before
-        for (int i = 2; i > 0; i--) sh_circle(p.x - r * 0.34f * i * (1 + loud), p.y, r * 0.72f, rgba(rgb, (uint8_t)(0xA0 - i * 0x30)));
+        for (int i = 2; i > 0; i--) sh_circle(p.x - r * 0.34f * i * (1 + at), p.y, r * 0.72f, rgba(rgb, (uint8_t)(0xA0 - i * 0x30)));
     if (o->kind == CR_MORPH)  // the pages to come
         for (int i = 2; i > 0; i--) {
             const float s = fminf(1, swept(&p) + i * 0.14f), dx = r * 0.2f * i, dy = -r * 0.15f * i;
@@ -202,7 +208,7 @@ void crew_one(const CrewOne *o, float x, float y, float r, float loud, float at,
             break;
         }
         case CR_FILTER: {  // its mouth: how much it lets through
-            const float open = r * (0.08f + 0.62f * fminf(1, fmaxf(0, o->knob[FILTER_CUT] + at * 0.3f)));
+            const float open = r * (0.08f + 0.62f * fminf(1, fmaxf(0, o->knob[FILTER_CUT] + at)));
             ey = y - r * 0.42f, q = r * 0.24f;
             sh_rect(x - r * 0.65f, y + r * 0.05f, r * 1.3f, open, ink);
             if (open > r * 0.22f)
@@ -258,12 +264,15 @@ void crew_place(R f, float r, float x, float y, float *px, float *py) {
 }
 
 // The whole crew, small: no knobs. Over a stage (live) it plays.
+float wire_activity(const CrewWatch *w, int from) {
+    if (from == CREW_PAD) return w->playing ? 0.35f : 0;
+    return fminf(1, w->loud[from] * 2.5f);
+}
+
 void crew_picture(const Crew *c, R f, bool live) {
     const float r = fminf(f.w / 12, f.h / 9.5f);
     const CrewWatch *w = live ? crew_live() : NULL;
     const uint16_t fed = crew_fed(c);
-    static float sway;
-    if (live) sway += ((w->playing ? 1.0f : 0.0f) - sway) * 0.06f;
     float at[CREW_MAX][2];
     Crew all = *c;
     crew_spread(&all);
@@ -279,7 +288,7 @@ void crew_picture(const Crew *c, R f, bool live) {
             pt[k][0] = x0 + (x1 - x0) * t;
             pt[k][1] = y0 + (y1 - y0) * t + 4 * sag * t * (1 - t);
         }
-        wire_draw((const float(*)[2])pt, 9, opaque(idle ? grey() : crew_rgb(c->one[q->from].kind)), fmaxf(1.2f, r * (0.1f + 0.22f * q->amount)), live && !idle ? sway * r * 0.14f : 0, 0.12f);
+        wire_draw((const float(*)[2])pt, 9, opaque(idle ? grey() : crew_rgb(c->one[q->from].kind)), fmaxf(1.2f, r * (0.1f + 0.22f * q->amount)), live && !idle ? wire_activity(w, q->from) * r * 0.14f : 0, 0.12f);
     }
     for (int i = 0; i < CREW_MAX; i++) {
         const CrewOne *o = &c->one[i];

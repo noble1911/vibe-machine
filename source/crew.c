@@ -346,7 +346,9 @@ void crew_surprise(Crew *c, uint32_t seed) {
     // low smooth note isn't all there is.
     CrewOne *s = &c->one[a], *f = &c->one[fx];
     if (s->kind == CR_WAVE) {
-        s->knob[WAVE_PITCH] = between(&r, 0.25f, 0.65f);
+        // Keep the lead on the played note or its octave. The second
+        // oscillator can still supply fifths and other colours.
+        s->knob[WAVE_PITCH] = rng_int(&r, 4) ? 0.5f : 0.25f;
         s->knob[WAVE_FAT] = rng_int(&r, 2) ? between(&r, 0.2f, 0.7f) : 0;
         if (s->flavour == 2 && f->kind == CR_FILTER) f->flavour = 0;
     } else if (rng_int(&r, 2)) {

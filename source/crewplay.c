@@ -18,7 +18,10 @@
 #define VOICES (NOTES + 2)       // ...and a couple fading out
 #define BUS_GAIN 0.2f            // the strips' headroom (mixer.h's MIX_HEADROOM)...
 #define CREW_LOUD 2.8f           // ...and how loud a synth is next to the other sounds
-#define DELAY 60000              // frames of echo: 1.25 s at 48 kHz
+// Dotted quarter at 40 BPM and 48 kHz, plus modulation and interpolation.
+// Signed fixed point keeps the full delay below the old 60k float budget.
+#define DELAY 110000
+#define ECHO_SCALE 10000.0f
 #define FAT_MAX 5
 #define LONGEST 15               // seconds a note can ring on for after its key
 
@@ -36,6 +39,7 @@ typedef struct {
     int count;
     uint32_t rng;
     int pos, written;            // ECHO's place in its memory, and how much of that is this note's
+    float echo_peak;  // delayed return only, for the picture
     float lag;                   // ...and how far back it reads
     float was;                   // PUFF: what's setting it off, last step
 } Node;
@@ -57,7 +61,7 @@ typedef struct {
 } Wire;
 
 typedef struct {
-    bool has;
+    bool has, active;
     Crew c;
     uint16_t fed, holds;         // holds: a sound that stays on after the key, as it goes to a PUFF
     uint8_t order[CREW_MAX];
@@ -66,6 +70,8 @@ typedef struct {
     uint8_t first[CREW_MAX + 1];
     int8_t echo[CREW_MAX];       // which echo memory
     float pad[2], pad_now[2];
+    float last, from;
+    int ramp;  // smooth abrupt wiring changes on held notes
     Voice v[VOICES];
     uint8_t keys[16];            // ONE NOTE: the keys that are down, the newest last
     int nkeys;
@@ -74,7 +80,7 @@ typedef struct {
 } Part;
 
 static Part s_part[CREW_PARTS];
-static float *s_echo[CREW_PARTS][CREW_ECHOES][VOICES];
+static int16_t *s_echo[CREW_PARTS][CREW_ECHOES][VOICES];
 static float s_bend, s_bpm = 120;
 static volatile float s_loud[CREW_PARTS][CREW_MAX], s_at[CREW_PARTS][CREW_MAX];
 static volatile bool s_playing[CREW_PARTS];
@@ -319,29 +325,32 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
             break;
         }
         case CR_ECHO: {
-            float *m = p->echo[slot] >= 0 ? s_echo[p - s_part][p->echo[slot]][vi] : NULL;
+            int16_t *m = p->echo[slot] >= 0 ? s_echo[p - s_part][p->echo[slot]][vi] : NULL;
             float t = o->lock ? crew_lock_beats(CR_ECHO, o->knob[ECHO_TIME], NULL) * 60.0f / s_bpm : crew_echo_secs(n->knob[ECHO_TIME]);
             t = (t + mod * 0.02f) * rate;
-            while (t > DELAY - 4) t *= 0.5f;
+            n->echo_peak = 0;
+            if (!m) {
+                memcpy(out, in, sizeof(in));  // unity bypass on allocation failure
+                break;
+            }
             t = clampf(t, SUB, DELAY - 4);
             if (n->lag == 0) n->lag = t;
             const float fb = n->knob[ECHO_REPEATS] * 0.94f, wet = 1.4f * n->knob[ECHO_MIX], dry = 1.0f - 0.5f * n->knob[ECHO_MIX];
             for (int i = 0; i < SUB; i++) {
                 float e = 0;
                 n->lag += (t - n->lag) * 0.0004f;  // (like a tape: the pitch slides as it gets there)
-                if (m && n->lag + 2 < n->written) {
+                if (n->lag + 2 < n->written) {
                     float r = (float)n->pos - n->lag;
                     if (r < 0) r += DELAY;
                     const int a = (int)r % DELAY, b = a + 1 < DELAY ? a + 1 : 0;
-                    e = m[a] + (m[b] - m[a]) * (r - floorf(r));
+                    e = (m[a] + (m[b] - m[a]) * (r - floorf(r))) / ECHO_SCALE;
                 }
                 n->y += (e - n->y) * 0.5f;  // each one duller than the last
-                if (m) {
-                    m[n->pos] = clampf(in[i] + n->y * fb, -3, 3) + 1e-12f;
-                    if (++n->pos >= DELAY) n->pos = 0;
-                    if (n->written < DELAY) n->written++;
-                }
+                m[n->pos] = (int16_t)(clampf(in[i] + n->y * fb, -3, 3) * ECHO_SCALE);
+                if (++n->pos >= DELAY) n->pos = 0;
+                if (n->written < DELAY) n->written++;
                 out[i] = in[i] * dry + e * wet;
+                if (fabsf(e * wet) > n->echo_peak) n->echo_peak = fabsf(e * wet);
             }
             break;
         }
@@ -413,6 +422,7 @@ static void start(Part *p, Voice *v, int note, float vel, int wait) {
     v->cut = false;
     v->wait = wait;
     v->note = note;
+    p->active = true;
     v->born = ++p->born;
     v->vel = vel;
     v->target = (float)note;
@@ -503,7 +513,7 @@ bool crewplay_prepare(int part, const Crew *c) {
         if (c->one[i].kind == CR_MORPH) got = morph_prepare() && got;
     for (int e = 0; e < n && e < CREW_ECHOES; e++)
         for (int v = 0; v < VOICES; v++)
-            if (!s_echo[part][e][v]) got = (s_echo[part][e][v] = calloc(DELAY, sizeof(float))) != NULL && got;
+            if (!s_echo[part][e][v]) got = (s_echo[part][e][v] = calloc(DELAY, sizeof(int16_t))) != NULL && got;
     return got;
 }
 
@@ -521,6 +531,16 @@ void crewplay_set(int part, const Crew *c) {
     memcpy(echo, p->echo, sizeof(echo));
     uint8_t kind[CREW_MAX];
     for (int i = 0; i < CREW_MAX; i++) kind[i] = p->has ? p->c.one[i].kind : CR_NONE;
+    bool changed = p->c.wires != c->wires;
+    for (int i = 0; !changed && i < c->wires; i++)
+        changed = p->c.wire[i].from != c->wire[i].from || p->c.wire[i].to != c->wire[i].to ||
+                  p->c.wire[i].port != c->wire[i].port;
+    for (int i = 0; !changed && i < CREW_MAX; i++)
+        changed = kind[i] != c->one[i].kind || p->c.one[i].flavour != c->one[i].flavour;
+    if (changed && p->active && p->has) {
+        p->from = p->last;
+        p->ramp = 96;
+    }
     p->c = *c;
     plan(p);
     p->has = true;
@@ -543,11 +563,16 @@ void crewplay_tempo(float bpm) { s_bpm = clampf(bpm, 20, 400); }
 bool crewplay_mix(int part, int32_t *bus, int len, int channels, int rate) {
     if (!ok(part)) return false;
     Part *p = &s_part[part];
+    if (!p->active) {
+        p->ramp = 0;
+        memcpy(p->pad_now, p->pad, sizeof(p->pad));
+        return false;
+    }
     const float sr = (float)rate, g = BUS_GAIN * CREW_LOUD * 8388608.0f;
     const float glide = p->c.one[CREW_SPEAKER].knob[SPEAKER_GLIDE];
     const float slide = glide < 0.02f ? 1.0f : 1.0f - expf(-(float)SUB / (sr * (0.004f + 0.25f * glide * glide)));
     const bool echo = p->echoes > 0;
-    float sum[SUB], loud[CREW_MAX] = {0};
+    float sum[SUB], loud[CREW_MAX] = {0}, returns[CREW_MAX] = {0};
     const Voice *newest = NULL;
     bool any = false;
     for (int i = 0; i < VOICES; i++) {
@@ -578,8 +603,13 @@ bool crewplay_mix(int part, int32_t *bus, int len, int channels, int rate) {
             v->quiet = v->held || peak > 0.0004f ? 0 : v->quiet + SUB;
             // Over: silent, for longer than an echo can take to come back.
             if ((v->cut && v->fade <= 0) || v->quiet > (echo ? DELAY : rate / 10)) v->on = false;
-            if (v == newest)
-                for (int k = 0; k < CREW_MAX; k++) loud[k] = fmaxf(loud[k], fabsf(v->n[k].out[SUB - 1]));
+            // Sample each sounding voice, including tails of earlier notes.
+            for (int j = 0; j < p->count; j++) {
+                const int k = p->order[j];
+                const float a = fabsf(v->n[k].out[SUB - 1]) * v->fade;
+                if (a > loud[k]) loud[k] = a;
+                if (v->n[k].echo_peak > returns[k]) returns[k] = v->n[k].echo_peak;
+            }
         }
         if (!here) break;
         any = true;
@@ -587,6 +617,11 @@ bool crewplay_mix(int part, int32_t *bus, int len, int channels, int rate) {
             float x = sum[k];
             const float a = fabsf(x);
             if (a > 0.6f) x = (x < 0 ? -1.0f : 1.0f) * (0.6f + 0.6f * soft((a - 0.6f) / 0.6f));  // never past 1.2: the rest of the mix has to live with it
+            if (p->ramp > 0) {
+                x += (p->from - x) * (p->ramp / 96.0f);
+                p->ramp--;
+            }
+            p->last = x;
             const int32_t y = (int32_t)(x * g);
             for (int c = 0; c < channels; c++) bus[c * len + at + k] += y;
         }
@@ -595,8 +630,22 @@ bool crewplay_mix(int part, int32_t *bus, int len, int channels, int rate) {
         if (p->v[i].on && p->v[i].wait > 0) p->v[i].wait--;
     for (int k = 0; k < CREW_MAX; k++) {
         s_loud[part][k] = loud[k];
-        s_at[part][k] = !newest ? 0 : p->c.one[k].kind == CR_STEPPER ? newest->n[k].phase[0] : newest->n[k].ctl;
+        // Read the DSP state without feeding display values into modulation.
+        const Node *n = newest ? &newest->n[k] : NULL;
+        const int kind = p->c.one[k].kind;
+        float position = n ? n->ctl : 0;
+        if (kind == CR_ECHO) position = fminf(1, returns[k] * 5);
+        if (n && kind == CR_STEPPER) position = n->phase[0];
+        if (n && kind == CR_FILTER) {
+            // crew_cut_hz spans eight octaves. Report the offset from the dial.
+            const float oct = n->mod + n->knob[FILTER_FOLLOW] * (newest->pitch - 60) / 12;
+            position = n->knob[FILTER_CUT] - p->c.one[k].knob[FILTER_CUT] + oct / 8;
+        }
+        s_at[part][k] = position;
     }
+    // Keep one final silent pass to clear the meters after the tail.
+    p->active = any;
+    for (int i = 0; !p->active && i < VOICES; i++) p->active = p->v[i].on;
     s_playing[part] = newest && newest->on;
     return any;
 }

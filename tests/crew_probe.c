@@ -116,6 +116,52 @@ static void the_rule(void) {
     CHECK(!crew_says(&c, CREW_SPEAKER, w2) && !crew_says(&c, w2, CREW_PAD) && !crew_says(&c, b2, b2), "what doesn't fit");
 }
 
+static void watch_filter(void) {
+    Crew c;
+    empty(&c);
+    const int w = crew_add(&c, CR_WAVE, 0, 0), f = crew_add(&c, CR_FILTER, 0, 0);
+    crew_connect(&c, w, 0, f, 0.6f);
+    crew_connect(&c, CREW_PAD, 0, f, 0.5f);
+    crew_connect(&c, f, 0, CREW_SPEAKER, 0.6f);
+    play(&c, 60, 0.1f);
+    CrewWatch low, high;
+    crewplay_pad(0, 0, 0);
+    render(0.15f);
+    crewplay_watch(0, &low);
+    crewplay_pad(0, 0, 1);
+    render(0.15f);
+    crewplay_watch(0, &high);
+    CHECK(low.at[f] < -0.2f && high.at[f] > 0.2f, "filter mouth tracks both directions of pad modulation");
+    crewplay_off(0, 60);
+}
+
+static void slow_echo(void) {
+    Crew c;
+    empty(&c);
+    const int w = crew_add(&c, CR_WAVE, 0, 0), e = crew_add(&c, CR_ECHO, 0, 0);
+    crew_connect(&c, w, 0, e, 0.6f);
+    crew_connect(&c, e, 0, CREW_SPEAKER, 0.6f);
+    c.one[e].lock = 1;
+    c.one[e].knob[ECHO_TIME] = c.one[e].knob[ECHO_MIX] = 1;
+    const int bpms[] = {40, 60, 72, 73};
+    for (int i = 0; i < 4; i++) {
+        const float t = 90.0f / bpms[i];
+        crewplay_tempo(bpms[i]);
+        play(&c, 60, 0.08f);
+        crewplay_off(0, 60);
+        render(t - 0.05f);
+        CrewWatch reply;
+        crewplay_watch(0, &reply);
+        CHECK(reply.at[e] > 0.01f, "ECHO picture reacts to the delayed return at %d BPM", bpms[i]);
+        play(&c, 60, 0.08f);
+        crewplay_off(0, 60);
+        render(t + 0.1f);
+        CHECK(rms(t / 2 - 0.06f, t / 2) < 0.001f && rms(t - 0.06f, t) > 0.01f,
+              "dotted quarter echo at %d BPM arrives after %.3f s", bpms[i], t);
+    }
+    crewplay_tempo(120);
+}
+
 static void the_notes(void) {
     Crew c;
     for (int f = 0; f < 3; f++) {
@@ -323,7 +369,7 @@ static void ready_made(void) {
         char ax[24], ay[24];
         crew_pad_label(&c, 0, ax, sizeof(ax));
         crew_pad_label(&c, 1, ay, sizeof(ay));
-        CHECK(!memcmp(&c, &same, sizeof(c)) && crew_unpack(&back, b, n) == n && !memcmp(&back, &c, sizeof(c)) && one > 0.03f && !s_bad && end,
+        CHECK(!memcmp(&c, &same, sizeof(c)) && crew_unpack(&back, b, n) == n && !memcmp(&back, &c, sizeof(c)) && one > 0.10f && one < 0.25f && !s_bad && end,
               "%-13s note %.3f (peak %.2f) chord %.3f, ends (%g), pad: %s / %s", c.name, one, peak, chord, left, ax, ay);
         float most[2];
         for (int way = 0; way < 2; way++) {  // each way of the pad
@@ -444,6 +490,8 @@ int main(void) {
     CHECK(morph_prepare(), "MORPH's waves: %.0f ms to make, on this PC", (double)(clock() - t) / CLOCKS_PER_SEC * 1000);
     the_rule();
     the_notes();
+    watch_filter();
+    slow_echo();
     in_time();
     everything_works();
     morph();

@@ -81,8 +81,8 @@ static const Sound kSounds[S_COUNT] = {
     // An 808 boom: a sine that drops from high (pitch envelope on eg1, B)
     // into the note, through a little folding drive.
     [S_BOOM] = {"BOOM", "BOOM", "808 bass that drops", M_CIRCLE, SOUND_CUSTOM, 0, 0, 4, 1.1f,
-                "v0w0f,,,,3B0,1,90,0,0,0GF1GD1.5GM0.3A0,1,700,0.5,250,0",
-                {"DROP", "DRIVE"}, {0.5f, 0.3f}},
+                "v0w0f,,,,3B0,1,55,0,0,0GF1GD1.5GM0.3A2,1,950,0.72,190,0",
+                {"DROP", "DRIVE"}, {0.26f, 0.3f}},
     // Drawbars: a wavetable we build (tables.c), DRAWBARS glides through
     // eight registrations; the LFO is a rotating-speaker tremolo.
     [S_ORGAN] = {"ORGAN", "ORGN", "drawbars, spinning speaker", M_TRI_OUTLINE, SOUND_CUSTOM, 0, 0, 6, 0.45f,
@@ -95,7 +95,7 @@ static const Sound kSounds[S_COUNT] = {
     // Two detuned saws beating against each other, low-passed: a growl.
     [S_REESE] = {"REESE", "RESE", "two saws, growling", M_ZIGZAG, SOUND_CUSTOM, 0, 0, 3, 1.05f,
                  "v0w2C2,0.012,-0.006,1F700,0.3,,1G4R1.8A5,1,300,0.9,200,0",
-                 {"DETUNE", "CUTOFF"}, {0.4f, 0.45f}},
+                 {"DETUNE", "CUTOFF"}, {0.25f, 0.38f}},
     // Three saws, a slow swell and a soft filter: an ensemble pad.
     [S_STRINGS] = {"STRINGS", "STRG", "slow, lush strings", M_SQUIGGLE, SOUND_CUSTOM, 0, 0, 4, 1.5f,
                    "v0w2C3,0.008,-0.008,0.9F2400,0.3G1R0.7A450,1,600,0.85,900,0",
@@ -135,6 +135,12 @@ const Sound *sound_get(int index) {
 static float lin(float t, float lo, float hi) { return lo + (hi - lo) * t; }
 static float expo(float t, float lo, float hi) { return lo * powf(hi / lo, t); }
 
+// SQUELCH's resonant filter adds gain rapidly above the stock Q.
+// Trim the oscillator, leaving mixer headroom and the LFO coefficients alone.
+static float squelch_gain(float q) {
+    return q <= 2.5f ? 1.0f : 2.5f / q;
+}
+
 bool sound_macro_wire(int index, int m, float t, int synth, char *out, size_t len) {
     if (t < 0.0f) t = 0.0f;
     if (t > 1.0f) t = 1.0f;
@@ -144,7 +150,11 @@ bool sound_macro_wire(int index, int m, float t, int synth, char *out, size_t le
         case S_PLUCK * 2 + 1: snprintf(out, len, "i%dv0d%.3f", synth, lin(t, 0.05f, 0.5f)); return true;
         // SQUELCH: filter cutoff and resonance.
         case S_SQUELCH * 2 + 0: snprintf(out, len, "i%dv0F%.1f", synth, expo(t, 60.0f, 4000.0f)); return true;
-        case S_SQUELCH * 2 + 1: snprintf(out, len, "i%dv0R%.2f", synth, expo(t, 0.7f, 12.0f)); return true;
+        case S_SQUELCH * 2 + 1: {
+            const float q = expo(t, 0.7f, 12.0f);
+            snprintf(out, len, "i%dv0R%.2fa%.4f", synth, q, squelch_gain(q));
+            return true;
+        }
         // BELL: modulator:carrier ratio (stepped through bell-ish ratios) and
         // modulation depth (the modulator's peak amplitude, "beta").
         case S_BELL * 2 + 0: {
@@ -272,7 +282,7 @@ static const EditInfo kEdit[S_COUNT] = {
     [S_SAMPLER] = {2, 30, 1.0f, 250, 9000, 0.8f, 0, 0, 1, false, true, 0, false},
     [S_DRAW] = {5, 300, 0.8f, 250, 7000, 0.7f, 0, 0, 1, false, true, 0, true},
     [S_CHIP] = {2, 120, 0.75f, 80, 16000, 0.7f, 0, 0, 1, true, false, 0, true},
-    [S_BOOM] = {1, 700, 0.5f, 250, 16000, 0.7f, 0, 0, 1, false, false, 0, true},
+    [S_BOOM] = {2, 950, 0.72f, 190, 16000, 0.7f, 0, 0, 1, false, false, 0, true},
     [S_ORGAN] = {8, 40, 1.0f, 60, 16000, 0.7f, 0, 0, 1, true, false, 0, true},
     [S_VOX] = {150, 300, 0.9f, 400, 16000, 0.7f, 0, 0, 1, true, false, 0, true},
     [S_REESE] = {5, 300, 0.9f, 200, 700, 1.8f, 1.0f, 0, 1, false, true, 2, true},
@@ -309,6 +319,29 @@ static bool lfo_on(int index, const SynthEdit *e) {
 static int unison_of(int index, const SynthEdit *e) {
     const EditInfo *k = &kEdit[sidx(index)];
     return k->unison || !k->uni_ok ? 1 : clampi(e->unison, 1, UNISON_MAX);
+}
+
+bool sound_legato_enabled(int sound, const SynthEdit *e) {
+    return (sound == S_BOOM || sound == S_SQUELCH) && e->mono && e->unison == 1 &&
+           is_set(e, ED_GLIDE) && edit_real(ED_GLIDE, e->p[ED_GLIDE]) > 0;
+}
+
+LegatoAction sound_legato_event(SoundLegato *s, int *note, bool on) {
+    if (!s->held) {
+        if (on && s->enabled) {
+            s->held = true;
+            s->original = s->target = *note;
+        }
+        return LEGATO_NORMAL;
+    }
+    if (on) {
+        s->target = *note;
+        return LEGATO_PITCH;
+    }
+    if (*note != s->target) return LEGATO_SKIP;
+    *note = s->original;
+    s->held = false;
+    return LEGATO_NORMAL;
 }
 
 int sound_edit_voices(int index, const SynthEdit *e) {
@@ -375,6 +408,8 @@ int sound_edit_wire(int index, const SynthEdit *e, int synth, char *out, int wid
         if (c > 16000.0f) c = 16000.0f;
         EMIT(i == S_DX7 ? "i%dv0G4F%.1f" : add ? "i%dv0G1F%.1f" : "i%dv0F%.1f", synth, (double)c);
     }
+    if (i == S_SQUELCH && is_set(e, ED_RESO))
+        EMIT("i%dv0a%.4f", synth, (double)squelch_gain(edit_real(ED_RESO, p[ED_RESO])));
     if (is_set(e, ED_RESO)) EMIT(i == S_DX7 ? "i%dv0G4R%.2f" : "i%dv0R%.2f", synth, (double)edit_real(ED_RESO, p[ED_RESO]));
     if (is_set(e, ED_FENV) && i != S_DX7) EMIT("i%dv0F,,,%.2f", synth, (double)edit_real(ED_FENV, p[ED_FENV]));
     // LFO: its speed, and how far it moves its target (the others get 0).

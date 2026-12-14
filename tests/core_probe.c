@@ -72,6 +72,15 @@ static void safe_point(void) {
     seq_advance(engine_block_frames(), engine_sample_rate());
     s_clk = seq_clock();
 }
+static void probe_wait(void) {
+#ifdef __MSYS__
+    // A 200 us nanosleep can take a full Windows timer tick per audio block.
+    sched_yield();
+#else
+    svcSleepThread(200000);
+#endif
+}
+
 static void *audio(void *arg) {
     while (!s_quit) {
         static int16_t out[1024];
@@ -87,7 +96,7 @@ static void *audio(void *arg) {
         pthread_mutex_lock(&s_m);
         for (int i = 0; i < engine_block_frames() * 2; i++, s_n++) s_sum += (double)out[i] * out[i];
         pthread_mutex_unlock(&s_m);
-        svcSleepThread(200000);
+        probe_wait();
     }
     return arg;
 }
@@ -103,7 +112,7 @@ static float run(int frames) {
         core_frame_end();
         core_run_job();
         for (long n = 0; n < (long)f * (engine_sample_rate() / 60) * 2;) {
-            svcSleepThread(200000);
+            probe_wait();
             pthread_mutex_lock(&s_m);
             n = s_n;
             pthread_mutex_unlock(&s_m);
@@ -166,6 +175,7 @@ static int part_notes(int part) { return count_notes(&g_app.pattern, part); }
 
 int main(void) {
     if (system("rm -rf build/core && mkdir -p build/core")) return 1;
+    setvbuf(stdout, NULL, _IOLBF, 0);
     core_init();
     pthread_t thread;
     pthread_create(&thread, NULL, audio, NULL);
@@ -304,6 +314,8 @@ int main(void) {
     CHECK(seq_len(&g_app.pattern) == 32 && part_notes(1) > 10, "a two-bar bassline makes it two bars");
     CHECK(g_app.pattern.drums[16] == g_app.pattern.drums[0] && part_notes(0) == 2 * count_notes(&before, 0), "...and the rest repeats");
     CHECK(!strcmp(sound_get(g_app.sound)->name, "SQUELCH"), "...with its sound");
+    CHECK(part_edit()->cur.mono && edit_real(ED_GLIDE, part_edit()->cur.p[ED_GLIDE]) > 40,
+          "factory acid uses mono portamento");
     CHECK(groove_here(1) == GROOVES + GROOVE_BASS * GROOVES_PER_KIND + 1 && groove_here(0) < 0 && groove_here(2) < 0 && groove_here(PARTS) < 0,
           "it's the one shown on that part, and nothing on the others");
     g_app.groove_sounds = false;  // (part 1 keeps its own: checked at the end)

@@ -246,6 +246,7 @@ int main(void) {
             for (int n = 0; n < SEQ_NOTES; n++) big.slots[i].notes[n] = (SeqRollNote){(uint8_t)(n % 64), 60, 1, 200, 0, 0};
             for (int st = 0; st < SEQ_STEPS_MAX; st++) {
                 big.slots[i].drums[st] = 0xFF;
+                big.slots[i].ghost[st] = 0x55;
                 big.slots[i].fx[st] = 1 + st % 4;
                 big.slots[i].fx_x[st] = big.slots[i].fx_y[st] = (uint8_t)(st * 16);
                 big.slots[i].punch[st] = 0xFFFF;
@@ -310,6 +311,28 @@ int main(void) {
                     }
             }
         music_set_key(0, 0);
+        bool hats = true, connected = true;
+        int slides = 0, rolls = 0, ghosts = 0;
+        for (int g = 0; g < GROOVE_GENRES; g++)
+            for (int i = 0; i < GROOVES; i++) {
+                SeqPattern pat;
+                groove_make(g, i, &pat);
+                for (int s = 0; s < pat.len; s++) {
+                    hats &= (pat.drums[s] & 12) != 12;
+                    ghosts += pat.ghost[s] != 0;
+                    if (s + 1 < pat.len && seq_drum_again(&pat, s, 2) == 11 &&
+                        seq_drum_late(&pat, s + 1, 2) == 5) rolls++;
+                }
+                for (int j = 0; j < pat.count; j++) {
+                    const SeqRollNote *n = &pat.notes[j];
+                    if (!(n->flags & SEQ_NOTE_SLIDE)) continue;
+                    const SeqRollNote *next = &pat.notes[(j + 1) % pat.count];
+                    connected &= next->step == (n->step + n->len) % pat.len && next->pitch != n->pitch;
+                    slides++;
+                }
+            }
+        check(hats && rolls >= 3 && ghosts > 0, "exclusive hats, triplet rolls and ghost hits");
+        check(connected && slides > 20, "slides connect to a different pitch without a rest");
         check(ok, "every groove in every key");
         check(home, "every groove starts on the key's root");
     }
