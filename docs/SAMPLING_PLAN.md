@@ -27,6 +27,15 @@ original for repeat edits. Check duration, pitch, transients, memory and
 processing time on an original 3DS and on Android. Decide how to handle
 targets beyond eight seconds before committing to a storage format.
 
+## 3. Sampler note looping on Android and 3DS
+
+- [ ] Add a LOOP on/off control for each sampler take. With LOOP off,
+  play the trimmed region once at most. With LOOP on, wrap from END to
+  START while the note is held. Respect note release for both live keys
+  and sequenced notes. This should work without tempo sync.
+- [ ] Check short and sustained notes, loop clicks and song reloads.
+  Decide whether CHOP should loop the selected slice.
+
 ## Later ideas
 
 Chromatic playback for a selected SHOTS pad, tempo-synced looping,
