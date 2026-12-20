@@ -12,6 +12,7 @@ from perf_pair import GROUPS, read_runs, report
 DATA = Path(__file__).parent / "baselines"
 V3 = [DATA / "2026-12-20-3ds-v3.1" / f"v3-00{i}.csv" for i in (3, 4)]
 V4 = [DATA / "2026-12-20-3ds-v4" / f"v4-00{i}.csv" for i in (1, 3)]
+V5 = [DATA / "2026-12-20-3ds-v5" / f"v5-00{i}.csv" for i in (1, 2)]
 
 
 def render(baseline, current):
@@ -50,6 +51,15 @@ class PerfPairTest(unittest.TestCase):
         self.assertIn("40 of 1035 / 40 of 1035", out)
         self.assertIn("all_3d | 2.83 / 2.66 | 4.82 / 4.82 | - / - | 81.374 / 80.599", out)
         self.assertIn("No regressions flagged", out)
+
+    def test_v5_hardware_result(self):
+        out = render(V4, V5)
+        self.assertIn("96 to 43 across 89,088 blocks", out)
+        self.assertIn("dx7_three | 10 / 9 | 0 / 0", out)
+        self.assertIn("juno_three | attack | 6 / 7 | 195.94 / 202.92", out)
+        self.assertIn("all_3d | 4.82 / 4.82 | 5.16 / 5.16", out)
+        self.assertIn("31 of 31 / 31 of 31", out)
+        self.assertNotIn("Higher over_budget", out)
 
     def test_detects_changes_and_separates_one_off_noise(self):
         first = self.fixture(ui_cache_frames="0", ui_fps="4.00", p99_us="4010",

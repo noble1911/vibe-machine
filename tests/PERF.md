@@ -1,5 +1,7 @@
 # Vibe Perf V5
 
+The [V5 hardware results](baselines/2026-12-20-3ds-v5/README.md) compare both complete console runs with V4. The two builds recorded 43 and 96 late blocks respectively across 89,088 blocks each.
+
 ## Audio warning in older builds
 
 V2 and the first V3 build skipped the app audio flag when drawing MIX.
@@ -32,17 +34,17 @@ The console output is `tests/build/perf5/vibe-perf.3dsx`. The host target runs 2
 
 ### Compare two runs per build
 
-Use the two complete V4 captures for the same console. Substitute the actual filenames of the two V5 captures. The command prints a Markdown report.
+This command reproduces the comparison from the archived console runs. Substitute the current filenames to analyse another pair from the same console. The command prints a Markdown report.
 
 ```sh
-python tests/perf_pair.py v5-001.csv v5-002.csv --baseline tests/baselines/2026-12-20-3ds-v4/v4-001.csv tests/baselines/2026-12-20-3ds-v4/v4-003.csv
+python tests/perf_pair.py tests/baselines/2026-12-20-3ds-v5/v5-001.csv tests/baselines/2026-12-20-3ds-v5/v5-002.csv --baseline tests/baselines/2026-12-20-3ds-v4/v4-001.csv tests/baselines/2026-12-20-3ds-v4/v4-003.csv
 ```
 
 The report requires four distinct, complete captures from suites V3 to V5. It checks the audio configuration, worker report and available event counts. Verify the device and executable separately. The CSV cannot distinguish Azahar from hardware or V3 from V3.1.
 
 Each pair of values follows the file order above. The report flags any increase in combined late blocks per scenario. It flags slower mean, p99, bottom-screen time or FPS when both new measurements are worse than both old ones. Check the size of each change and listen for breakup. Two trials can still reflect scheduling noise. For individual stage details, use `perf_report.py` with one file.
 
-Run `python -m unittest discover -s tests -p test_perf_pair.py` to check the report against the archived V3.1 and V4 results and temporary synthetic V5 inputs.
+Run `python -m unittest discover -s tests -p test_perf_pair.py` to check the report against the archived V3.1, V4 and V5 results and temporary synthetic V5 inputs.
 
 ## V5 experiments
 
