@@ -1,4 +1,4 @@
-"""Inspect Vibe Perf CSVs. Supports V1 through V3."""
+"""Inspect Vibe Perf CSVs. Supports V1 through V4."""
 import argparse
 import csv
 import math
@@ -10,6 +10,8 @@ EFFECTS = "no_sends drive crush tone echo reverb sweep dry_repeat".split()
 SCENES = {"dry": "dry_repeat", "fx": "mix_fx", "all": "mix_all"}
 VISUAL = [name + suffix for name in SCENES for suffix in ("_ui", "_3d")]
 CONFIG = ("platform", "rate", "frames", "requested_cpu_pct", "core1_worker")
+GROUPS = ("attack", "release", "follow", "steady")
+UI = ("update", "sync", "left", "right", "bottom", "submit")
 
 
 def load(path):
@@ -20,10 +22,10 @@ def load(path):
                 raise ValueError(f"{path} has a truncated or malformed row")
             if not rows:
                 first = row
-                if first["suite"] not in ("1", "2", "3") or first["platform"] not in ("host", "3ds"):
+                if first["suite"] not in ("1", "2", "3", "4") or first["platform"] not in ("host", "3ds"):
                     raise ValueError(f"{path} has an unsupported suite or platform")
                 expected = COMMON[:]
-                if first["suite"] in ("2", "3"):
+                if first["suite"] != "1":
                     expected += EFFECTS
                     if first["platform"] == "3ds":
                         expected += VISUAL
@@ -39,6 +41,13 @@ def load(path):
                     raise ValueError(f"{path} changes {field} mid-run")
             if not math.isfinite(float(row["mean_us"])) or float(row["mean_us"]) <= 0:
                 raise ValueError(f"{path} has an invalid mean for {name}")
+            if row["suite"] == "4":
+                for field, total in (("blocks", "blocks"), ("late", "over_budget")):
+                    if sum(int(row[g + "_" + field]) for g in GROUPS) != int(row[total]):
+                        raise ValueError(f"{path} has inconsistent {field} counts for {name}")
+                for g in GROUPS:
+                    if not 0 <= int(row[g + "_late"]) <= int(row[g + "_blocks"]):
+                        raise ValueError(f"{path} has invalid {g} counts for {name}")
             rows[name] = row
     if not rows:
         raise ValueError(f"{path} has no completed scenarios")
@@ -87,9 +96,31 @@ def breakdown(rows):
                       f"{delta(rows, name, base, 'dry_edges'):+6.0f} {rows[name]['ui_fps']:>6}")
 
 
+def event_report(rows):
+    print("\nNote timing in us per block. Follow is the block after a note event.")
+    print("case         group    blocks late      mean       max     wait   events    split  render0  mixdown")
+    for name, row in rows.items():
+        if name not in ("juno_three", "dx7_three", "mix_all") and not int(row["over_budget"]):
+            continue
+        for g in GROUPS:
+            n = int(row[g + "_blocks"])
+            if not n:
+                continue
+            keys = ("mean", "max", "wait", "events", "split", "render0", "mixdown")
+            values = [float(row[f"{g}_{k}_us"]) for k in keys]
+            print(f"{name:12} {g:8} {n:6} {row[g + '_late']:>4} "
+                  f"{values[0]:9.2f} {values[1]:9.2f}" + "".join(f" {x:8.2f}" for x in values[2:]))
+    if any(name in rows for name in VISUAL):
+        print("\nWall ms per submitted frame including audio preemption")
+        print("case         " + "".join(f" {k:>8}" for k in UI))
+        for name in VISUAL:
+            if name in rows and int(rows[name]["ui_frames"]):
+                print(f"{name:13}" + "".join(f" {float(rows[name]['ui_' + k + '_ms']):8.2f}" for k in UI))
+
+
 def report(current, baseline=None):
     first = next(iter(current.values()))
-    detailed = first["suite"] in ("2", "3")
+    detailed = first["suite"] != "1"
     if baseline:
         other = next(iter(baseline.values()))
         for field in CONFIG:
@@ -135,7 +166,9 @@ def report(current, baseline=None):
         print("V1 dry counts legacy refill flags. They can overstate queue starvation.")
     if detailed:
         breakdown(current)
-    if first["suite"] == "3" and first["platform"] == "3ds":
+    if first["suite"] == "4":
+        event_report(current)
+    if first["suite"] in ("3", "4") and first["platform"] == "3ds":
         print("\nMean us per four-block buffer")
         print("case             flush    handoff     total")
         for name in ("idle", "mix_shots", "drive", "crush", "mix_all", "all_ui", "all_3d"):

@@ -938,6 +938,7 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
     amy_render(0, split, 0);
     s_r0_ticks = (uint32_t)(svcGetSystemTick() - t0);
 #ifdef VM_PERF2
+    perf_timing.mixdown += s_fill_ticks;
     perf_timing.render += s_r0_ticks;
 #endif
     s_rendered = true;
