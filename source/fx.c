@@ -117,17 +117,22 @@ static float slew(Param *p) {
 
 static float clip(float v) { return v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v; }
 
-// Coefficients that only change with the pad (or the tempo): worked out
-// once per block, not per sample (powf / sinf are slow on the 3DS's ARM11).
+// Reuse coefficients across blocks while the pad is held in place.
+// powf / sinf are slow on the 3DS's ARM11.
 static struct {
     bool high;
+    float x, y, rate;
     float amt, f, q;  // SWEEP
     int hold;         // CRUSH: samples held
     float levels;     // CRUSH: quantiser steps
 } s_k;
 
-static void prepare_block(void) {
+static void prepare_sweep(void) {
     const float x = s_p[FX_SWEEP].x, y = s_p[FX_SWEEP].y;
+    if (s_k.rate == s_rate && s_k.x == x && s_k.y == y) return;
+    s_k.x = x;
+    s_k.y = y;
+    s_k.rate = s_rate;
     // Centre of the pad is a dead zone; left is low-pass, right is high-pass.
     s_k.high = x > 0.5f;
     float amt = s_k.high ? (x - 0.52f) / 0.48f : (0.48f - x) / 0.48f;
@@ -136,6 +141,9 @@ static void prepare_block(void) {
     const float fc = s_k.high ? 30.0f * powf(200.0f, amt) : 6000.0f * powf(1.0f / 50.0f, amt);
     s_k.f = 2.0f * sinf(PI_F * fc / s_rate);
     s_k.q = 1.0f / (0.7f + y * 5.3f);
+}
+
+static void prepare_crush(void) {
     s_k.hold = 1 + (int)(s_p[FX_CRUSH].x * 31.0f);
     s_k.levels = powf(2.0f, 15.0f - s_p[FX_CRUSH].y * 13.0f);
 }
@@ -217,29 +225,48 @@ static void tape_read(float out[2]) {
         out[c] = (s_hist[i0][c] * (1.0f - frac) + s_hist[i1][c] * frac) / 32768.0f * gain;
 }
 
-static bool idle(void) {
-    for (int k = 0; k < FX_COUNT; k++)
-        if (s_p[k].on || s_p[k].mix > 0.0f) return false;
-    return !s_stut_active && !s_tape_active;
+static bool engaged(FxKind k) { return s_p[k].on || s_p[k].mix > 0.0f; }
+
+// With no history readers this block, copy the finished stereo samples
+// in one span (two if the write head wraps).
+static void record_block(const int16_t *io, int frames) {
+    while (frames > 0) {
+        int count = HIST_FRAMES - s_w;
+        if (count > frames) count = frames;
+        memcpy(s_hist + s_w, io, count * sizeof(s_hist[0]));
+        s_w = (s_w + count) & HIST_MASK;
+        io += 2 * count;
+        frames -= count;
+    }
+    s_tape_speed_pub = 1.0f;
 }
 
 void fx_process(int16_t *io, int frames) {
-    if (idle()) {
-        // Nothing engaged: audio passes untouched; just keep the history fed.
-        for (int n = 0; n < frames; n++) {
-            s_hist[s_w][0] = io[2 * n];
-            s_hist[s_w][1] = io[2 * n + 1];
-            s_w = (s_w + 1) & HIST_MASK;
-        }
-        s_tape_speed_pub = 1.0f;
+    const bool sweep_only = !engaged(FX_CRUSH) && !engaged(FX_STUTTER) && !engaged(FX_TAPE)
+                         && !s_stut_active && !s_tape_active;
+    if (sweep_only && !engaged(FX_SWEEP)) {
+        record_block(io, frames);
         return;
     }
-    prepare_block();
+    prepare_sweep();
     {   // keep the wobble phasor on the unit circle (it drifts a hair per sample)
         const float r = 1.0f / sqrtf(s_wob_c * s_wob_c + s_wob_s * s_wob_s);
         s_wob_c *= r;
         s_wob_s *= r;
     }
+    // Once SWEEP has faded in, there are no other envelopes or history
+    // readers to update. Keep the original filter and rounding.
+    if (sweep_only && s_p[FX_SWEEP].on && s_p[FX_SWEEP].mix == 1.0f) {
+        for (int n = 0; n < frames; n++) {
+            float s[2] = {io[2 * n] / 32768.0f, io[2 * n + 1] / 32768.0f};
+            sweep(s, 1.0f);
+            io[2 * n] = (int16_t)(clip(s[0]) * 32767.0f);
+            io[2 * n + 1] = (int16_t)(clip(s[1]) * 32767.0f);
+        }
+        record_block(io, frames);
+        return;
+    }
+    prepare_crush();
     for (int n = 0; n < frames; n++) {
         float s[2] = {io[2 * n] / 32768.0f, io[2 * n + 1] / 32768.0f};
 
