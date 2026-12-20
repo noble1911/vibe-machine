@@ -5,10 +5,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "amy_bank_note.h"
+#include "sampler.h"
 
 static void play(int fast, int pitch, float velocity) {
     if (fast) {
-        vm_bank_note(1, pitch, velocity);
+        vm_note_submit(vm_note_begin(1, pitch, velocity));
         return;
     }
     amy_event e = amy_default_event();
@@ -31,6 +32,54 @@ static void snapshot(FILE *out) {
         const int16_t *pcm = amy_simple_fill_buffer();
         if (fwrite(pcm, sizeof(*pcm) * AMY_NCHANS * AMY_BLOCK_SIZE, 1, out) != 1) abort();
     }
+}
+
+static void pcm_note(int fast, int synth, float pitch, float vel, int preset) {
+    amy_event full = amy_default_event();
+    amy_event *e = fast ? vm_note_begin(synth, pitch, vel) : &full;
+    if (!fast) {
+        e->synth = synth;
+        e->midi_note = pitch;
+        e->velocity = vel;
+    }
+    if (preset >= 0) e->preset = preset;
+    if (fast) vm_note_submit(e);
+    else amy_add_event(e);
+}
+
+static void pcm_checks(int fast, FILE *out) {
+    for (int s = 2; s <= 4; ++s) {
+        char wire[48];
+        snprintf(wire, sizeof(wire), "i%div2uv0w7", s);
+        amy_add_message(wire);
+        snprintf(wire, sizeof(wire), "i%dv0p%d", s, SAMPLER_PRESET);
+        amy_add_message(wire);
+    }
+    for (int k = 0; k < 3; ++k) {
+        int16_t *pcm = pcm_load(SAMPLER_PRESET + k, 8192, SAMPLER_RATE, 1, 60, 0, 0);
+        assert(pcm);
+        for (int i = 0; i < 8192; ++i) pcm[i] = ((i * (k + 1)) % 128 - 64) * 80;
+    }
+    amy_simple_fill_buffer();
+    // Two slices share a pitch but get distinct voices. The following
+    // drum events must not inherit either slice's preset.
+    pcm_note(fast, 2, 60, .7f, SAMPLER_PRESET + 1);
+    pcm_note(fast, 2, 60, .6f, SAMPLER_PRESET + 2);
+    pcm_note(fast, 3, 58, .8f, -1);
+    pcm_note(fast, 3, 62, .6f, -1);
+    assert(amy_global.delta_qsize == 10);
+    snapshot(out);
+    pcm_note(fast, 3, AMY_UNSET_FLOAT, 0, -1);  // choke both open hats
+    pcm_note(fast, 4, 65, .5f, -1);
+    pcm_note(fast, 2, 60, 0, SAMPLER_PRESET + 2);
+    pcm_note(fast, 2, 60, .9f, SAMPLER_PRESET + 2);
+    assert(amy_global.delta_qsize == 10);
+    snapshot(out);
+    pcm_note(fast, 2, 60, 0, SAMPLER_PRESET + 1);
+    pcm_note(fast, 2, 60, 0, SAMPLER_PRESET + 2);
+    pcm_note(fast, 2, 55, .6f, SAMPLER_PRESET);
+    assert(amy_global.delta_qsize == 9);
+    snapshot(out);
 }
 
 int main(int argc, char **argv) {
@@ -72,6 +121,7 @@ int main(int argc, char **argv) {
         play(fast, 60, 0);
         snapshot(out);
     }
+    pcm_checks(fast, out);
     amy_stop();
     return fclose(out) != 0;
 }

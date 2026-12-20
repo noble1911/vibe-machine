@@ -1,4 +1,4 @@
-"""Exercise the two-run report with archived data and temporary V5 fixtures."""
+"""Exercise the two-run report with archived data and temporary fixtures."""
 import contextlib
 import csv
 import io
@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from perf_pair import GROUPS, read_runs, report
-from perf_report import validate_v6, weight_mean
+from perf_report import validate_v6, validate_v7, weight_mean
 
 
 DATA = Path(__file__).parent / "baselines"
@@ -91,6 +91,41 @@ class PerfPairTest(unittest.TestCase):
                        {"weight_mean": "11"}, {"ui_bursts_ms": "5.00"}, {"ui_frames": "0"}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 validate_v6(dict(row, **change), "test")
+
+    def test_v7_attack_types(self):
+        row = dict(scenario="mix", attack_blocks="3", attack_late="1", attack_max_us="100",
+                   rhythm_blocks="2", rhythm_late="0", rhythm_starts="4", rhythm_queued="6",
+                   pitched_blocks="1", pitched_late="1", pitched_starts="9", pitched_queued="66")
+        for key in ("mean_us", "dispatch_us", "apply_us", "render0_us"):
+            row["rhythm_" + key] = "10"
+            row["pitched_" + key] = "20"
+            row["attack_" + key] = "13.33"
+        validate_v7(row, "test")
+        for change in ({"rhythm_blocks": "3"}, {"pitched_late": "0"}, {"rhythm_starts": "1"},
+                       {"pitched_queued": "-1"}, {"rhythm_apply_us": "nan"}, {"pitched_mean_us": "19"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate_v7(dict(row, **change), "test")
+
+    def test_v7_report_against_v6(self):
+        # Put all starts in one subgroup to exercise the empty group too.
+        paths = []
+        for src in V6:
+            with src.open(newline="", encoding="utf-8-sig") as f:
+                rows = list(csv.DictReader(f))
+            for row in rows:
+                row.update(suite="7", pitched_starts=row["attack_blocks"], pitched_queued="0",
+                           rhythm_starts="0", rhythm_queued="0")
+                for k in ("blocks", "late", "mean_us", "dispatch_us", "apply_us", "render0_us"):
+                    row["pitched_" + k] = row["attack_" + k]
+                    row["rhythm_" + k] = "0"
+            paths.append(self.root / src.name)
+            with paths[-1].open("w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, rows[0].keys())
+                writer.writeheader()
+                writer.writerows(rows)
+        out = render(V6, paths)
+        self.assertIn("all_3d | pitched | 49 |", out)
+        self.assertNotIn("all_3d | rhythm |", out)
 
     def test_detects_changes_and_separates_one_off_noise(self):
         first = self.fixture(ui_cache_frames="0", ui_fps="4.00", p99_us="4010",

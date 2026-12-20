@@ -86,10 +86,23 @@ typedef struct {
 static Group groups[GROUPS];
 static uint32_t deadline;
 
+// Separate the chord steps in a mixed pattern from drum/shot starts.
+// Keep the original attack group for comparisons with earlier suites.
+typedef struct {
+    uint32_t n, late, starts, queued;
+    uint64_t total, dispatch, apply, render;
+} Attack;
+static Attack attacks[2];
+static uint32_t starts;
+static bool pitched;
+
 static void play_note(int synth, int note, float velocity) {
     note_flags |= velocity > 0 ? 1u : 2u;
-    if (velocity > 0) engine_note_on(synth, note, velocity);
-    else engine_note_off(synth, note);
+    if (velocity > 0) {
+        ++starts;
+        if (synth != SYNTH_DRUMS && synth != SYNTH_SHOTS) pitched = true;
+        engine_note_on(synth, note, velocity);
+    } else engine_note_off(synth, note);
 }
 
 // Shared samples avoid reading the user's library. A one-bar triangle on
@@ -212,13 +225,24 @@ static void count_group(uint32_t elapsed) {
     g->split += perf_timing.split - previous.split;
     g->render += perf_timing.render - previous.render;
     g->mixdown += perf_timing.mixdown - previous.mixdown;
+    if (starts) {
+        Attack *a = &attacks[pitched];
+        a->n++;
+        a->late += elapsed > deadline;
+        a->starts += starts;
+        a->queued += perf_timing.queued;
+        a->total += elapsed;
+        a->dispatch += perf_timing.dispatch - previous.dispatch;
+        a->apply += perf_timing.apply - previous.apply;
+        a->render += perf_timing.render - previous.render;
+    }
     previous = perf_timing;
 }
 
 void perf_block_done(uint32_t elapsed) {
     engine_block_done(elapsed);
     int n = __atomic_load_n(&remaining, __ATOMIC_ACQUIRE);
-    if (!n) { note_flags = 0; return; }
+    if (!n) { note_flags = starts = 0; pitched = false; return; }
     if (n == COUNT + 1) {
         stalls = engine_perf().stalls;
         gaps = audio_out_stats().late;
@@ -227,6 +251,7 @@ void perf_block_done(uint32_t elapsed) {
         perf_timing = (PerfTiming){0};
         previous = (PerfTiming){0};
         memset(groups, 0, sizeof(groups));
+        memset(attacks, 0, sizeof(attacks));
         edges = __atomic_load_n(&perf_dry_edges, __ATOMIC_RELAXED);
         dry_frames = __atomic_load_n(&perf_dry_frames, __ATOMIC_RELAXED);
         measure_start = svcGetSystemTick();
@@ -239,7 +264,8 @@ void perf_block_done(uint32_t elapsed) {
         }
     }
     last_note = note_flags != 0;
-    note_flags = 0;
+    note_flags = starts = 0;
+    pitched = false;
     if (n == 1) {
         measure_end = svcGetSystemTick();
         timing = perf_timing;
@@ -285,6 +311,11 @@ static const char *run(FILE *out, const char *path_for_display) {
         fprintf(out, "%s_dispatch_us,%s_apply_us,%s_late_dispatch_us,%s_late_apply_us,%s_late_render0_us,",
                 g, g, g, g, g);
         fprintf(out, "%s_weight0,%s_weight1,%s_late_weight0,%s_late_weight1,", g, g, g, g);
+    }
+    for (int i = 0; i < 2; ++i) {
+        const char *g = i ? "pitched" : "rhythm";
+        fprintf(out, "%s_blocks,%s_late,%s_starts,%s_queued,%s_mean_us,%s_dispatch_us,%s_apply_us,%s_render0_us,",
+                g, g, g, g, g, g, g, g);
     }
     fprintf(out, "ui_update_ms,ui_sync_ms,ui_left_ms,ui_right_ms,ui_bottom_ms,ui_submit_ms,ui_cache_frames,"
                  "ui_backdrop_ms,ui_scope_ms,ui_bursts_ms,ui_overlay_ms,reverb_us,core_report\n");
@@ -340,7 +371,7 @@ static const char *run(FILE *out, const char *path_for_display) {
         printf("%5.1f%%  %4lu over", p.w_total * 100, (unsigned long)p.w_over);
         if (late >= 0) printf(" %3d gaps", late);
         printf("\n");
-        fprintf(out, "6,%s,%s,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%lu,%d,%lu,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.5f,%d,%d,",
+        fprintf(out, "7,%s,%s,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%lu,%d,%lu,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.5f,%d,%d,",
             PLATFORM, cases[k].name, engine_sample_rate(), engine_block_frames(), engine_core1_limit(),
             engine_two_cores(), COUNT, budget, p.w_total * budget, us * ticks[COUNT / 2],
             us * ticks[COUNT * 95 / 100], us * ticks[COUNT * 99 / 100], us * ticks[COUNT - 1],
@@ -377,6 +408,13 @@ static const char *run(FILE *out, const char *path_for_display) {
             fprintf(out, "%lu,%lu,%lu,%lu,", (unsigned long)g->weight0, (unsigned long)g->weight1,
                     (unsigned long)g->late_weight0, (unsigned long)g->late_weight1);
         }
+        for (int i = 0; i < 2; ++i) {
+            const Attack *a = &attacks[i];
+            const double u = a->n ? us / a->n : 0;
+            fprintf(out, "%lu,%lu,%lu,%lu,%.2f,%.2f,%.2f,%.2f,", (unsigned long)a->n,
+                    (unsigned long)a->late, (unsigned long)a->starts, (unsigned long)a->queued,
+                    a->total * u, a->dispatch * u, a->apply * u, a->render * u);
+        }
 #ifdef __3DS__
         if (ui_frames) {
             double ms = us / (1000 * ui_frames);
@@ -404,7 +442,7 @@ int main(void) {
     char path[64];
     FILE *out = NULL;
     for (int i = 1; i < 1000; ++i) {
-        snprintf(path, sizeof(path), "sdmc:/3ds/vibe-perf/v6-%03d.csv", i);
+        snprintf(path, sizeof(path), "sdmc:/3ds/vibe-perf/v7-%03d.csv", i);
         struct stat st;
         if (stat(path, &st) == 0) continue;
         out = fopen(path, "w");

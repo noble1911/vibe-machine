@@ -32,7 +32,7 @@ bank: build/bank_probe build/bank_dual_probe
 	./build/bank_dual_probe fast build/bank-fast.raw
 	cmp build/bank-ref.raw build/bank-fast.raw
 
-build/bank_probe: bank_probe.c probe_platform.c ../source/amy_bank_note.h $(AMY_OBJ)
+build/bank_probe: bank_probe.c probe_platform.c ../source/amy_bank_note.h ../source/sampler.h $(AMY_OBJ)
 	$(CC) $(CFLAGS) -Wall -Wextra $(filter %.c %.o,$^) $(LIBS) -o $@
 
 build/sound_probe: sound_probe.c probe_platform.c ../source/sounds.c ../source/synthedit.c ../source/sampler.c ../source/music.c ../source/drums.c ../source/tables.c $(AMY_OBJ) ../source/drawwave.c | build/drums.bin
@@ -100,7 +100,7 @@ build/amy-dual-g/%.o: $(AMY_DUAL)/.ready
 	@mkdir -p $(dir $@)
 	$(CC) $(subst -I$(AMY),-I$(AMY_DUAL),$(CFLAGS)) -DVM_AMY_DUALCORE -w -c $(AMY_DUAL)/$*.c -o $@
 
-build/bank_dual_probe: bank_probe.c probe_platform.c ../source/amy_bank_note.h $(AMY_DUAL_OBJ)
+build/bank_dual_probe: bank_probe.c probe_platform.c ../source/amy_bank_note.h ../source/sampler.h $(AMY_DUAL_OBJ)
 	$(CC) $(subst -I$(AMY),-I$(AMY_DUAL),$(CFLAGS)) -DVM_AMY_DUALCORE -Wall -Wextra $(filter %.c %.o,$^) $(LIBS) -o $@
 
 build/dual_probe: dual_probe.c probe_platform.c ../source/amy_split.c ../source/mixer.c ../source/shots.c ../source/sounds.c ../source/tables.c ../source/synthedit.c ../source/sampler.c ../source/music.c $(AMY_DUAL_OBJ)

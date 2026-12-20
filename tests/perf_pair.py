@@ -1,10 +1,10 @@
-"""Compare two complete runs per build from the same 3DS or emulator (V3 to V6)."""
+"""Compare two complete runs per build from the same 3DS or emulator (V3 to V7)."""
 import argparse
 import csv
 import math
 from pathlib import Path
 
-from perf_report import COMMON, CONFIG, EFFECTS, GROUPS, LAYERS, VISUAL, load, weight_mean
+from perf_report import ATTACKS, COMMON, CONFIG, EFFECTS, GROUPS, LAYERS, SUITES, VISUAL, load, weight_mean
 
 
 CASES = COMMON + EFFECTS + VISUAL
@@ -17,8 +17,8 @@ def read_runs(paths):
     for i, path in enumerate(paths):
         rows = load(path, verbose=False)
         first = next(iter(rows.values()))
-        if first["platform"] != "3ds" or first["suite"] not in ("3", "4", "5", "6"):
-            raise ValueError(f"{path} requires a V3 to V6 capture from a 3DS or emulator")
+        if first["platform"] != "3ds" or first["suite"] not in SUITES[2:]:
+            raise ValueError(f"{path} requires a V3 to V7 capture from a 3DS or emulator")
         missing = [name for name in CASES if name not in rows]
         if missing:
             raise ValueError(f"{path} incomplete, missing " + ", ".join(missing))
@@ -41,6 +41,12 @@ def read_runs(paths):
             fields = ["level", "p99_us", "ui_fps"]
             if name in VISUAL and int(row["ui_frames"]) and first["suite"] != "3":
                 fields.append("ui_bottom_ms")
+            if int(first["suite"]) >= 7 and labelled and int(labelled[name]["suite"]) >= 7:
+                for g in ATTACKS:
+                    for field in ("blocks", "starts"):
+                        key = f"{g}_{field}"
+                        if row[key] != labelled[name][key]:
+                            raise ValueError(f"{path} {name} differs in {key}")
             if first["suite"] != "3":
                 for group in GROUPS:
                     key = group + "_blocks"
@@ -137,7 +143,7 @@ def report(baseline, current):
                                  for key in ("_late", "_mean_us", "_events_us") for group in (old, new)),
                       values(new, name, g + "_dispatch_us"), values(new, name, g + "_apply_us"))
 
-    if new[0]["idle"]["suite"] in ("5", "6") and after:
+    if int(new[0]["idle"]["suite"]) >= 5 and after:
         print("\n## Current stage means for late blocks only\n")
         table("Scenario", "Group", "Late blocks", "Dispatch", "Apply", "Core 0 render")
         table("---", "---", "---:", "---:", "---:", "---:")
@@ -149,6 +155,19 @@ def report(baseline, current):
                           *(values(new, name, late + key, require=late)
                             for key in ("_dispatch_us", "_apply_us", "_render0_us")))
 
+    if int(new[0]["idle"]["suite"]) >= 7:
+        print("\n## Current attack blocks by type\n")
+        print("Starts and queued AMY deltas are means per block. Times in us.\n")
+        table("Scenario", "Group", "Blocks", "Late", "Starts", "Queued", "Mean", "Dispatch", "Apply", "Render 0")
+        table("---", "---", *(["---:"] * 8))
+        for name in CASES:
+            for g in ATTACKS:
+                n = int(new[0][name][g + "_blocks"])
+                if n:
+                    table(name, g, str(n), values(new, name, g + "_late"),
+                          *(pair(new, lambda r: f"{int(r[name][g + k]) / n:.2f}") for k in ("_starts", "_queued")),
+                          *(values(new, name, g + k) for k in ("_mean_us", "_dispatch_us", "_apply_us", "_render0_us")))
+
     print("\n## Display\n")
     table("Scene", "Old FPS", "New FPS", "Old bottom ms", "New bottom ms", "New cached frames")
     table("---", "---:", "---:", "---:", "---:", "---:")
@@ -158,7 +177,7 @@ def report(baseline, current):
         table(name, values(old, name, "ui_fps"), values(new, name, "ui_fps"),
               *(values(group, name, "ui_bottom_ms", require="ui_frames") for group in (old, new)), cache)
 
-    if new[0]["idle"]["suite"] == "6":
+    if int(new[0]["idle"]["suite"]) >= 6:
         print("\n## Current top screen in ms per frame across both views\n")
         table("Scene", *LAYERS)
         table("---", *(["---:"] * len(LAYERS)))
@@ -197,7 +216,7 @@ def checks(paths, runs):
         findings.append("Minimum observed queue depth fell")
     # A falling total can hide a rise on note starts. read_runs checks
     # that block counts per group agree before comparing these counts.
-    counts = ("over_budget",) + tuple(g + "_late" for g in GROUPS)
+    counts = ("over_budget",) + tuple(g + "_late" for g in GROUPS + ATTACKS)
     for key in counts + ("mean_us", "p99_us", "ui_fps", "ui_bottom_ms"):
         worse = []
         scenarios = VISUAL if key.startswith("ui_") else CASES

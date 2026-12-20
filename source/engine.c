@@ -348,6 +348,15 @@ static void drum_hit(int note, float velocity) {
     const int lane = drum_lane_of_note(note);
     if (lane < 0) return;
     amy_enter();
+#if defined(__3DS__) || defined(VM_PERF)
+    if (s_audio_inside) {
+        if (lane == DRUM_LANE_HAT)
+            vm_note_submit(vm_note_begin(DRUM_SYNTH0 + DRUM_LANE_OPEN, AMY_UNSET_FLOAT, 0.0f));
+        vm_note_submit(vm_note_begin(DRUM_SYNTH0 + lane, s_lane_note[lane], velocity * s_lane_gain[lane]));
+        amy_leave();
+        return;
+    }
+#endif
     if (lane == DRUM_LANE_HAT) {  // the closed hat chokes the open one
         amy_event c = amy_default_event();
         c.synth = (uint8_t)(DRUM_SYNTH0 + DRUM_LANE_OPEN);
@@ -472,8 +481,10 @@ static void part_note(int synth, int note, float velocity) {
 #if defined(__3DS__) || defined(VM_PERF)
         const int part = synth - part_synth(0);
         if (s_audio_inside && action == LEGATO_NORMAL && part >= 0 && part < PARTS &&
-            sound_get(s_part_sound[part])->kind == SOUND_BANK) {
-            vm_bank_note((uint8_t)synth, note, velocity);
+            (s_part_sampler[part] || sound_get(s_part_sound[part])->kind == SOUND_BANK)) {
+            amy_event *e = vm_note_begin((uint8_t)synth, note, velocity);
+            if (s_part_sampler[part]) sampler_note(e, synth, note);
+            vm_note_submit(e);
             amy_leave();
             return;
         }
@@ -907,6 +918,7 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
     dx7_bright_tick();
     s_audio_inside = false;
 #ifdef VM_PERF2
+    perf_timing.queued = amy_global.delta_qsize;
     const uint64_t apply_start = svcGetSystemTick();
 #endif
     amy_execute_deltas();

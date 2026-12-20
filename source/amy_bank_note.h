@@ -1,6 +1,5 @@
-// Plain JUNO and DX7 notes from the sequencer, under the engine's render
-// lock. No MIDI output or parameter changes. All other events go through
-// amy_add_event. See tests/bank_probe.c before changing the pinned AMY.
+// Sequenced bank, sampler and drum notes under the engine's render lock.
+// See tests/bank_probe.c before changing the pinned AMY.
 #pragma once
 
 #include "amy.h"
@@ -10,53 +9,61 @@
 extern uint16_t *voice_to_base_osc;
 extern uint8_t patches_voices_for_event(amy_event *e, uint16_t voices[]);
 
-static inline void vm_bank_note(uint8_t instrument, int pitch, float velocity) {
-    if (instrument_get_flags(instrument) & SYNTH_FLAGS_NOTES_VIA_MIDI) {
-        amy_event full = amy_default_event();
-        full.synth = instrument;
-        full.midi_note = pitch;
-        full.velocity = velocity;
-        amy_add_event(&full);
-        return;
-    }
-    // The audio thread is the sole caller. Only time, synth, note and
-    // velocity change for these pitched events. Keep the large envelope
-    // and coefficient arrays at their initial defaults between notes.
+// Only the audio thread uses this scratch event. Submit it before starting
+// another one. The caller may set a sampler preset and adjust the pitch.
+static inline amy_event *vm_note_begin(uint8_t instrument, float pitch, float velocity) {
     static amy_event event;
     static bool initialized;
     if (!initialized) {
         amy_clear_event(&event);
         initialized = true;
     }
-    amy_event *e = &event;
-    e->synth = instrument;
-    e->midi_note = pitch;
-    e->velocity = velocity;
+    event.synth = instrument;
+    event.midi_note = pitch;
+    event.velocity = velocity;
+    AMY_UNSET(event.preset);
+    return &event;
+}
+
+static inline void vm_note_submit(amy_event *e) {
+    if (instrument_get_flags(e->synth) & SYNTH_FLAGS_NOTES_VIA_MIDI) {
+        amy_event full = *e;
+        AMY_UNSET(full.time);
+        amy_add_event(&full);
+        return;
+    }
     e->time = amy_sysclock() + amy_global.latency_ms;
     if (AMY_IS_UNSET(e->time)) e->time++;
     uint16_t voices[MAX_VOICES_PER_INSTRUMENT];
-    if (!patches_voices_for_event(e, voices)) return;
+    const int count = patches_voices_for_event(e, voices);
+    if (!count) return;
 
-    // A pitched note, including a release, selects exactly one voice.
-    // All of its oscillators get pitch then velocity at the same time.
-    // Walk the sorted queue once per note instead of once per parameter
-    // per oscillator. Insert after existing ties, before any future event.
-    const uint16_t first = voice_to_base_osc[voices[0]];
-    if (AMY_IS_UNSET(first)) return;
+    // Preserve amy_event_to_deltas_queue order on every oscillator.
+    // A closed hat can release multiple open-hat voices with velocity
+    // alone. A sampler slice includes the preset even on release.
+    struct delta changes[3];
+    int n = 0;
+    if (AMY_IS_SET(e->preset))
+        changes[n++] = (struct delta){.time = e->time, .param = PRESET, .data.i = e->preset};
+    if (AMY_IS_SET(e->midi_note))
+        changes[n++] = (struct delta){.time = e->time, .param = MIDI_NOTE, .data.f = e->midi_note};
+    changes[n++] = (struct delta){.time = e->time, .param = VELOCITY, .data.f = e->velocity};
     amy_grab_lock();
     struct delta **link = &amy_global.delta_queue;
     while (*link && AMY_TIME_GEQ(e->time, (*link)->time)) link = &(*link)->next;
-    for (uint16_t osc = first; osc < AMY_OSCS && osc_to_voice[osc] == voices[0]; ++osc) {
-        struct delta d = {.time = e->time, .osc = osc, .param = MIDI_NOTE, .data.f = e->midi_note};
-        for (int i = 0; i < 2; ++i) {
-            struct delta *item = delta_get(&d);
-            if (!item) break;
-            item->next = *link;
-            *link = item;
-            link = &item->next;
-            ++amy_global.delta_qsize;
-            d.param = VELOCITY;
-            d.data.f = e->velocity;
+    for (int v = 0; v < count; ++v) {
+        const uint16_t first = voice_to_base_osc[voices[v]];
+        if (AMY_IS_UNSET(first)) continue;
+        for (uint16_t osc = first; osc < AMY_OSCS && osc_to_voice[osc] == voices[v]; ++osc) {
+            for (int i = 0; i < n; ++i) {
+                changes[i].osc = osc;
+                struct delta *item = delta_get(&changes[i]);
+                if (!item) continue;
+                item->next = *link;
+                *link = item;
+                link = &item->next;
+                ++amy_global.delta_qsize;
+            }
         }
     }
     amy_release_lock();
