@@ -35,7 +35,25 @@ void vm_amy_advance_time(void);/' "$f" > "$DST/.amy.h.new"
         # In play_delta each item changes just one parameter. Pitch and
         # velocity dominate chord bursts. Skip the unrelated patch and FX
         # checks between their handlers, keeping both handlers unchanged.
-        sed -e '/^    if(d->param == WAVE) {/i\
+        # A chained oscillator can already have rendered into its parent's
+        # buffer. render_osc_wave would leave a fresh scratch buffer empty.
+        # Keep the call when a render hook might replace that empty block.
+        # For a fixed centre pan the two gains are identical, with no
+        # ramp. Keep AMY's gain conversion and fixed-point rounding.
+        sed -e '/^            uint16_t bus = synth\[osc\]->bus;/i\
+            if (synth[osc]->render_clock == amy_global.total_samples \&\& !amy_global.config.amy_external_render_hook) continue;' \
+            -e '/^        float lgain_start = lgain_of_pan(pan_start) \* level;/i\
+        if (pan_start == 0.5f \&\& pan_end == 0.5f) {\
+            const SAMPLE gain = F2S(lgain_of_pan(0.5f) * level);\
+            for (uint16_t i = 0; i < AMY_BLOCK_SIZE; ++i) {\
+                const SAMPLE scaled = MUL8_SS(gain, mono_src[i]);\
+                stereo_dest[i] += scaled;\
+                stereo_dest[AMY_BLOCK_SIZE + i] += scaled;\
+            }\
+            AMY_PROFILE_STOP(MIX_WITH_PAN)\
+            return;\
+        }' \
+            -e '/^    if(d->param == WAVE) {/i\
     else if (d->param != VELOCITY) {  // VM: other parameters' \
             -e '/^    if(d->param == VELOCITY) {/i\
     }  // VM: end other parameters' \
@@ -75,6 +93,8 @@ PIPE
              /VM: other parameters/ { start=NR }
              /VM: end other parameters/ { stop=NR }
              END { exit !(pitch && start > pitch && stop > start) }' "$DST/.amy.c.new" &&
+            grep -q 'render_clock == amy_global.total_samples && !amy_global.config.amy_external_render_hook' "$DST/.amy.c.new" &&
+            grep -q 'const SAMPLE scaled = MUL8_SS(gain, mono_src\[i\]);' "$DST/.amy.c.new" &&
             grep -q '!vm_amy_pipeline \&\& i < AMY_BLOCK_SIZE' "$DST/.amy.c.new" && grep -q 'if (!vm_amy_pipeline) amy_global.total_blocks++;' "$DST/.amy.c.new" &&
             grep -q 'vm_written |= 1u << bus' "$DST/.amy.c.new" && grep -q 'vm_worker_buses = vm_written' "$DST/.amy.c.new" &&
             grep -q 'for (int bus = vm_amy_mix_from; bus <= amy_global.highest_bus' "$DST/.amy.c.new" ||
