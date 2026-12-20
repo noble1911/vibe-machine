@@ -123,6 +123,23 @@ def event_report(rows):
                 print(f"{name:13}" + "".join(f" {float(rows[name]['ui_' + k + '_ms']):8.2f}" for k in UI))
 
 
+def totals(label, rows):
+    def count(key):
+        return sum(int(row[key]) for row in rows.values())
+
+    print(f"{label} over budget {count('over_budget'):,} of {count('blocks'):,} blocks, "
+          f"{count('worker_stalls'):,} worker stalls")
+    first = next(iter(rows.values()))
+    if first["suite"] == "4":
+        print("  Late blocks by group   " + "   ".join(
+            f"{g} {count(g + '_late'):,}/{count(g + '_blocks'):,}" for g in GROUPS))
+    if first["platform"] == "3ds" and first["suite"] != "1":
+        ready = min(int(r["min_ready"]) for r in rows.values())
+        print(f"  Empty queue observed on {count('dry_callbacks'):,}/{count('callbacks'):,} callbacks "
+              f"and {count('pre_empty'):,}/{count('pre_checks'):,} refill checks. "
+              f"Minimum ready buffers {ready}.")
+
+
 def report(current, baseline=None):
     first = next(iter(current.values()))
     detailed = first["suite"] != "1"
@@ -137,6 +154,13 @@ def report(current, baseline=None):
             raise ValueError("Run coverage differs")
         if not set(current).intersection(baseline):
             raise ValueError("No common workloads")
+        shared = current.keys() & baseline.keys()
+        if set(current) != set(baseline):
+            print("Totals cover shared scenarios only.")
+        totals("Baseline", {name: baseline[name] for name in shared})
+        totals("Current", {name: current[name] for name in shared})
+    else:
+        totals("Current", current)
     print("scenario       mean us    p95 us    p99 us    max us  late   dry  stalls" +
           ("   mean change" if baseline else ""))
     for name, row in current.items():

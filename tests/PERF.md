@@ -1,4 +1,4 @@
-# Vibe Perf V3
+# Vibe Perf V4
 
 ## Audio warning in older builds
 
@@ -10,26 +10,37 @@ comparing visual tests because drawing the warning itself adds work.
 
 ## Run on the console
 
-1. Open **Vibe Perf V3** in Homebrew Launcher. Leave the lid open and the volume low. The executable is `/3ds/Vibe-Perf-V3.3dsx` and uses the usual `/3ds/dspfirm.cdc`.
+1. Open **Vibe Perf V4** in Homebrew Launcher. Leave the lid open and the volume low. The executable is `/3ds/Vibe-Perf-V4.3dsx` and uses the usual `/3ds/dspfirm.cdc`.
 2. Allow about four minutes for 29 tests. The first 23 show a static progress card. The last six draw both screens automatically. Leave the 3D slider down if preferred. The two-eye tests submit both views regardless of slider setting.
-3. Wait for **Finished** and press **START**. During a run START stops early and preserves completed rows. A second run on the same console helps identify noise.
-4. Retrieve `/3ds/vibe-perf/v3-001.csv` and subsequent numbered files. V3 leaves previous CSVs in place. Record console model and build alongside the CSV. The console and Azahar both report platform `3ds`.
+3. Wait for **Finished** and press **START**. During a run START stops early and preserves completed rows. Repeat once on the same console. Note any audible breakup and the test name.
+4. Retrieve `/3ds/vibe-perf/v4-001.csv` and `v4-002.csv` or the next numbered files. V4 leaves previous CSVs in place. Record console model and build alongside the CSV. The console and Azahar both report platform `3ds`. Keep their results separate.
 
 The harness never starts the song manager, loads projects or saves to the music library. It uses the built-in 808 kit and generated test audio. The app requests the same 65% allowance for core 1 and keeps adaptive oscillator balancing enabled. The CSV ends with the system's response and worker selection.
 
 ## Build and analyse
 
-From the synths-beta worktree with devkitPro installed, run these commands.
+From the project root on `perf/3ds-v4` with devkitPro installed, run these commands.
 
 ```sh
 make -C tests perf-3ds
 make -C tests perf
-python tests/perf_report.py v3-001.csv
-python tests/perf_report.py v3-002.csv --baseline v3-001.csv
-python tests/perf_report.py v3-001.csv --baseline tests/baselines/2026-12-14-3ds-v2/v2-001.csv
+python tests/perf_report.py v4-001.csv
+python tests/perf_report.py v4-002.csv --baseline v4-001.csv
+python tests/perf_report.py v4-001.csv --baseline tests/baselines/2026-12-20-3ds-v3.1/v3-003.csv
+python tests/perf_report.py v4-002.csv --baseline tests/baselines/2026-12-20-3ds-v3.1/v3-004.csv
 ```
 
-The console output is `tests/build/perf3/vibe-perf.3dsx`. The host target runs 23 cases without graphics and writes `tests/build/perf3/host.csv`. Archive it before rerunning. This native sink drains as fast as possible, with no simulated DSP queue, device CPU quotas or realistic display scheduling. Compare host runs to host runs. Treat emulator measurements as functional checks. Compare the same hardware against both [V2 runs](baselines/2026-12-14-3ds-v2/README.md). The V2 binary was built at the original performance baseline. V3 preserves all 29 scores and adds one clock read per submitted buffer.
+The console output is `tests/build/perf4/vibe-perf.3dsx`. The host target runs 23 cases without graphics and writes `tests/build/perf4/host.csv`. Archive it before rerunning. This native sink drains as fast as possible, with no simulated DSP queue, device CPU quotas or realistic display scheduling. Compare host runs to host runs. Treat emulator measurements as functional checks.
+
+## V4 experiments
+
+All 29 console scenarios, the rate, the buffer sizes and the CPU request match [V3.1](baselines/2026-12-20-3ds-v3.1/README.md). The probes add some overhead. Compare both runs before attributing small differences to a change. See the [V4 preflight checks](baselines/2026-12-20-host-v4/README.md) for the build identifier and desktop results.
+
+- Each triple-synth scenario missed 25 deadlines in each V3.1 run. V4 queues plain bank notes in one pass per note. Compare `juno_three` and `dx7_three` p99, late counts and `events_us`. A block with a note start counts as `attack` even with simultaneous releases. The other groups are releases alone, the first event-free block immediately after either kind (`follow`), and all remaining blocks (`steady`). Check waits in the follow group because rendering is pipelined.
+- V4 reuses the weighted oscillator count, skips empty worker jobs and merges only buses used by the worker. Check `split_us`, `wait_us` and `merge_us` in idle, single notes and full mixes.
+- SWEEP reuses filter coefficients and writes the output to history in spans when fully engaged alone. Compare `sweep` against `mix_shots`, then check `mix_fx` and `mix_all`. The `reverb_us` timer measures the unmodified reverb routine inside `mixdown_us`. It includes zero-cost blocks in its average.
+- The renderer reuses circle geometry and text layout for shadows. Compare submitted FPS and p99 audio cost in all six visual tests. `ui_update_ms`, `ui_sync_ms`, `ui_left_ms`, `ui_right_ms`, `ui_bottom_ms` and `ui_submit_ms` are wall time per submitted frame, including interruptions for audio. Sync includes waiting for the previous frame. A slow section can reflect scheduling as well as drawing cost.
+- Check the queue observations, worker stalls, level and audible behaviour before accepting any performance gain. A late block can be absorbed by the buffered audio.
 
 ## V3 mixer experiment
 
@@ -46,7 +57,7 @@ Every case runs at 120 BPM and 32,728 Hz. Each 128-frame block has 3.911 ms. The
 
 - V1 controls include an empty running pattern, drums, four overlapping SHOTS, four tape tracks and a three-note sampler chord held across an eight-second take. The Juno and DX7 cases progress from one note to three parts playing chords every beat. Juno uses patches 10, 0 and 10. DX7 uses 128, 142 and 128.
 - `mix` combines two notes per part on Juno, DX7 and sampler with drums. `mix_shots` adds SHOTS. `mix_fx` adds drive, tone, echo, reverb and sweep together. `mix_all` adds four tape tracks.
-- V2 and V3 use `mix_shots` as the control. `no_sends` zeros strip sends while returns remain at zero. `drive` and `crush` set one strip control to 0.4 on every strip. `tone` sets each strip to 0.65. `echo` and `reverb` set one return to 0.15 and 0.25 respectively. `sweep` automates only the master sweep. `dry_repeat` repeats the control after those tests to expose drift. Crush is a separate test and was never in the combined FX case.
+- V2 through V4 use `mix_shots` as the control. `no_sends` zeros strip sends while returns remain at zero. `drive` and `crush` set one strip control to 0.4 on every strip. `tone` sets each strip to 0.65. `echo` and `reverb` set one return to 0.15 and 0.25 respectively. `sweep` automates only the master sweep. `dry_repeat` repeats the control after those tests to expose drift. Crush is a separate test and was never in the combined FX case.
 - On 3DS, `dry_ui`, `fx_ui` and `all_ui` replay the dry, effects and tape mixes using the real scope, animated top scene, note bursts and MIX page. The corresponding `_3d` tests add the right-eye draw. These exercise rendering with scripted state. They exclude user input, project saves, SD streaming and other app pages.
 
 ## Reading the CSV
