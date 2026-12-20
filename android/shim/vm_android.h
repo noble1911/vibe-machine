@@ -18,6 +18,7 @@ bool gfx_android_ready(void);
 void gfx_android_size(int *w, int *h);
 void gfx_android_set_screens(VmScreenRect top, VmScreenRect bottom);
 void gfx_android_begin_phone(float k);  // the whole window, k pixels to the unit (android/phone)
+void gfx_android_stretch(float x, float y, float sx, float sy);  // reset with (0,0,1,1)
 void gfx_android_view(float x, float y, float k);  // ...with its origin moved to (x, y) and scaled by k, until begin_phone
 void gfx_android_clip(float x, float y, float w, float h);  // ...only inside this box, until...
 void gfx_android_unclip(void);

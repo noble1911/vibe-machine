@@ -20,7 +20,7 @@ jobs:
         with:
           submodules: recursive
       - name: Sound and FX probes
-        run: make -C tests
+        run: make -C tests all radio
 
   build:
     runs-on: ubuntu-latest

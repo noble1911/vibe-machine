@@ -32,7 +32,7 @@ typedef struct {
     float macro_default[SOUND_MACROS];  // 0..1
 } Sound;
 
-int sound_count(void);
+int sound_count(void);  // (the 3DS leaves the last one, MY SYNTHS, out: what it costs there isn't known yet)
 const Sound *sound_get(int index);
 
 // Wire command that sets macro m of sound `index`, playing on AMY synth
@@ -46,6 +46,13 @@ int sound_sampler_index(void);
 // SAMPLER's place, and SAMPLE, a part's own, here. Files from then still say
 // so (storage.c, presets.c), so the next new sound can't have this number.
 #define SOUND_OLD_SAMPLE 20
+// MY SYNTHS: each part plays its own crew of creatures (crew.h), which
+// crewplay.c does, not AMY. It's number 20 here and 21 in the files.
+#define SOUND_CREW 20
+#define SOUND_CREW_FILE 21
+int sound_crew_index(void);
+static inline int sound_to_file(int sound) { return sound == SOUND_CREW ? SOUND_CREW_FILE : sound; }
+static inline int sound_from_file(int n) { return n == SOUND_CREW_FILE ? SOUND_CREW : n == SOUND_OLD_SAMPLE ? SOUND_SAMPLER : n; }
 // The SYNTH page shows the sounds in pages of SOUNDS_PER_PAGE tiles.
 #define SOUNDS_PER_PAGE 11
 
@@ -60,6 +67,16 @@ int sound_draw_index(void);
 // Where the EDIT page's controls start for a sound: its own envelope,
 // filter and so on, as designed.
 void sound_edit_defaults(int index, float out[ED_PARAMS]);
+
+// Single pitch oscillator patches can slide without restarting their envelopes.
+// AMY tracks the original MIDI key until the last target is released.
+typedef struct {
+    bool enabled, held;
+    int original, target;
+} SoundLegato;
+bool sound_legato_enabled(int sound, const SynthEdit *edit);
+typedef enum { LEGATO_NORMAL, LEGATO_PITCH, LEGATO_SKIP } LegatoAction;
+LegatoAction sound_legato_event(SoundLegato *state, int *note, bool on);
 
 // The edit's structure: what needs the patch reloaded to change (voice
 // count, the extra LFO oscillator, unison). Two edits with the same key can

@@ -25,6 +25,25 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
 - The DSP mixes 24 hardware channels. Plain sample playback (drums, tape)
   should eventually use extra ndsp channels instead of CPU.
 
+## Hardware performance baseline (14 December 2026)
+
+Start with [the original-console runs](tests/baselines/2026-12-14-3ds-v2/README.md),
+[the code review](tests/AUDIO_REVIEW_V2.md) and [reproduction steps](tests/PERF.md).
+Build with `make -C tests perf-3ds`. The standalone V3 harness uses production
+audio code and the MIX renderer. Its timing probes are excluded from normal
+builds. Keep core 1 at 65% when comparing. The dry, FX and full MIX page tests
+averaged 12.4, 3.49 and 1.4 submitted frames/s respectively. No empty queue
+was observed in either run. The old staggered gap counter can overcount.
+Drive added 574 us/block across all strips. The full mix nearly consumes
+the 3.911 ms budget once submission and metering are included. Prioritise
+measuring those paths before changing the synth. Keep emulator and host
+results separate from hardware. V1 and V2 CSVs are under tests/baselines/.
+V3 tests fixed-point drive and batching of held crush samples with the same
+score. It separates DSP flush from queue handoff. The [two V3 runs](tests/baselines/2026-12-14-3ds-v3/README.md)
+cut the added drive and crush costs by 68% and 80%. Full MIX rose to 3.83
+FPS. Triple Juno and DX7 still missed 25 deadlines per run each. V2 and V3
+drew a false firmware alert during graphics tests, fixed in V3.1.
+
 ## Threading rules
 
 - `engine.c` is the **only** file that calls AMY. Everything goes through
@@ -33,7 +52,7 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
   than the UI. Never block it on the UI, the filesystem or the network.
 - ndsp's callback only signals an event; the refill happens on our thread.
 - The sequencer clock (`seq_advance`) runs on the audio thread once per AMY
-  block (128 samples, ~2.9 ms), so steps follow the sample clock. It must
+  block (128 samples, ~3.91 ms on 3DS), so steps follow the sample clock. It must
   never call into UI code; the UI polls `seq_status()` / `seq_snapshot()`
   once per frame instead.
 
@@ -66,10 +85,16 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
   `make -C tests`: the probe fails if a sound is silent or a macro has no
   audible effect. AMY evaluates `mod0`/`mod1` once per block, so use
   `ALGO` operators (not mod-source FM) for audio-rate FM.
-- `fx.c`, `punch.c`, `tape.c`, `dice.c`, `grooves.c`, `storage.c`, `sampler.c`, `shots.c`, `wav.c`, `click.c`, `mixes.c` and `seq.c`
+- `fx.c`, `punch.c`, `tape.c`, `dice.c`, `grooves.c`, `storage.c`, `sampler.c`, `shots.c`, `wav.c`, `click.c`, `mixes.c`, `crew.c`, `crewplay.c`, `crewmorph.c` and `seq.c`
   must keep building on a PC (seq.c switches its lock on `__3DS__`):
   `make -C tests` runs probes for all of them. Timing changes to the
   sequencer must keep `tests/seq_probe` passing.
+- MY SYNTHS (`crew.c`, `crewstock.c`, `crewplay.c`, `crewmorph.c`; `tests/crew_probe`) isn't
+  AMY's: `crewplay_mix()` adds it to the part's bus in `engine_render_block()`.
+  One rule: what goes IN comes OUT changed, and a creature touches only what its
+  OUT is wired to. It's sound 20 in memory and 21 in files. `sound_count()`
+  hides it on the 3DS until its cost is measured there and it has a screen.
+  Its phone UI is `crewdraw.c` and `page_studio.c`.
 - `docs/TUTORIAL.md` is the user guide and `README.md` the overview: when
   a control, label or page changes, update them in the same commit.
   Screenshots in `docs/images/` come from `make DEMO=1` runs in Azahar.
@@ -90,3 +115,18 @@ uploads `vibe-machine.3dsx` as an artifact; `v*` tags publish a release.
   scene at a step, for screenshots.
 - Original visual design only: no copying another product's graphics,
   characters or names.
+
+## Radio and sample fitting (v0.5.2-beta)
+
+- See README for both UI paths. `source/radio.c` owns exclusive playback.
+  `source/radio_stream.c` decodes on a worker. Android adds MediaCodec for
+  the two AAC feeds. The shared list in `romfs/radio.txt` uses direct HTTP
+  MP3. Check candidates with `make -C tests radio STATIONS=http://host/path`.
+- Keep the 16,364 Hz history in source frames. The 3DS and Android output
+  rates differ. History advances only for PCM handed to playback.
+- FIT renders the current trim via `sampler_stretch` in `source/sampler.c`.
+  Preview uses a temporary clip and Apply commits through core.c. Keep WSOLA
+  and network work off the synth audio path.
+- `make -C tests all radio` checks duration, pitch, wrap and rate conversion.
+  On device, switch stations, grab eight seconds, preview, cancel, apply,
+  then load that part onto SHOTS.

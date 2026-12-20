@@ -3,32 +3,84 @@
 
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
+#include "mascot.h"
+#include "vm_android.h"
 #include "motif.h"
 #include "phone.h"
 #include "shapes.h"
 #include "ui.h"
 
-// Each track's hop: off the ground on every new note, squashed as it lands.
-static struct {
-    float last, y, v, squash;
-} s_hop[TRACKS];
+// A hop is measured in body radii. Only the face and body move, never the controls.
+typedef struct {
+    float last, y, v, squash, pulse, lag, angle, shimmy;
+    int sound, age;
+} Hop;
+static Hop s_hop[TRACKS];
+static int s_soloist = -1;
+static unsigned s_glance;
 
 void creatures_step(void) {
+    const unsigned attacks = engine_take_attacks();
+    float strongest = 0;
     for (int k = 0; k < TRACKS; k++) {
-        const float m = g_app.mix_meter[k], rise = m - s_hop[k].last;
-        s_hop[k].last = m;
-        if (rise > 0.05f && s_hop[k].y < 0.2f) s_hop[k].v = 0.12f + 0.08f * m;
-        s_hop[k].squash *= 0.8f;
-        if (s_hop[k].y <= 0 && s_hop[k].v <= 0) continue;
-        s_hop[k].y += s_hop[k].v;
-        s_hop[k].v -= 0.028f;
-        if (s_hop[k].y <= 0) s_hop[k].y = s_hop[k].v = 0, s_hop[k].squash = 1;
+        Hop *h = &s_hop[k];
+        const int sound = track_sound(k);
+        if (h->sound != sound) *h = (Hop){.sound = sound, .age = 100};
+        const char *name = sound < 0 ? "" : sound_get(sound)->name;
+        const bool bass = !strcmp(name, "BOOM") || !strcmp(name, "REESE");
+        const bool pad = !strcmp(name, "STRINGS") || !strcmp(name, "BREEZE");
+        const bool pluck = !strcmp(name, "PLUCK") || !strcmp(name, "MALLET");
+        const bool chip = !strcmp(name, "CHIP");
+        const bool bell = !strcmp(name, "BELL");
+        const bool piano = !strcmp(name, "E.PIANO");
+        const bool short_hit = k == DRUMS || chip;
+        const float m = fminf(1, g_app.mix_meter[k]), rise = m - h->last;
+        const bool hit = (attacks >> k) & 1u;
+        h->last = m;
+        h->squash *= 0.72f;
+        h->pulse *= 0.74f;
+        if (h->age < 1000) h->age++;
+        if (hit || (rise > 0.09f && h->age > 5)) {
+            h->age = 0;
+            h->pulse = 1;
+            const float kick = short_hit ? 0.15f : bass ? 0.11f : pad ? 0.07f :
+                               pluck ? 0.20f : k == SHOTS ? 0.22f : bell ? 0.10f : piano ? 0.085f : 0.15f;
+            // A rapid second attack can interrupt a descent without stacking jumps.
+            if (h->y < 0.12f) h->v = kick * (0.84f + 0.24f * m);
+            else if (h->v < 0) h->v *= 0.45f;
+            if (m > strongest && g_tick - s_glance > 48) {
+                strongest = m;
+                s_soloist = k;
+            }
+        }
+        const float before = h->y;
+        h->y += h->v;
+        h->v -= short_hit ? 0.055f : pad ? 0.010f : pluck ? 0.037f : bass ? 0.036f : 0.029f;
+        if (h->y <= 0) {
+            if (before > 0) h->squash = bass ? 1.0f : pad ? 0.28f : 0.72f;
+            h->y = h->v = 0;
+        }
+        h->lag = h->lag * 0.56f + (h->y - before) * 0.36f;
+        h->angle = sinf(g_tick * 0.05f + k) * 0.12f;
+        if (chip) h->angle = h->pulse > 0.35f ? 0.18f : -0.08f;
+        if (pad) h->angle *= 0.5f;
+        h->shimmy = 0;
+        if (bell && h->age < 75) h->shimmy = 0.26f * sinf(h->age * 0.36f) * expf(-h->age * 0.065f);
+        else if (bass) h->shimmy = m * 0.065f * sinf(g_tick * 1.3f);
+        else if (k < PARTS && !strcmp(name, "SUPERSAW")) {
+            const float spread = k == g_app.part ? g_app.macro[0] : g_app.parts[k].macro[0];
+            h->shimmy = m * (0.02f + spread * 0.08f) * sinf(g_tick * 1.7f);
+        }
     }
+    if (strongest > 0) s_glance = g_tick;
 }
 
+bool creature_blink(int seed) { return mascot_blink(g_tick, seed); }
+
 // They watch your finger; left alone, they look about.
-static void look(float x, float y, int seed, float *lx, float *ly) {
+void creature_look(float x, float y, int seed, float *lx, float *ly) {
     const Finger *near = NULL;
     for (int i = 0; i < FINGERS; i++)
         if (g_fingers[i].on && (!near || g_fingers[i].t >= near->t)) near = &g_fingers[i];
@@ -37,8 +89,7 @@ static void look(float x, float y, int seed, float *lx, float *ly) {
         *lx = dx / d;
         *ly = dy / d;
     } else {
-        *lx = sinf(g_tick * 0.031f + seed) * 0.8f;
-        *ly = cosf(g_tick * 0.023f + seed) * 0.5f;
+        mascot_look(g_tick, seed, lx, ly);
     }
 }
 
@@ -68,19 +119,23 @@ static void body(const Motif *m, float x, float y, float s, float fat, u32 c) {
     }
 }
 
-static void draw(int kind, int seed, float x, float y, float size, uint32_t rgb, float angle, float scale, bool asleep) {
+static void draw(int kind, int seed, float x, float y, float size, uint32_t rgb, float angle, float scale, bool asleep, const Hop *hop, int glance) {
     const Theme *t = ui_theme();
     int near_ink = 0;  // (a black one: lighter, or its outline doesn't show)
     for (int s = 0; s < 24; s += 8) near_ink += abs((int)((rgb >> s) & 0xFF) - (int)((t->ink >> s) & 0xFF));
     if (near_ink < 90) rgb = rgb_lerp(rgb, t->card, 0.35f);
     const Motif m = {.angle = angle, .kind = (uint8_t)kind, .seed = (uint32_t)seed * 31u + 7u};
-    const float s = size * scale, edge = fminf(2.5f, fmaxf(1, size * 0.1f)), r = size * 0.27f, ey = y - size * 0.05f;
+    const float s = size * scale, edge = fminf(2.5f, fmaxf(1, size * 0.1f)), r = size * 0.27f;
+    const float squash = hop && !asleep ? 0.21f * hop->squash - 0.12f * hop->pulse : 0;
+    const float ey = y - size * 0.05f + size * (0.62f * squash + (hop ? hop->lag : 0));
+    if (squash) gfx_android_stretch(x, y + s * 0.8f, 1 + squash * 0.74f, 1 - squash);
     if (size > 12) body(&m, x + edge * 1.3f, y + edge * 1.3f, s, edge, opaque(t->ink));
     body(&m, x, y, s, edge, opaque(t->ink));
     body(&m, x, y, s, 0, opaque(rgb));
     if (m.kind == MO_TRI_STRIPED || m.kind == MO_TRI_OUTLINE || m.kind == MO_TRI_DOTTED || m.kind == MO_RING)  // (a belly, so they differ)
         m.kind == MO_RING ? sh_circle(x, y, s * 0.5f, opaque(rgb_lerp(rgb, t->card, 0.5f))) : sh_tri(x, y, s * 0.62f, angle, opaque(rgb_lerp(rgb, t->card, 0.5f)));
-    if (asleep || (g_tick + seed * 37) % 190 < 7) {  // lids down (or a blink)
+    if (squash) gfx_android_stretch(0, 0, 1, 1);
+    if (asleep || creature_blink(seed)) {  // lids down (or a blink)
         for (int side = -1; side <= 1; side += 2) {
             const float ex = x + side * r * 1.05f;
             sh_circle(ex, ey, r + edge * 0.6f, opaque(t->ink));
@@ -90,8 +145,17 @@ static void draw(int kind, int seed, float x, float y, float size, uint32_t rgb,
         return;
     }
     float lx, ly;
-    look(x, y, seed, &lx, &ly);
-    sh_eyes(x, ey, r, lx, ly, false, opaque(t->ink));
+    creature_look(x, y, seed, &lx, &ly);
+    if (glance) {
+        bool touched = false;
+        for (int i = 0; i < FINGERS; i++) touched |= g_fingers[i].on;
+        if (!touched) {
+            const float weight = sinf((g_tick - s_glance) * 0.15708f);
+            lx += (0.9f * glance - lx) * weight;
+            ly *= 1 - weight;
+        }
+    }
+    sh_eyes(x, ey, r * (1 + (hop ? 0.11f * hop->pulse : 0)), lx, ly, false, opaque(t->ink));
 }
 
 static int sound_motif(int sound) { return sound == -2 ? MO_BOLT : sound < 0 ? MO_CIRCLE : sound_get(sound)->motif; }
@@ -99,12 +163,12 @@ static int sound_motif(int sound) { return sound == -2 ? MO_BOLT : sound < 0 ? M
 void critter(int kind, int seed, float x, float y, float size, uint32_t rgb, float energy, bool asleep) {
     const float sway = sinf(g_tick * (energy > 0 ? 0.15f : 0.05f) + seed);
     draw(kind, seed, x, y - energy * size * 0.5f, size, rgb, -1.5708f + (asleep ? 0.3f : sway * 0.15f),
-         1 + 0.15f * energy + (asleep ? 0.04f * sinf(g_tick * 0.04f + seed) : 0), asleep);
+         1 + 0.15f * energy + (asleep ? 0.04f * sinf(g_tick * 0.04f + seed) : 0), asleep, NULL, 0);
 }
 
 void creature(int sound, float x, float y, float size, uint32_t rgb, bool lively) {
     const float sway = sinf(g_tick * (lively ? 0.15f : 0.05f) + sound);
-    draw(sound_motif(sound), sound + 1, x, y + (lively ? sway * size * 0.15f : 0), size, rgb, -1.5708f + sway * 0.15f, 1 + (lively ? 0.15f * ui_bump() : 0), false);
+    draw(sound_motif(sound), sound + 1, x, y + (lively ? sway * size * 0.15f : 0), size, rgb, -1.5708f + sway * 0.15f, 1 + (lively ? 0.15f * ui_bump() : 0), false, NULL, 0);
 }
 
 int track_sound(int track) {
@@ -113,7 +177,7 @@ int track_sound(int track) {
 
 int track_motif(int track) { return sound_motif(track_sound(track)); }
 
-static void snore(float x, float y, float size, uint32_t rgb) {
+void snore(float x, float y, float size, uint32_t rgb) {
     for (int k = 0; k < 2; k++) {
         const float at = fmodf(g_tick * 0.008f + k * 0.5f, 1), w = 7 + 5 * at, zx = x + size * (0.9f + at * 0.8f), zy = y - size * (0.4f + at);
         const u32 c = rgba(rgb, (uint8_t)(255 * (1 - at)));
@@ -123,16 +187,24 @@ static void snore(float x, float y, float size, uint32_t rgb) {
     }
 }
 
-void track_creature(int track, float x, float y, float size, uint32_t rgb) {
-    const float m = fminf(1, g_app.mix_meter[track]), sway = sinf(g_tick * 0.05f + track);
-    const bool asleep = ((g_app.seq.muted >> track) & 1u) && m < 0.05f;  // (you can still play it yourself)
-    const float scale = 1 + 0.12f * m - 0.15f * s_hop[track].squash + (asleep ? 0.04f * sinf(g_tick * 0.04f) : 0);
-    draw(sound_motif(track_sound(track)), track_sound(track) + 1, x, y - s_hop[track].y * size * 0.9f, size, rgb, -1.5708f + (asleep ? 0.3f : sway * 0.15f), scale, asleep);
+static void draw_track(int track, float x, float y, float size, uint32_t rgb, bool together) {
+    const Hop *h = &s_hop[track];
+    const bool asleep = ((g_app.seq.muted >> track) & 1u) && h->last < 0.05f;
+    const float scale = 1 + 0.10f * h->last + (asleep ? 0.04f * sinf(g_tick * 0.04f + track) : 0);
+    int glance = 0;
+    if (together && s_soloist >= 0 && s_soloist != track && g_tick - s_glance < 20 && h->pulse < 0.3f)
+        glance = s_soloist > track ? 1 : -1;
+    draw(sound_motif(h->sound), h->sound + 1 + track * 23, x + size * h->shimmy, y - h->y * size * 0.9f,
+         size, rgb, -1.5708f + (asleep ? 0.3f : h->angle), scale, asleep, h, glance);
     if (asleep && size >= 16) snore(x, y, size, ui_theme()->on_bg);
 }
 
+void track_creature(int track, float x, float y, float size, uint32_t rgb) {
+    draw_track(track, x, y, size, rgb, false);
+}
+
 void band(float x, float w, float feet, float size) {
-    for (int k = 0; k < TRACKS; k++) track_creature(k, x + w * (k + 0.5f) / TRACKS, feet - size * 0.95f, size, track_rgb(k));
+    for (int k = 0; k < TRACKS; k++) draw_track(k, x + w * (k + 0.5f) / TRACKS, feet - size * 0.95f, size, track_rgb(k), true);
 }
 
 // Nothing here yet: somebody's asleep in it.

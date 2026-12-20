@@ -331,7 +331,8 @@ static int fire_step(int step, Event *ev, int n) {
     s_nlater = 0;
     for (int lane = 0; lane < SEQ_LANES; lane++) {
         if (!((hits >> lane) & 1u)) continue;
-        const float vel = accent ? SEQ_VEL_DRUM_ACCENT : SEQ_VEL_DRUM;
+        const float vel = (p->ghost[step] >> lane) & 1u ? 0.38f :
+                          accent ? SEQ_VEL_DRUM_ACCENT : SEQ_VEL_DRUM;
         int at[2];
         const int count = seq_drum_hits(p, step, lane, at);
         for (int k = 0; k < count; k++) {
@@ -723,6 +724,7 @@ void seq_copy_to_slot(int slot) {
 // --- drum hits (callers hold the lock) --------------------------------------
 static void drum_write(SeqPattern *p, int step, int lane, const int at[2], int count) {
     const uint32_t keep = ~(15u << (4 * lane));
+    if (!count) p->ghost[step] &= ~(1u << lane);
     p->drums[step] = (uint8_t)((p->drums[step] & ~(1u << lane)) | (count ? 1u : 0u) << lane);
     p->late[step] = (p->late[step] & keep) | (uint32_t)(count ? at[0] : 0) << (4 * lane);
     p->again[step] = (p->again[step] & keep) | (uint32_t)(count > 1 ? at[1] : 0) << (4 * lane);
@@ -846,6 +848,7 @@ void seq_set_bars(int bars) {
     if (len > old) {  // the new bars start as copies of what's there
         for (int s = old; s < len; s++) {
             p->drums[s] = p->drums[s % old];
+            p->ghost[s] = p->ghost[s % old];
             p->late[s] = p->late[s % old];
             p->again[s] = p->again[s % old];
             p->shots[s] = p->shots[s % old];
@@ -937,6 +940,7 @@ void seq_set_part_pattern(int part, const SeqPattern *src) {
     memcpy(p->drums, src->drums, sizeof(p->drums));
     memcpy(p->late, src->late, sizeof(p->late));
     memcpy(p->again, src->again, sizeof(p->again));
+    memcpy(p->ghost, src->ghost, sizeof(p->ghost));
     p->accents = src->accents;
     UNLOCK(&s_lock);
 }
@@ -1127,13 +1131,16 @@ void seq_quantize_part(int part, int q) {
     } else if (part == PARTS) {
         static SeqPattern was;  // (big: not on the stack; we hold the lock)
         was = *p;
-        for (int s = 0; s < len; s++) p->drums[s] = 0, p->late[s] = p->again[s] = 0;  // (the bars past the end stay as they are)
+        for (int s = 0; s < len; s++) p->drums[s] = p->ghost[s] = 0, p->late[s] = p->again[s] = 0;  // (the bars past the end stay as they are)
         for (int s = 0; s < len; s++)
             for (int lane = 0; lane < SEQ_LANES; lane++) {
                 int at[2], late;
                 const int count = seq_drum_hits(&was, s, lane, at);
                 for (int k = 0; k < count; k++) {
                     const int to = (int)(snap_to(s + at[k] / 16.0, q, &late) % len);
+                    const unsigned bit = 1u << lane;
+                    if (!(was.ghost[s] & bit)) p->ghost[to] &= ~bit;
+                    else if (!(p->drums[to] & bit)) p->ghost[to] |= bit;
                     drum_put(p, to, lane, late);
                 }
             }

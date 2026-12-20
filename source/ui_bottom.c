@@ -13,6 +13,7 @@
 
 #include "core.h"
 #include "grooves.h"
+#include "mascot.h"
 #include "motif.h"
 #include "tape.h"
 #include "shapes.h"
@@ -957,8 +958,8 @@ static void draw_shots_view(const AppState *app) {
     const bool full = shot_full(sel);
     const uint32_t col = shot_rgb(t, sel);
     // REC, LIB, SPLIT, NAME, WIPE.
-    static const char *const kBtn[5] = {"REC", "LIB", "SPLIT", "NAME", "WIPE"};
-    for (int b = 0; b < 5; b++) {
+    static const char *const kBtn[6] = {"REC", "LIB", "SPLIT", "NAME", "WIPE", "FIT"};
+    for (int b = 0; b < 6; b++) {
         const float x = SHT_BTN_X0 + b * SHT_BTN_PITCH;
         const bool can = b == 0 ? app->mic_ok : b == 1 || full, down = b == 0 ? app->mic_rec : b == 2 && app->shot_splitting;
         const uint32_t f = !can ? t->card : b == 0 ? (app->mic_rec && ((s_frame / 8) & 1) ? t->card : t->pal[0]) : colourful(t, b);
@@ -1071,7 +1072,7 @@ static void draw_mascot(int sound, float x, float y, float size, float look_x, f
     m.rgb = rgb;
     m.seed = (uint32_t)sound * 31u + 7u;
     motif_draw(&m, 0, 1.0f, 0xFF, t->ink, 2.0f);
-    bool blink = ((s_frame + sound * 37) % 190) < 6;
+    bool blink = mascot_blink(s_frame, sound);
     sh_eyes(x, y - size * 0.05f, size * 0.22f, look_x, look_y, blink, rgba(t->ink, 0xFF));
 }
 
@@ -1231,7 +1232,12 @@ static void draw_sampler(const AppState *app, const Sound *s) {
         sh_tri(SMP_TOKIT_X + 8, SYN_DICE_Y + 8, 4, 0.0f, rgba(ink_on(t, colourful(t, 3)), 0xFF));
         ui_text(SMP_TOKIT_X + 27, SYN_DICE_Y, 0.36f, rgba(ink_on(t, colourful(t, 3)), 0xFF), C2D_AlignCenter, "KIT");
     } else {
-        ui_text(SYN_PAD_X + 6, SYN_PAD_Y + 2, 0.4f, rgba(lab, 0xFF), 0, "%s", s->name);
+        ui_text(SYN_PAD_X + 6, SYN_PAD_Y + 2, 0.34f, rgba(lab, 0xFF), 0, "SMPL");
+    }
+    for (int i = 0; i < 2; i++) {
+        uint32_t c = colourful(t, i + 1);
+        sticker(117 + i * 98, 49, 92, 16, c, false, 0);
+        ui_text(163 + i * 98, 49, .35f, rgba(ink_on(t, c), 255), C2D_AlignCenter, "%s", i ? "STRETCH" : "RADIO");
     }
 
     // CHOP, LIB, REC.
@@ -1245,9 +1251,16 @@ static void draw_sampler(const AppState *app, const Sound *s) {
     uint32_t face = app->mic_rec ? (((s_frame / 8) & 1) ? t->pal[0] : t->card) : t->card;
     sticker(SYN_REC_X, SYN_DICE_Y, SYN_REC_W, 16, face, app->mic_rec, 0);
     float o = app->mic_rec ? 2.0f : 0.0f;
-    sh_circle(SYN_REC_X + 8 + o, SYN_DICE_Y + 8 + o, 4.0f, rgba(app->mic_ok ? t->pal[0] : t->ink, 0xFF));
-    ui_text(SYN_REC_X + 24 + o, SYN_DICE_Y + o, 0.36f, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter,
+#ifdef __3DS__
+    if (app->mode == PLAY_CHORD && !app->mic_rec) {
+        ui_text(SYN_REC_X + 19, SYN_DICE_Y, 0.32f, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter, "RADIO");
+    } else
+#endif
+    {
+        sh_circle(SYN_REC_X + 8 + o, SYN_DICE_Y + 8 + o, 4.0f, rgba(app->mic_ok ? t->pal[0] : t->ink, 0xFF));
+        ui_text(SYN_REC_X + 24 + o, SYN_DICE_Y + o, 0.36f, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter,
             app->mic_ok ? "REC" : "N/A");
+    }
 
     // The take.
     const float x0 = SMP_WAVE_X, y0 = SMP_WAVE_Y, w = SMP_WAVE_W, h = SMP_WAVE_H, mid = y0 + h / 2.0f;
@@ -1325,12 +1338,22 @@ static void draw_creature_pad(const AppState *app, const Sound *s) {
     sh_tri(x0 + 4, y0 + 3, 4, -1.5708f, rgba(t->pal[1], 0xFF));
     ui_text(x0 + 10, y0 - 3, 0.36f, rgba(lab, 0xFF), 0, "%s %d", s->macro_name[1], (int)(app->macro[1] * 100.0f + 0.5f));
 
-    // The creature itself; its eyes follow the stylus while you drag.
+    // The pad follows the stylus. A little eye drag gives quick sweeps weight.
+    static float last_x, last_y;
+    static unsigned last_frame;
+    static int last_sound = -1;
     float lx = 0, ly = 0;
-    if (!app->pad_touch) {
-        lx = sinf(s_frame * 0.031f) * 0.8f;
-        ly = cosf(s_frame * 0.023f) * 0.5f;
+    if (!app->pad_touch) mascot_look(s_frame, app->sound, &lx, &ly);
+    else if (last_sound == app->sound && s_frame - last_frame == 1) {
+        const float dx = last_x - cx, dy = cy - last_y;
+        const float span = fmaxf(10, sqrtf(dx * dx + dy * dy));
+        lx = dx / span;
+        ly = dy / span;
     }
+    last_x = cx;
+    last_y = cy;
+    last_frame = s_frame;
+    last_sound = app->sound;
     draw_mascot(app->sound, cx, cy, app->pad_touch ? 17.0f : 15.0f, lx, ly, t->pal[(app->sound + 1) % THEME_PALETTE]);
     (void)ink;
 }

@@ -22,7 +22,26 @@ static void check(int ok, const char *what) {
     fails += !ok;
 }
 
+static void stretch_test(void) {
+    static int16_t in[SAMPLER_MAX_FRAMES], out[SAMPLER_MAX_FRAMES];
+    int hz = SAMPLER_RATE;
+    for (int i = 0; i < hz; i++) in[i] = 14000 * sin(6.283185307 * 440 * i / hz);
+    check(sampler_stretch(in, hz, out, hz) == hz && !memcmp(in, out, hz*2), "unity stretch is bit exact");
+    for (int k = 1; k <= 16; k *= 2) {
+        int n = k * hz / 2, cycles = 0;
+        int made = sampler_stretch(in, hz, out, n);
+        for (int i = 1; i < n; i++) cycles += out[i-1] < 0 && out[i] >= 0;
+        check(made == n && abs(cycles - k * 220) <= 2, "stretch hits length and keeps 440 Hz pitch");
+    }
+    check(!sampler_stretch(in, hz, out, SAMPLER_MAX_FRAMES+1) &&
+          !sampler_stretch(in, 1, out, hz), "stretch rejects overflow and tiny clips");
+    memset(in, 0, sizeof(in));
+    sampler_stretch(in, SAMPLER_MAX_FRAMES, out, 1277);
+    check(!memcmp(in, out, 1277*2), "silent input stays silent at an odd length");
+}
+
 int main(void) {
+    stretch_test();
     // --- storage round trip -------------------------------------------------
     SaveState a;
     memset(&a, 0, sizeof(a));
@@ -246,6 +265,7 @@ int main(void) {
             for (int n = 0; n < SEQ_NOTES; n++) big.slots[i].notes[n] = (SeqRollNote){(uint8_t)(n % 64), 60, 1, 200, 0, 0};
             for (int st = 0; st < SEQ_STEPS_MAX; st++) {
                 big.slots[i].drums[st] = 0xFF;
+                big.slots[i].ghost[st] = 0x55;
                 big.slots[i].fx[st] = 1 + st % 4;
                 big.slots[i].fx_x[st] = big.slots[i].fx_y[st] = (uint8_t)(st * 16);
                 big.slots[i].punch[st] = 0xFFFF;
@@ -257,6 +277,18 @@ int main(void) {
         }
         big.arr.count = SEQ_ARR_ROWS;
         for (int i = 0; i < SEQ_ARR_ROWS; i++) big.arr.rows[i] = (SeqArrRow){(uint8_t)(i % 8), 8, 0x1F};
+        crew_surprise(&big.crew[0], 7);
+        for (int k = 1; k < PARTS; k++) {  // as many creatures and wires as fit
+            Crew *c = &big.crew[k];
+            crew_blank(c);
+            strcpy(c->name, "SIXTEEN LETTERS!");
+            for (int i = 0; i < CREW_MAX; i++) crew_add(c, i % 2 ? CR_PUFF : CR_WOBBLE, 0.5f, 0.5f);
+            for (int f = 1; f < CREW_MAX; f++)
+                for (int t = 0; t < CREW_MAX; t++) crew_connect(c, f, 0, t, 0.3f);
+            crew_clamp(c);
+        }
+        check(big.crew[1].wires == CREW_WIRES && crew_count(&big.crew[1]) == CREW_MAX, "(and as many creatures)");
+        big.parts[2].sound = SOUND_CREW;
         SaveState back;
         check(storage_save("build/big.vms", &big) && storage_load("build/big.vms", &back) &&
                   memcmp(&big, &back, sizeof(big)) == 0,
@@ -298,6 +330,28 @@ int main(void) {
                     }
             }
         music_set_key(0, 0);
+        bool hats = true, connected = true;
+        int slides = 0, rolls = 0, ghosts = 0;
+        for (int g = 0; g < GROOVE_GENRES; g++)
+            for (int i = 0; i < GROOVES; i++) {
+                SeqPattern pat;
+                groove_make(g, i, &pat);
+                for (int s = 0; s < pat.len; s++) {
+                    hats &= (pat.drums[s] & 12) != 12;
+                    ghosts += pat.ghost[s] != 0;
+                    if (s + 1 < pat.len && seq_drum_again(&pat, s, 2) == 11 &&
+                        seq_drum_late(&pat, s + 1, 2) == 5) rolls++;
+                }
+                for (int j = 0; j < pat.count; j++) {
+                    const SeqRollNote *n = &pat.notes[j];
+                    if (!(n->flags & SEQ_NOTE_SLIDE)) continue;
+                    const SeqRollNote *next = &pat.notes[(j + 1) % pat.count];
+                    connected &= next->step == (n->step + n->len) % pat.len && next->pitch != n->pitch;
+                    slides++;
+                }
+            }
+        check(hats && rolls >= 3 && ghosts > 0, "exclusive hats, triplet rolls and ghost hits");
+        check(connected && slides > 20, "slides connect to a different pitch without a rest");
         check(ok, "every groove in every key");
         check(home, "every groove starts on the key's root");
     }

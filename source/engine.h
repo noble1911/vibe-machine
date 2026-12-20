@@ -19,6 +19,10 @@ struct ShotPad;
 #define DRUM_SYNTH0 11  // drum lane n plays on AMY synth DRUM_SYNTH0 + n
 static inline int part_synth(int part) { return 1 + part; }
 
+#ifdef __ANDROID__
+unsigned engine_take_attacks(void);  // one bit per mixer track since the last frame
+#endif
+
 #define LEAD_VOICES 6
 
 typedef enum {
@@ -38,6 +42,7 @@ void engine_note_off(int synth, int note);
 // Load a sound from sounds.c onto a part's synth. For a BANK sound, `patch`
 // is the AMY patch number to use; CUSTOM sounds ignore it.
 // `edit` (may be NULL) is the part's EDIT layer, applied on top.
+#include "crewplay.h"
 #include "synthedit.h"
 void engine_load_sound(int part, int sound, int patch, const SynthEdit *edit);
 // Apply a changed EDIT live (reloading the patch only when its structure,
@@ -57,6 +62,13 @@ bool engine_load_shot(int pad, const int16_t *data, int frames);
 void engine_set_shot(int pad, const struct ShotPad *p);
 // Pitch bend, in semitones (+-2 at full tilt), on every part.
 void engine_pitch_bend(float semitones);
+// MY SYNTHS: the crew a part plays while its sound is sound_crew_index()
+// (load that first). Live: notes go on through a change. crewplay.h makes the
+// sound, into the part's mixer strip.
+bool engine_prepare_crew(int part, const Crew *c);
+void engine_load_crew(int part, const Crew *c);
+void engine_watch_crew(int part, CrewWatch *w);  // how each of them is doing, for the screen
+void engine_set_tempo(float bpm);                // for the ones that keep time
 // Set macro m (0..1) of the CUSTOM sound a part is playing.
 void engine_set_macro(int part, int sound, int m, float value);
 // Replace the take a part's SAMPLER plays (mono, `rate` Hz), silencing the

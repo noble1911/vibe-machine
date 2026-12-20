@@ -50,4 +50,4 @@ target_compile_options(vibemachine PRIVATE -O2 -Wall -Wno-unused-function -ffunc
 
 # The glue's entry point is only referenced by the system: keep it.
 target_link_options(vibemachine PRIVATE -u ANativeActivity_onCreate -Wl,--gc-sections)
-target_link_libraries(vibemachine android log EGL GLESv2 aaudio m)
+target_link_libraries(vibemachine android mediandk log EGL GLESv2 aaudio m)

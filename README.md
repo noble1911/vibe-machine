@@ -13,7 +13,7 @@ layer that reaches inside any of them (a drawable envelope, filter, LFO,
 mono and glide, unison, DX7 brightness, A/B morphing, mutation) with
 presets to keep what you make, seven drum kits (TR-808, TR-909, Linn 9000, MR-12 and more)
 plus kits you build yourself from any of their 155 samples or your own, a sampler
-(microphone, tape or WAV; trim it, chop it at the hits into slices across the keys or
+(microphone, internet radio, tape or WAV; trim it, chop it at the hits into slices across the keys or
 onto the drum lanes), eight SHOTS pads that drop a vocal line or a shout onto a step, a 16-step sequencer and piano
 roll with 8 pattern slots and song mode, a mixer with drive, crush, tone, pan and
 echo / reverb sends on every part, four performance effects you play with the stylus
@@ -22,7 +22,8 @@ scratch, octaves, riser, gate, kills, a dub echo) you can hold or sequence,
 and a 4-track tape recorder that turns any part into audio (tail and all), loops it and
 follows the tempo,
 all on an original 3DS, with stereoscopic 3D visuals that dance to what you
-play.
+play. On Android there's also **MY SYNTHS**: wire creatures together into a synth of your own,
+from plain waves to MORPH, which sweeps from one sound to another as it plays.
 
 ![Vibe Machine: the sequencer, the song browser, the DX7 patch dots and the PLUCK creature pad, in four of its nine themes](docs/images/hero.png)
 
@@ -54,7 +55,7 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 | ![SYNTH EDIT, drawing the envelope](docs/images/synth-edit.png) | **EDIT**: drag the envelope's handles; FILT and LFO are XY pads (here the LFO's speed and depth, wobbling the filter); VOICE has MONO, GLIDE, UNISON, BRIGHT, MUTATE and A/B MORPH. |
 | ![SYNTH DRAW](docs/images/synth-draw.png) | **DRAW**: draw one cycle of a wave with the stylus and play it on the keys. It changes while the note sounds. |
 | ![The KIT view](docs/images/kit.png) | **KIT**: seven drum kits (TR-808, TR-909, Linn 9000, MR-12, Tokyo Synthetics, Power, Percussion). Build your own: any of the 155 drum samples (or your own) on any lane, tuned and levelled. The closed hat chokes the open one. |
-| ![The sampler, chopped](docs/images/sampler-chop.png) | **SAMPLER**: a sample for each part, from the microphone, the tape or a WAV. CHOP cuts at the hits (drag any cut; they snap to zero crossings), each key plays a slice, and **▶KIT** puts the slices on the drum lanes. **SHOTS** are for what plays once: eight pads of up to 8 seconds each, on a track of their own, so a vocal doesn't use up a part. SPLIT cuts a take into lines, a pad each; on SEQ each pad has a lane, with blocks as long as they sound. |
+| ![The sampler, chopped](docs/images/sampler-chop.png) | **SAMPLER**: a sample for each part, from the microphone, radio, tape or a WAV. CHOP cuts at the hits (drag any cut; they snap to zero crossings), each key plays a slice, and **▶KIT** puts the slices on the drum lanes. **SHOTS** are for what plays once: eight pads of up to 8 seconds each, on a track of their own, so a vocal doesn't use up a part. SPLIT cuts a take into lines, a pad each; on SEQ each pad has a lane, with blocks as long as they sound. |
 | ![SYNTH patch dots](docs/images/synth-bank.png) | The **Juno-6** and **DX7** banks: 128 patches each, as dots to tap or slide across. |
 | ![SONG sheet](docs/images/song-sheet.png) | **SONG sheet**: arrange patterns into a song: rows of slots, repeated ×1–8, with the parts, shots and tape tracks that play in each, for intros and breakdowns, and an ending. |
 | ![MIX page](docs/images/mix.png) | **MIX**: a channel strip for each part, the drums and the shots: fader, LED meter, DRIVE, CRUSH, ECHO and VERB sends, TONE and PAN knobs, MUTE and SOLO. **MIXDOWN** records the finished song to a stereo WAV. |
@@ -116,6 +117,48 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 
 The [tutorial](docs/TUTORIAL.md) explains every page in detail.
 
+## Radio sampling and time stretch
+
+Open **SOUND > SAMPLER > RADIO** on Android or **SYNTH > SMPL > RADIO**
+on 3DS. The 3DS shortcut **L + REC** also works. Finish recording or
+bouncing first. Both tools stop the transport. Save the current take in
+**LIB** first if you want to keep it.
+
+1. Use the arrows to tune in. **FAV** saves a station. On 3DS use **X**
+   for next favourite, **R** for random and **Y** to retry.
+2. Choose **1**, **2**, **4** or **8 seconds**. Tap **GRAB** (3DS **A**) just
+   after the bit you want. It replaces the take with the last audio heard,
+   up to the amount available since tuning in. **EXIT** (3DS **B**) cancels.
+3. Trim to the loop, then tap **FIT** (**STRETCH** in the 3DS sampler).
+   Choose 1 or 2 beats, or 1, 2 or 4 bars at the song tempo. A dash means
+   the result would exceed eight seconds. **Preview** (3DS **X**) renders
+   offline at the original pitch. Try another length or cancel to keep the
+   original. **Apply** (3DS **A**) replaces the sample with the fitted region,
+   resets trim and recalculates any chops. Large changes can blur attacks.
+   Changing BPM later does not re-stretch the sample.
+4. For a one-shot, pick a **SHOTS** pad, open **SAMPLES** or **LIB** and load
+   the part's sample. **FIT** works on the selected pad too and resets its
+   tune on apply. On 3DS, cycle the sequencer view through GRID and ROLL
+   to SHOT to place hits.
+
+The [25 shared presets](romfs/radio.txt) include KISS UK, BBC World Service,
+Flex FM and Subtle Radio. Android also decodes Rinse FM and Kool FM via
+its AAC decoder. Station availability varies by region and network.
+Audio streams travel over unencrypted HTTP. The app contacts the station
+when you tune in. Radio does not need microphone access.
+
+On 3DS a custom `sdmc:/3ds/vibe-machine/radio.txt` overrides the presets.
+Each line is `Name|Genre|http://host/path` with up to 20 characters for
+the name, 18 for the genre and 48 stations per file. Use direct HTTP MP3
+streams. Redirects, HTTPS, playlists, chunked responses and interleaved
+station metadata are unsupported. Favourites are stored by URL in
+`radio-favourites.txt` beside the custom list.
+
+Run `make -C tests radio` for offline buffer checks. Pass
+`STATIONS="http://icecast.radiofrance.fr/fipjazz-midfi.mp3"` to test a
+live stream too. For the separate on-console audio benchmark, see
+[Vibe Perf](tests/PERF.md).
+
 ## Saving
 
 - **Named songs** go in `sdmc:/3ds/vibe-machine/songs/<NAME>/`: `song.vms`
@@ -133,6 +176,8 @@ The [tutorial](docs/TUTORIAL.md) explains every page in detail.
   in the song's folder, and the SHOTS pads theirs as `shot1.wav`…`shot8.wav`.
 - **Sounds** you save from SYNTH → PRESET go in
   `sdmc:/3ds/vibe-machine/presets/` as small `.vmp` files.
+- **Your own synths** (MY SYNTHS, on Android) are in `synths/`, as `.vsy`
+  files. A song keeps its own copy of the ones it plays.
 - The WAVs are ordinary files: copy them off the SD card into any audio
   editor.
 - **On Android** the same folders are in the app's own folder,
@@ -203,6 +248,7 @@ runs these probes:
 | seq | 16ths land on time, to the sample; sequenced PUNCH-ins reach the audio thread on their step; swing gaps are right; accents hit harder; a queued pattern switches on the bar line; a count-in lasts exactly a bar; song mode chains the right slots; piano-roll notes hold for their length (over the bar line too), chords sound together, live notes keep the length you held and land where they were heard, on whichever QUANTIZE grid you picked, or just as played; a 1/32 arpeggio records every note; slides survive copying; a crowded step never leaves a note hanging; muted parts and drums stay silent; shots start on their step, late ones late, stop when you stop, and follow their pattern into new bars and onto the QUANTIZE grid |
 | tape | Playback at pitch, an octave up at 2×, reverse, mute, wipe; a save marks the version it read, so recording on meanwhile keeps the track unsaved; a bounce waits for silence, records exactly one pass and then its tail, replaces or merges, and loops without a click; cancelled, it leaves the tape as it was; a song's end stops the tape and lets the tails ring; the tape keeps up with a new tempo, doesn't drift, and finds the beat again after a scratch |
 | logic | Save files (their safe writing: a cut-off save always leaves one that loads; and older ones still loading), WAV files, dice grooves (always in key), the ready-made patterns in every key and scale, microphone take tidying, sample START/END and slices, resampling, CHOP cuts (uneven, kept in order, pushed by START, auto-cut at the hits, zero-crossing snap; chopped notes keep their slices when the key changes), drum kits, EDIT morph and mutate, drawn waves, presets |
+| crew | MY SYNTHS: a creature only touches what its OUT is wired to; pitch, envelopes, glide and the song's time; every knob and flavour is heard; MORPH is in tune, as loud and free of clicks all along its SWEEP, and doesn't whistle up high; the ready-made ones and 300 surprises all sound and all end; thousands of changes under held notes; damaged files |
 | shots | One-shots at pitch and level, TUNE, START/END, one cutting another off without a click or playing over it, a pad's sample swapped while it plays |
 | mixes | Your mixes listed with their lengths; one plays back to its end at the right speed, and stops |
 | core | The app's actions with the real engine and no screen: ten fingers, sounds and parts, bounces, songs saved and loaded, the main menu, its options kept and left alone by songs |
@@ -230,6 +276,7 @@ probe on each push ([workflow](.github/workflows/build.yml)). Pushing a
 | `source/mic.c`, `sampler.c`, `samples.c` | Microphone capture; take tidying, START/END, CHOP slices, resampling; the sample library |
 | `source/songs.c`, `storage.c`, `wav.c` | Named songs, the save format, WAV files |
 | `source/shots.c` | The SHOTS pads: a little one-shot player outside AMY, mixed into a strip of its own |
+| `source/crew.c`, `crewstock.c`, `crewplay.c`, `crewmorph.c` | MY SYNTHS (Android, for now): a synth as creatures and wires, the ready-made ones, the player that makes their sound outside AMY, and MORPH's waves |
 | `source/click.c`, `mixes.c` | The metronome and count-in; playing back your mixes |
 | `source/core.c` | The app's state and everything you can do to it, for both the 3DS and the phone |
 | `source/dice.c` | Weighted random grooves |

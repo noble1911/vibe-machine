@@ -224,6 +224,7 @@ static void sound_stepper(R r) {
     if (!d) return;
     if (drums) kit_change(d);
     else if (bank) change_patch(g_app.patch + d);
+    else if (g_app.sound == sound_crew_index()) synth_step(d);
     else select_sound(g_app.sound + d);
 }
 

@@ -1,5 +1,12 @@
 # Third-party notices
 
+## minimp3
+
+The 3DS radio uses [minimp3](https://github.com/lieff/minimp3) for MP3
+decoding. The vendored header `third_party/minimp3.h` includes the
+authors' [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+dedication and warranty disclaimer.
+
 ## AMY
 
 - Source: https://github.com/shorepine/amy (git submodule at `third_party/amy`)

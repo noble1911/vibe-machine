@@ -7,6 +7,7 @@
 
 #define FILE_ID 1
 #include "phone.h"
+#include "radio.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -110,6 +111,7 @@ void go_tab(Tab tab) {
 
 const char *sound_name(void) {
     const Sound *s = sound_get(g_app.sound);
+    if (g_app.sound == sound_crew_index() && part_crew()->name[0]) return part_crew()->name;
     if (s->kind == SOUND_BANK && g_app.patch >= PATCH_FIRST && g_app.patch <= PATCH_LAST) return patch_names[g_app.patch - PATCH_FIRST];
     return s->name;
 }
@@ -125,7 +127,7 @@ void track_row(R *r) {
         const bool on = g_phone.track == k, muted = (g_app.seq.muted >> k) & 1u;
         char label[24];
         if (k >= DRUMS) snprintf(label, sizeof(label), "%s", strip_name(k));
-        else snprintf(label, sizeof(label), "%d %s", k + 1, sound_get(track_sound(k))->name);
+        else snprintf(label, sizeof(label), "%d %s", k + 1, track_sound(k) == sound_crew_index() ? "MINE" : sound_get(track_sound(k))->name);
         if (creature_button(ID(k), c, track_rgb(k), on, 0, k, label)) pick_track(k);
         // Its level, along the bottom edge; crossed out when it's muted.
         const float m = g_app.mix_meter[k];
@@ -571,12 +573,17 @@ void library_open(LibKind kind) {
 }
 
 bool phone_back(void) {
+    if (radio_active()) { radio_cancel(); return true; }
     if (s_stage) {
         stage_close();
         return true;
     }
     if (s_sheet) {
         sheet_close();
+        return true;
+    }
+    if (studio_shown()) {
+        studio_close();
         return true;
     }
     // A finger sliding off a pad at the screen's edge is Android's back
@@ -672,7 +679,7 @@ static void frame_end(void) {
 
 void phone_frame(void) {
     core_frame_begin();
-    gamepad();
+    if (!radio_active()) gamepad();
     AudioStats stats = audio_out_stats();
     audio_out_scope(s_scope);
     ui_update(&g_app, &stats);
@@ -696,13 +703,24 @@ void phone_frame(void) {
 
     const float m = 8;
     R r = {il / dp + m, it / dp + m, s_w - (il + ir) / dp - 2 * m, s_h - (it + ib) / dp - 2 * m};
+    if (radio_active()) {
+        background();
+        radio_phone(r);
+        frame_end();
+        return;
+    }
     if (s_stage) {
         stage(r);
         frame_end();
         return;
     }
     background();
-    if (g_app.page == PAGE_HOME) {  // no bars
+    if (studio_shown()) {  // (no bars on these two)
+        page_studio(r);
+        frame_end();
+        return;
+    }
+    if (g_app.page == PAGE_HOME) {
         page_home(r, s_w, s_h);
         frame_end();
         return;

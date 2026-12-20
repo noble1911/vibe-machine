@@ -8,7 +8,8 @@
 
 // Drums: a string per lane, its first letter the lane (Kick Snare Hat Open
 // Clap Rim Tom, Z the crash), then a character a step: x a hit, X an
-// accented one (the whole step's). Bars may be spaced out; a lane shorter
+// accented one (the whole step's). g is a ghost hit, t+ a triplet over two steps.
+// Bars may be spaced out; a lane shorter
 // than the longest repeats.
 typedef struct {
     const char *name;
@@ -52,7 +53,7 @@ static const Genre kGenre[GROOVE_GENRES] = {
              {"ORGAN BASS", "ORGAN", -2, 1, "0..0.0..7..0.0.. 3..3.3..4..4.6..", NULL},
          },
          {
-             {"HOUSE PIANO", "E.PIANO", 0, 3, "0..0..0...0..0.. 5..5..5...4..4..", "A..A..A...A..A.. A..A..A...A..A.."},
+             {"HOUSE PIANO", "E.PIANO", 0, 3, "0-.0..0-..0..0-. 5-.5..5-..4..4-.", "A..A..A...A..A.. A..A..A...A..A.."},
              {"DEEP CHORDS", "E.PIANO", 0, 4, "0..0.....0..0... 3..3.....3..4...", NULL},
              {"ORGAN STAB", "ORGAN", 0, 3, "..0..0....0..0.. ..5..5....4..4..", NULL},
          },
@@ -71,7 +72,7 @@ static const Genre kGenre[GROOVE_GENRES] = {
      {
          {
              {"ROLLING", "REESE", -2, 1, ".000.000.000.000 .000.000.000.047", NULL},
-             {"ACID", "SQUELCH", -2, 1, "0.070.30.7.0270. 0.070.30.a.7540.", "A..s....A..s.s.. A..s....A..sss.."},
+             {"ACID", "SQUELCH", -2, 1, "0.070.30.7.0270. 0.070.30.a.7540.", "A..s.....A.s.s.. A..s.....A.sss.."},
              {"HYPNO", "REESE", -2, 1, "0.00.00.0.00.00. 0.00.00.0.00.01.", NULL},
          },
          {
@@ -82,19 +83,19 @@ static const Genre kGenre[GROOVE_GENRES] = {
          {
              {"TRANCE STABS", "SUPERSAW", 0, 3, "0..0..0..0..0.0. 5..5..5..4..4.4.", NULL},
              {"ARP UP", "PLUCK", 0, 1, "0247024702470247", "A...A...A...A..."},
-             {"ACID LEAD", "SQUELCH", 0, 1, "0.73.0.a7.30.47. 0.73.0.b7.a0.43.", "A.s..A.s..A...s. A.s..A.s..A...s."},
+             {"ACID LEAD", "SQUELCH", 0, 1, "0.73.0.a7.30.47. 0.73.0.b7.a0.43.", "A.s..A.s..A..s.. A.s..A.s..A..s.."},
          },
      }},
     {"GRIME", 140, 0, K808,
      {
          {"COLD SNAP", {"KX.....x...x..... X.....x...x..x..", "C........X....... ........X.......", "Hx..x..x.x..x..x. x..x..x.x..x.xxx", "R...x......x....."}},
-         {"EIGHT BAR RUN", {"KX..x..x...x..x.. X..x..x...x.x...", "S....X.......X... ....X.......X..x", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.x.xxxx", "O................ ..............x."}},
+         {"TWO BAR RUN", {"KX..x..x...x..x.. X..x..x...x.x...", "S....X.......X... ....X.......X..g", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.x.xxxx", "O................ ..............x."}},
          {"HALF STEP", {"KX.........x..x.. X..x......x.....", "C........X....... ........X.....x.", "Hx.xxx.x.x.xxx.x. x.xxx.x.x.x.xxxx", "O.............x.. ..............x.", "T................ ............x.x."}},
      },
      {
          {
              {"SQUARE SUB", "CHIP", -2, 1, "0--0--0---3-1-.. 0--0--0---6-4-..", "A.........A..... A.........A....."},
-             {"COLD SLIDE", "SQUELCH", -2, 1, "0-----0-..3---.. 0-----0-..1-0-..", "A.....s...s..... A.....s...s....."},
+             {"COLD SLIDE", "SQUELCH", -2, 1, "0-----0---3---4. 0-----0---1-0-..", "A.....s...s..... A.....s...s....."},
              {"WOBBLE", "REESE", -2, 1, "0--..0--3-..1-.. 0--..0--6-..4-..", NULL},
          },
          {
@@ -110,9 +111,9 @@ static const Genre kGenre[GROOVE_GENRES] = {
      }},
     {"UK GARAGE", 132, 45, K909,
      {
-         {"2-STEP", {"KX.........x..... X......x..x.....", "S....X.......X... ....X.......X...", "H..x..xx...x..xx. ..x..xx...x..x.x", "R.......x........ ...x.........x.."}},
+         {"2-STEP", {"KX.........x..... X......x..x.....", "S....X.......X... ....X.......X...", "H..x..gx...x..gx. ..x..gx...x..g.x", "R.......x........ ...x.........x.."}},
          {"FOUR BY FOUR", {"KX...x...x...x..x X...x...x.x.x...", "C....x.......x...", "H..x..xx..x..x.x.", "O..x...x...x...x."}},
-         {"SKIPPY", {"KX.....x...x..... X..x......x...x.", "S....X.......X... ....X.......X..x", "H..xx.x.x..xx.x.. ..xx.x.x.xx..xx.", "R......x..x...... ...x.....x......"}},
+         {"SKIPPY", {"KX.....x...x..... X..x......x...x.", "S....X.......X... ....X.......X..g", "H..xg.x.x..xg.x.. ..xg.x.x.xg..xg.", "R......x..x...... ...x.....x......"}},
      },
      {
          {
@@ -133,9 +134,9 @@ static const Genre kGenre[GROOVE_GENRES] = {
      }},
     {"BREAKBEAT", 130, 0, KPOWER,
      {
-         {"BREAKS", {"KX..x......x..x.. X..x...x..x.....", "S....X..x....X..x ....X..x.x..X.x.", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.x.x..."}},
+         {"BREAKS", {"KX..x......x..x.. X..x...x..x.....", "S....X..g....X..g ....X..g.g..X.x.", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.x.x..."}},
          {"BIG BEAT", {"KX..x..x...x..... X..x..x...x...x.", "S....X.......X... ....X.......X.xx", "Hx.x.x.x.x.x.x.x.", "O..............x.", "ZX............... ................"}},
-         {"CHOPPED UP", {"KX.x.......x..... X.x.......xx....", "S....X..x.x..X... ....X..x.x..X.xx", "Hx.x.x.xxx.x.x.x. x.x.x.xxx.x.....", "O................ .............x.."}},
+         {"CHOPPED UP", {"KX.x.......x..... X.x.......xx....", "S....X..g.g..X... ....X..g.g..X.xx", "Hx.x.x.xxx.x.x.x. x.x.x.xxx.x.....", "O................ .............x.."}},
      },
      {
          {
@@ -151,13 +152,13 @@ static const Genre kGenre[GROOVE_GENRES] = {
          {
              {"RAVE STABS", "SUPERSAW", 0, 3, "0..0..0.....0... 6..6..0.....3...", "A..A..A.....A... A..A..A.....A..."},
              {"BIG SAW", "FOLD", -1, 1, "0--.0-3-..2-0-.. 0--.0-6-..4-2-..", NULL},
-             {"ACID BREAK", "SQUELCH", 0, 1, "0.7.0.a.7.0.5.3. 0.7.0.a.b.a.7.4.", "A..s..A...s..A.. A..s..A...s..A.."},
+             {"ACID BREAK", "SQUELCH", 0, 1, "0.7-0.a.7.0-5.3. 0.7-0.a.b.a-7.4.", "A.s...A...s.A... A.s...A...s.A..."},
          },
      }},
     {"DRUM+BASS", 174, 0, KPOWER,
      {
-         {"TWO STEP ROLL", {"KX.........x..... X.........x..x..", "S....X.......X... ....X..x....X..x", "Hx.x.x.xxx.x.x.x. x.x.x.x.x.xxx.x."}},
-         {"JUNGLE", {"KX.x.......xx.... X.x.......x.....", "S....X..x.x..X..x ....X..x.x....X.", "Hx.x.x.x.x.x.x.x.", "O................ ..........x....."}},
+         {"TWO STEP ROLL", {"KX.........x..... X.........x..x..", "S....X.......X... ....X..g....X..g", "Hx.x.x.xxx.x.x.x. x.x.x.x.x.xxx.x."}},
+         {"JUNGLE", {"KX.x.......xx.... X.x.......x.....", "S....X..g.g..X..x ....X..g.g....X.", "Hx.x.x.x.x.x.x.x.", "O................ ..........x....."}},
          {"HALFTIME", {"KX.....x......... X..x......x.....", "S........X....... ........X......x", "Hx.x.x.xxx.x.x.x. x.x.xxx.x.x.x.xx"}},
      },
      {
@@ -179,7 +180,7 @@ static const Genre kGenre[GROOVE_GENRES] = {
      }},
     {"HIP HOP", 90, 30, KLINN,
      {
-         {"BOOM BAP", {"KX......x..x..... X.x....x..x.....", "S....X.......X... ....X.......X..x", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.x.x...", "O................ ..............x."}},
+         {"BOOM BAP", {"KX......x..x..... X.x....x..x.....", "S....X.......X... ....X.......X..g", "Hx.x.x.x.x.x.x.x. x.x.x.x.x.x.x...", "O................ ..............x."}},
          {"DUSTY", {"KX..x......x.x... X..x...x..x.....", "S....X.......X...", "Hx.xxx.x.x.x.x.xx x.xxx.x.x.x.x.x."}},
          {"HEAD NOD", {"KX.......x.x..... X......xx.......", "C....X.......X...", "Hx...x...x...x..x x...x...x..xx...", "R..x...x...x...x. ..x...x...x....."}},
      },
@@ -202,14 +203,14 @@ static const Genre kGenre[GROOVE_GENRES] = {
      }},
     {"TRAP+DRILL", 140, 0, K808,
      {
-         {"TRAP", {"KX.....x...x..... X..x......x...x.", "S........X....... ........X.......", "Hx.x.x.x.x.x.xxxx x.x.xxx.x.x.x.xx", "O................ ..............x."}},
-         {"DRILL", {"KX.....x....x.... X..x......x.....", "C........X....... ........X.....X.", "Hx..x..x.x..x..x. x..x..x.x..xxxxx", "R...x............ .....x.........."}},
+         {"TRAP", {"KX.....x...x..... X..x......x...x.", "S........X....... ........X.......", "Hx.x.x.x.x.x.xt+g x.x.xxx.x.x.x.xx", "O................ ..............x."}},
+         {"DRILL", {"KX.....x....x.... X..x......x.....", "C........X....... ........X.....X.", "Hx..x..x.x..x..x. x..x..x.x..xt+t+", "R...x............ .....x.........."}},
          {"SPARSE", {"KX.........x..... X.....x.........", "C........X.......", "Hx.x.x.x.x.x.x.x. x.x.xxxxx.x.x.xx", "O......x......... ..............x."}},
      },
      {
          {
-             {"808", "BOOM", -2, 1, "0-----0-..0----- 5-----5-..4-----", "A.........s..... A.........s....."},
-             {"808 GLIDE", "BOOM", -2, 1, "0-----3-..0---7- 0-----5-..4---..", "s.....s...s..... s.....s...s....."},
+             {"808", "BOOM", -2, 1, "0-----0-..0----- 5-----5-..4---7-", "A.........s..... A.........s....."},
+             {"808 GLIDE", "BOOM", -2, 1, "0-----3---0---7- 0-----5---4---1-", "s.....s...s..... s.....s...s....."},
              {"LOW RUMBLE", "BOOM", -2, 1, "0---------0-0--- 6---------4-4---", NULL},
          },
          {
@@ -226,14 +227,14 @@ static const Genre kGenre[GROOVE_GENRES] = {
     {"DISCO+FUNK", 114, 0, KLINN,
      {
          {"DISCO", {"KX...x...x...x...", "S....x.......x...", "Hxx..xx..xx..xx..", "O..x...x...x...x."}},
-         {"FUNK", {"KX.x....x..x..... X.x....x..x...x.", "S....X..x.x..X..x ....X..x.x..X...", "Hxxxxxxxxxxxxxxxx xxxxxxxxxxxxxx..", "O................ ..............x."}},
-         {"TIGHT POCKET", {"KX..x..x...x..x.. X..x..x..x....x.", "S....X..x.x..X... ....X..x.x..X..x", "Hx.xxx.xxx.xxx.xx", "R..x.....x.....x."}},
+         {"FUNK", {"KX.x....x..x..... X.x....x..x...x.", "S....X..g.g..X..x ....X..g.g..X...", "Hxgxgxgxgxgxgxgxg xgxgxgxgxgxgxg..", "O................ ..............x."}},
+         {"TIGHT POCKET", {"KX..x..x...x..x.. X..x..x..x....x.", "S....X..g.g..X... ....X..g.g..X..x", "Hx.xxx.xxx.xxx.xx", "R..x.....x.....x."}},
      },
      {
          {
              {"OCTAVES", "BOOM", -2, 1, "0.7.0.7.0.7.0.7. 5.c.5.c.5.c.5.c. 3.a.3.a.3.a.3.a. 4.b.4.b.4.b.4.b.", NULL},
              {"FUNKY", "SQUELCH", -2, 1, "0..0..7.6.4..60. 0..0..7...2.3.4.", "A.....A......... A.....A........."},
-             {"SLAP", "SQUELCH", -2, 1, "0.07..0.0..7.6.. 0.07..0.3..4.6..", "A..A...........A A..A............"},
+             {"SLAP", "SQUELCH", -2, 1, "0.07..0.0..7.6.. 0.07..0.3..4.6..", "A..A.........A.. A..A............"},
          },
          {
              {"DISCO KEYS", "E.PIANO", 0, 4, "..0..0....0..0.. ..3..3....4..4..", NULL},
@@ -305,7 +306,7 @@ static const Genre kGenre[GROOVE_GENRES] = {
              {"DRIFT", "BOOM", -2, 1, "0-------..0-2--- 3-------..4-6---", NULL},
          },
          {
-             {"BALLAD", "E.PIANO", 0, 3, "0-------0------- 4-------4------- 5-------5------- 3-------3---4---", NULL},
+             {"BALLAD", "E.PIANO", 0, 3, "0-------0------- 5-------5------- 3-------3------- 4-------4---4---", NULL},
              {"LULLABY", "MALLET", 0, 1, "0...2...4...2... 5...4...2-1-.... 3...1...6...1... 2...1...0-------", NULL},
              {"RAIN", "E.PIANO", 0, 4, "0-------4------- 2-------5-------", NULL},
          },
@@ -375,8 +376,20 @@ void groove_make(int genre, int i, SeqPattern *out) {
                 }
                 for (int s = 0; s < len; s++) {
                     if (hits[s % n] != '.') out->drums[s] |= (uint8_t)(1u << lane);
+                    // Three hits over 32 substeps, rounded to 0, 11, 21.
+                    if (hits[s % n] == 't') out->again[s] |= 11u << (4 * lane);
+                    if (hits[s % n] == '+') out->late[s] |= 5u << (4 * lane);
+                    if (hits[s % n] == 'g') out->ghost[s] |= 1u << lane;
                     if (hits[s % n] == 'X') out->accents |= 1ull << s;
                 }
+            }
+        // Let the open hat ring until the next closed stroke.
+        for (int s = 0; s < len; s++)
+            if (out->drums[s] & (1u << 3)) {
+                out->drums[s] &= ~(1u << 2);
+                out->ghost[s] &= ~(1u << 2);
+                out->late[s] &= ~(15u << 8);
+                out->again[s] &= ~(15u << 8);
             }
         out->len = (uint8_t)len;
         return;

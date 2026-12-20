@@ -9,6 +9,7 @@
 
 #include "patch_names.h"
 #include "phone.h"
+#include "radio.h"
 #include "shapes.h"
 #include "ui.h"
 
@@ -71,7 +72,15 @@ static void macro_pad(R r) {
     }
     snprintf(xv, sizeof(xv), "%d%%", (int)(x * 100));
     snprintf(yv, sizeof(yv), "%d%%", (int)(y * 100));
-    pad_card(r, face_of_part(), x, y, s->macro_name[0], xv, s->macro_name[1], yv);
+    const char *xn = s->macro_name[0], *yn = s->macro_name[1];
+    char ways[2][24];
+    if (g_app.sound == sound_crew_index()) {  // what its PAD is wired to
+        for (int k = 0; k < 2; k++) crew_pad_label(part_crew(), k, ways[k], sizeof(ways[k]));
+        xn = ways[0], yn = ways[1];
+        if (!strcmp(xn, "NOTHING YET")) xv[0] = 0;
+        if (!strcmp(yn, "NOTHING YET")) yv[0] = 0;
+    }
+    pad_card(r, face_of_part(), x, y, xn, xv, yn, yv);
     const R p = inset(r, 14);
     clip(inset(r, 3));
     creature(g_app.sound, p.x + x * p.w, p.y + (1 - y) * p.h, on ? 34 : 28, face_of_part(), true);
@@ -175,14 +184,14 @@ static void take_editor(R r) {
     const Theme *t = ui_theme();
     const SampleEdit *e = &g_app.sample_edit[g_app.part];
     R top = cut_top(&r, 40, GAP);
-    const R kit = !e->slices ? (R){0} : g_phone.wide ? cut_right(&top, top.w * 0.28f, GAP) : cut_bottom(&r, 38, GAP);
-    sounds_button(ID(5), col(top, 4, 0, GAP));
+    const R kit = !e->slices ? (R){0} : g_phone.wide ? cut_right(&top, top.w * 0.18f, GAP) : cut_bottom(&r, 38, GAP);
+    sounds_button(ID(5), col(top, 6, 0, GAP));
     char rec[24];
     static float peak;
     if (g_app.mic_rec) peak = fmaxf(peak, g_app.mic_level);
     if (g_app.mic_rec) snprintf(rec, sizeof(rec), "STOP %.1fs", g_app.mic_secs);
-    else snprintf(rec, sizeof(rec), "RECORD");
-    if (button(ID(0), col(top, 4, 1, GAP), hue(0), g_app.mic_rec ? ON : ACT, rec)) {
+    else snprintf(rec, sizeof(rec), "MIC");
+    if (button(ID(0), col(top, 6, 1, GAP), hue(0), g_app.mic_rec ? ON : ACT, rec)) {
         if (g_app.mic_rec) {
             mic_end();
             if (peak < 0.005f) notice("HEARD NOTHING: KEPT THE OLD ONE");
@@ -192,10 +201,12 @@ static void take_editor(R r) {
             if (!g_app.mic_rec) notice("ALLOW THE MICROPHONE, THEN TRY AGAIN");
         }
     }
-    if (button(ID(1), col(top, 4, 2, GAP), hue(3), ACT, "SAMPLES")) library_open(LIB_SAMPLES);
+    if (button(ID(1), col(top, 6, 2, GAP), hue(3), ACT, "LIB")) library_open(LIB_SAMPLES);
     char chop[16];
     snprintf(chop, sizeof(chop), e->slices ? "CHOP: %d" : "CHOP", e->slices);
-    if (button(ID(2), col(top, 4, 3, GAP), hue(1), e->slices > 0 ? ON : ACT, chop)) chop_cycle();
+    if (button(ID(2), col(top, 6, 3, GAP), hue(1), e->slices > 0 ? ON : ACT, chop)) chop_cycle();
+    if (button(ID(7), col(top, 6, 4, GAP), hue(2), ACT, "RADIO")) radio_open(LIVE_RADIO);
+    if (button(ID(8), col(top, 6, 5, GAP), hue(4), ACT, "FIT")) radio_open(FIT_TAKE);
     if (e->slices) {
         if (button(ID(3), kit, hue(2), ACT, g_phone.wide ? "SLICES TO DRUMS" : "PUT THE SLICES ON THE DRUMS")) {
             slices_to_kit();
@@ -254,6 +265,17 @@ static void take_editor(R r) {
     }
 }
 
+// MY SYNTHS: the creatures, playing, and the pad that's one of them.
+static bool crewed(void) { return g_app.sound == sound_crew_index(); }
+static void crew_stage(R r) {
+    if (claim(ID(0), r)) studio_open();
+    card(r, crew_floor(), false);
+    const R in = {r.x + 2, r.y + 2, r.w - 7, r.h - 7};
+    clip(in);
+    crew_picture(part_crew(), in, true);
+    unclip();
+}
+
 static void sound_tiles(R r, int cols) {
     const int n = sound_count(), rows = (n + cols - 1) / cols;
     for (int i = 0; i < n; i++) {
@@ -266,7 +288,9 @@ static void sound_tiles(R r, int cols) {
 }
 
 static void sub_sound(R r) {
-    if (editor()) {
+    if (crewed()) {
+        crew_stage(g_phone.wide ? cut_left(&r, r.w * 0.58f, 12) : cut_top(&r, r.h * 0.56f, 8));
+    } else if (editor()) {
         // (the page is theirs)
     } else if (g_phone.wide) {
         sound_tiles(panel(cut_left(&r, r.w * 0.58f, 12), NULL), 5);
@@ -287,19 +311,15 @@ static void split(R *r, R *controls, float h) {  // the picture, and the sliders
     else *controls = section_bottom(r, h, NULL);
 }
 
-static void sub_env(R r) {
+// An envelope, v: attack, decay, sustain, release. Drag its corners; true when that changed it.
+bool env_shape(int id, R r, uint32_t face, float p[4]) {
     const Theme *t = ui_theme();
-    static const EditParam kP[4] = {ED_ATTACK, ED_DECAY, ED_SUSTAIN, ED_RELEASE};
-    R c;
-    split(&r, &c, 4 * 44);
-    for (int k = 0; k < 4; k++) edit_slider(ID(k), row(c, 4, k, GAP), kP[k], false);
-    // The shape: drag its corners.
-    const float *p = part_edit()->cur.p;
+    enum { A, D, S, REL };
+    bool changed = false;
     const R in = {r.x + 16, r.y + 18, r.w - 35, r.h - 34};
     const float seg = in.w * 0.29f, base = in.y + in.h;
-    const float ax = in.x + 4 + p[ED_ATTACK] * seg, dx = ax + 8 + p[ED_DECAY] * seg, sy = base - p[ED_SUSTAIN] * in.h;
-    const float hx = dx + in.w * 0.1f, rx = hx + p[ED_RELEASE] * seg;
-    const int id = ID(9);
+    const float ax = in.x + 4 + p[A] * seg, dx = ax + 8 + p[D] * seg, sy = base - p[S] * in.h;
+    const float hx = dx + in.w * 0.1f, rx = hx + p[REL] * seg;
     Finger *f = held(id) ? NULL : claim(id, r);
     if (f) {
         const float xs[3] = {ax, (dx + hx) / 2, rx}, ys[3] = {in.y, sy, base};
@@ -308,19 +328,16 @@ static void sub_env(R r) {
             const float d = (xs[k] - f->x) * (xs[k] - f->x) + (ys[k] - f->y) * (ys[k] - f->y) * 0.3f;
             if (d < best) best = d, f->i = k;
         }
-        f->v = p[f->i == 0 ? ED_ATTACK : f->i == 1 ? ED_DECAY : ED_RELEASE];
-        f->v2 = p[ED_SUSTAIN];
+        f->v = p[f->i == 0 ? A : f->i == 1 ? D : REL];
+        f->v2 = p[S];
     }
     f = held(id);
     if (f && f->moved && !f->up) {
         const float nx = f->v + (f->x - f->x0) / seg, ny = f->v2 - (f->y - f->y0) / in.h;
-        float q[ED_PARAMS];
-        memcpy(q, p, sizeof(q));
-        q[f->i == 0 ? ED_ATTACK : f->i == 1 ? ED_DECAY : ED_RELEASE] = nx < 0 ? 0 : nx > 1 ? 1 : nx;
-        if (f->i == 1) q[ED_SUSTAIN] = ny < 0 ? 0 : ny > 1 ? 1 : ny;
-        edit_env_from(q);
+        p[f->i == 0 ? A : f->i == 1 ? D : REL] = nx < 0 ? 0 : nx > 1 ? 1 : nx;
+        if (f->i == 1) p[S] = ny < 0 ? 0 : ny > 1 ? 1 : ny;
+        changed = true;
     }
-    const uint32_t face = face_of_part();
     card(r, rgb_lerp(t->card, face, 0.15f), false);
     const u32 fill = rgba(face, 0xB0), ink = opaque(t->ink);
     const float x0 = in.x + 4;
@@ -334,6 +351,22 @@ static void sub_env(R r) {
     for (int k = 0; k < 3; k++) {
         sh_circle(kx[k], ky[k], 10, ink);
         sh_circle(kx[k], ky[k], 7, opaque(f && f->i == k ? hue(0) : t->card));
+    }
+    return changed;
+}
+
+static void sub_env(R r) {
+    static const EditParam kP[4] = {ED_ATTACK, ED_DECAY, ED_SUSTAIN, ED_RELEASE};
+    R c;
+    split(&r, &c, 4 * 44);
+    for (int k = 0; k < 4; k++) edit_slider(ID(k), row(c, 4, k, GAP), kP[k], false);
+    const int id = ID(9);
+    const float *e = part_edit()->cur.p;
+    float q[ED_PARAMS], v[4] = {e[ED_ATTACK], e[ED_DECAY], e[ED_SUSTAIN], e[ED_RELEASE]};
+    memcpy(q, e, sizeof(q));
+    if (env_shape(id, r, face_of_part(), v)) {
+        for (int k = 0; k < 4; k++) q[kP[k]] = v[k];
+        edit_env_from(q);
     }
 }
 
@@ -517,10 +550,16 @@ void page_sound(R r) {
     static const char *const kSub[SUBS] = {"SOUND", "SHAPE", "FILTER", "LFO", "VOICE"};
     R top = g_phone.wide ? section(&r, 40, NULL) : g_phone.show, subs;
     if (g_phone.wide) subs = cut_right(&top, top.w * 0.5f, 14);
-    else subs = section(&r, 38, "WHAT TO CHANGE");
-    for (int k = 0; k < SUBS; k++)
+    else subs = section(&r, 38, crewed() ? "MY SYNTHS" : "WHAT TO CHANGE");
+    if (crewed()) {  // (its creatures do all that)
+        s_sub = SUB_SOUND;
+        sounds_button(ID(0), col(subs, 3, 0, GAP));
+        if (button(ID(1), col(subs, 3, 1, GAP), hue(1), ACT, "LIST")) synths_sheet();
+        if (button(ID(2), col(subs, 3, 2, GAP), hue(0), ACT, "EDIT")) studio_open();
+    }
+    for (int k = 0; k < SUBS && !crewed(); k++)
         if (button_now(ID(k), col(subs, SUBS, k, 4), hue(4), s_sub == (Sub)k, kSub[k])) s_sub = (Sub)k;
-    if (button(ID(0), cut_right(&top, 70, GAP), hue(3), ACT, "SAVED")) library_open(LIB_SOUNDS);
+    if (!crewed() && button(ID(0), cut_right(&top, 70, GAP), hue(3), ACT, "SAVED")) library_open(LIB_SOUNDS);
     if (icon_button(ID(1), cut_right(&top, 46, GAP), hue(2), ACT, IC_DICE)) {
         roll_sound();
         audition(music_degree_note(0) + 12 * g_app.octave);
@@ -531,6 +570,7 @@ void page_sound(R r) {
     if (icon_button(ID(3), cut_right(&top, 42, 2), face_of_part(), ACT, IC_RIGHT)) d = 1;
     if (d) {
         if (bank) change_patch(g_app.patch + d);
+        else if (crewed()) synth_step(d);
         else select_sound(g_app.sound + d);
         audition(music_degree_note(0) + 12 * g_app.octave);
     }

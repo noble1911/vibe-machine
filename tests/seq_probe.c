@@ -68,6 +68,7 @@ int main(void) {
     seq_put_slot(0, &(SeqPattern){0});
     SeqPattern hats = only_lane(2);
     hats.accents = 1u << 0;
+    hats.ghost[2] = 1u << 2;
     seq_put_slot(0, &hats);
 
     seq_toggle_play();
@@ -80,6 +81,8 @@ int main(void) {
     check(s_fires == s_nhits, "the audio thread's clock sees every step fire");
     check(fabs(sum / n - 5512.5) < 64, "straight 16ths are evenly spaced at the tempo");
     check(s_hits[0].vel == SEQ_VEL_DRUM_ACCENT && s_hits[1].vel == SEQ_VEL_DRUM, "accented steps hit harder than plain ones");
+
+    check(s_hits[2].vel > 0 && s_hits[2].vel < s_hits[1].vel, "a ghost stroke plays softer");
 
     // Swing 50%: gaps alternate 1.5x and 0.5x of a straight 16th.
     s_nhits = 0;

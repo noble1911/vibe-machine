@@ -9,13 +9,14 @@ CFLAGS := -O2 -DAMY_NO_MINIAUDIO -DAMY_WAVETABLE -DBLOCK_SIZE_BITS=7 -DGAMMA9001
 LIBS := -lm -lpthread
 
 .PHONY: all clean
-all: build/dual_probe build/sound_probe build/fx_probe build/logic_probe build/tape_probe build/seq_probe build/songs_probe build/mix_probe build/mixes_probe build/core_probe build/shots_probe
+all: build/dual_probe build/sound_probe build/fx_probe build/logic_probe build/tape_probe build/seq_probe build/songs_probe build/mix_probe build/mixes_probe build/core_probe build/shots_probe build/crew_probe
 	./build/sound_probe
 	./build/fx_probe
 	./build/logic_probe
 	./build/tape_probe
 	./build/seq_probe
 	./build/shots_probe
+	./build/crew_probe
 	./build/mixes_probe
 	./build/songs_probe
 	./build/mix_probe
@@ -34,7 +35,7 @@ build/fx_probe: fx_probe.c ../source/fx.c ../source/punch.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
-build/logic_probe: logic_probe.c ../source/grooves.c ../source/dice.c ../source/storage.c ../source/shots.c ../source/music.c ../source/sampler.c ../source/wav.c ../source/synthedit.c ../source/drawwave.c ../source/presets.c ../source/drums.c
+build/logic_probe: logic_probe.c ../source/grooves.c ../source/dice.c ../source/storage.c ../source/crew.c ../source/shots.c ../source/music.c ../source/sampler.c ../source/wav.c ../source/synthedit.c ../source/drawwave.c ../source/presets.c ../source/drums.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
@@ -50,19 +51,24 @@ build/shots_probe: shots_probe.c ../source/shots.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
+build/crew_probe: crew_probe.c ../source/crew.c ../source/crewstock.c ../source/crewplay.c ../source/crewmorph.c ../source/storage.c ../source/shots.c ../source/sampler.c ../source/music.c ../source/synthedit.c ../source/drums.c
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
+
 build/mixes_probe: mixes_probe.c ../source/mixes.c ../source/wav.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
-build/songs_probe: songs_probe.c ../source/samples.c ../source/sampler.c ../source/songs.c ../source/storage.c ../source/shots.c ../source/dice.c ../source/music.c ../source/synthedit.c ../source/drums.c
+build/songs_probe: songs_probe.c ../source/samples.c ../source/sampler.c ../source/songs.c ../source/storage.c ../source/crew.c ../source/shots.c ../source/dice.c ../source/music.c ../source/synthedit.c ../source/drums.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
+build/mix_probe: private CFLAGS += -DVM_TEST_DRIVE
 build/mix_probe: mix_probe.c probe_platform.c ../source/mixer.c ../source/shots.c ../source/sounds.c ../source/tables.c ../source/synthedit.c ../source/sampler.c ../source/music.c $(AMY_OBJ)
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
-build/inspect_song: inspect_song.c ../source/storage.c ../source/shots.c ../source/sampler.c ../source/music.c ../source/synthedit.c ../source/drums.c
+build/inspect_song: inspect_song.c ../source/storage.c ../source/crew.c ../source/shots.c ../source/sampler.c ../source/music.c ../source/synthedit.c ../source/drums.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
@@ -89,7 +95,7 @@ build/dual_probe: dual_probe.c probe_platform.c ../source/amy_split.c ../source/
 
 # core.c, the app's state and actions, with everything it stands on but the
 # screens, the audio output and the mic. Its <3ds.h> is the Android shim's.
-CORE_SRC := core engine amy_split mixer shots sounds tables synthedit sampler music drums drawwave seq fx punch tape dice grooves \
+CORE_SRC := core engine crew crewstock crewplay crewmorph amy_split mixer shots sounds tables synthedit sampler music drums drawwave seq fx punch tape dice grooves \
 	storage songs samples presets wav mixes click
 SHIM := ../android/shim
 build/core_probe: core_probe.c probe_platform.c $(SHIM)/sys.c $(addprefix ../source/,$(addsuffix .c,$(CORE_SRC))) $(AMY_DUAL_OBJ)
@@ -99,3 +105,13 @@ build/core_probe: core_probe.c probe_platform.c $(SHIM)/sys.c $(addprefix ../sou
 
 clean:
 	rm -rf build
+
+include perf.mk
+
+.PHONY: radio
+radio: build/radio_probe
+	./build/radio_probe $(STATIONS)
+
+build/radio_probe: radio_probe.c ../source/radio_stream.c ../source/radio_stream.h ../source/sampler.h ../third_party/minimp3.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Wall -DRADIO_TEST radio_probe.c ../source/radio_stream.c -lm -o $@

@@ -46,7 +46,7 @@ static void get(Buf *b, void *p, size_t n) {
 bool preset_save(const char *path, const Preset *p) {
     Buf b = {.ok = true};
     const uint8_t v = VERSION;
-    const int32_t ints[2] = {p->sound, p->patch};
+    const int32_t ints[2] = {sound_to_file(p->sound), p->patch};
     put(&b, "VMP1", 4);
     put(&b, &v, 1);
     put(&b, ints, sizeof(ints));
@@ -89,7 +89,7 @@ static bool load_one(const char *path, void *out_) {
     get(&b, &p.edit.unison, 1);
     get(&b, p.wave.pt, DRAW_POINTS);
     if (!b.ok || v != VERSION || b.n != n - 4) return false;
-    p.sound = ints[0] == SOUND_OLD_SAMPLE ? SOUND_SAMPLER : ints[0];
+    p.sound = sound_from_file(ints[0]);
     p.patch = ints[1];
     edit_clamp(&p.edit);
     *out = p;
