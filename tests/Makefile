@@ -8,8 +8,8 @@ AMY_OBJ := $(patsubst $(AMY)/%.c,build/amy-g/%.o,$(AMY_SRC))
 CFLAGS := -O2 -DAMY_NO_MINIAUDIO -DAMY_WAVETABLE -DBLOCK_SIZE_BITS=7 -DGAMMA9001 -I$(AMY) -I../source
 LIBS := -lm -lpthread
 
-.PHONY: all clean
-all: build/dual_probe build/sound_probe build/fx_probe build/logic_probe build/tape_probe build/seq_probe build/songs_probe build/mix_probe build/mixes_probe build/core_probe build/shots_probe build/crew_probe
+.PHONY: all clean bank
+all: bank build/dual_probe build/sound_probe build/fx_probe build/logic_probe build/tape_probe build/seq_probe build/songs_probe build/mix_probe build/mixes_probe build/core_probe build/shots_probe build/crew_probe
 	./build/sound_probe
 	./build/fx_probe
 	./build/logic_probe
@@ -26,6 +26,14 @@ all: build/dual_probe build/sound_probe build/fx_probe build/logic_probe build/t
 build/amy-g/%.o: $(AMY)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -w -c $< -o $@
+
+bank: build/bank_probe
+	./build/bank_probe reference build/bank-ref.raw
+	./build/bank_probe fast build/bank-fast.raw
+	cmp build/bank-ref.raw build/bank-fast.raw
+
+build/bank_probe: bank_probe.c probe_platform.c ../source/amy_bank_note.h $(AMY_OBJ)
+	$(CC) $(CFLAGS) -Wall -Wextra $(filter %.c %.o,$^) $(LIBS) -o $@
 
 build/sound_probe: sound_probe.c probe_platform.c ../source/sounds.c ../source/synthedit.c ../source/sampler.c ../source/music.c ../source/drums.c ../source/tables.c $(AMY_OBJ) ../source/drawwave.c | build/drums.bin
 	@mkdir -p build

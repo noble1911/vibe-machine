@@ -8,6 +8,9 @@
 #include <3ds.h>
 
 #include "amy.h"
+#if defined(__3DS__) || defined(VM_PERF)
+#include "amy_bank_note.h"
+#endif
 #include "amy_split.h"
 #include "mixer.h"
 #include "shots.h"
@@ -473,6 +476,15 @@ static void part_note(int synth, int note, float velocity) {
         // would steal the voice and force a release in the middle of a slide.
         if (action == LEGATO_PITCH) e.osc = 0;
         else e.velocity = velocity;
+#if defined(__3DS__) || defined(VM_PERF)
+        const int part = synth - part_synth(0);
+        if (s_audio_inside && action == LEGATO_NORMAL && part >= 0 && part < PARTS &&
+            sound_get(s_part_sound[part])->kind == SOUND_BANK) {
+            vm_bank_note(&e);
+            amy_leave();
+            return;
+        }
+#endif
         amy_add_event(&e);
     }
     amy_leave();
