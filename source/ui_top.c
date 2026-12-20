@@ -21,6 +21,9 @@
 #include "sounds.h"
 #include "ui.h"
 #include "ui_style.h"
+#ifdef VM_PERF2
+#include "perf_ui.h"
+#endif
 
 #define MAX_SHIFT 7.0f
 #define DEPTH_FAR 1.0f
@@ -310,6 +313,10 @@ static void draw_bursts(float eye) {
     for (int i = 0; i < MAX_BURST; i++) {
         const Motif *m = &s_burst[i];
         if (m->life <= 0) continue;
+        // All burst shapes, including their end caps and shadow, fit
+        // well inside this radius. Keep advancing them in motif_step.
+        const float bound = 2.0f * m->size + 4.0f;
+        if (m->y < -bound || m->x + dx < -bound || m->x + dx > TOP_W + bound) continue;
         int age = m->max_life - m->life;
         float scale = age < 8 ? 0.4f + 0.6f * age / 8.0f : 1.0f;  // pop in
         float fade = m->life < 20 ? m->life / 20.0f : 1.0f;      // fade out
@@ -322,17 +329,21 @@ static void draw_title(void) {
     const Theme *t = ui_theme();
     static const char title[] = "VIBE MACHINE";
     static const int8_t jitter[] = {1, 3, 0, 2, 0, 3, 1, 0, 2, 3, 0, 1};
-    float x = 6;
-    for (int i = 0; title[i]; i++) {
-        if (title[i] == ' ') {
-            x += 6;
-            continue;
+    // No letter crosses into another sticker. Draw the cards together
+    // so the GPU only switches to the font once for the whole title.
+    for (int pass = 0; pass < 2; pass++) {
+        float x = 6;
+        for (int i = 0; title[i]; i++) {
+            if (title[i] == ' ') {
+                x += 6;
+                continue;
+            }
+            uint32_t face = t->pal[i % THEME_PALETTE];
+            float y = 3 + jitter[i];
+            if (!pass) sh_card(x, y, 13, 16, rgba(face, 0xFF), rgba(t->ink, 0xFF), 2);
+            else ui_text(x + 6.5f, y + 0.5f, 0.42f, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter, "%c", title[i]);
+            x += 14;
         }
-        uint32_t face = t->pal[i % THEME_PALETTE];
-        float y = 3 + jitter[i];
-        sh_card(x, y, 13, 16, rgba(face, 0xFF), rgba(t->ink, 0xFF), 2);
-        ui_text(x + 6.5f, y + 0.5f, 0.42f, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter, "%c", title[i]);
-        x += 14;
     }
 }
 
@@ -688,12 +699,26 @@ static void draw_notice(const AppState *app) {
 }
 
 void ui_draw_scene(const AppState *app, const int16_t *scope, float eye) {
+#ifdef VM_PERF2
+    uint64_t start = svcGetSystemTick();
+#endif
     if (ui_theme()->sunset)
         draw_sunset(eye);
     else
         draw_prism(eye);
+#ifdef VM_PERF2
+    uint64_t backdrop = svcGetSystemTick();
+#endif
     draw_scope(scope, eye);
+#ifdef VM_PERF2
+    uint64_t wave = svcGetSystemTick();
+#endif
     draw_bursts(eye);
+#ifdef VM_PERF2
+    perf_layers.backdrop += backdrop - start;
+    perf_layers.scope += wave - backdrop;
+    perf_layers.bursts += svcGetSystemTick() - wave;
+#endif
     draw_fx_overlay(app);
     draw_punch_overlay(app, eye);
 }

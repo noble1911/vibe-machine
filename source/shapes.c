@@ -54,6 +54,21 @@ void sh_circle(float x, float y, float r, u32 c) {
     static Directions levels[] = {{.n=6}, {.n=8}, {.n=12}, {.n=20}, {.n=32}, {.n=48}};
     const int level = pr < 2.5f ? 0 : pr < 6.0f ? 1 : pr < 12.0f ? 2 : pr < 30.0f ? 3 : pr < 60.0f ? 4 : 5;
     const Directions *d = directions(&levels[level]);
+#ifdef __3DS__
+    // Small dots and stroke caps are hexagons. Anchor the fan at the
+    // first rim point so they need four triangles instead of six.
+    if (level == 0) {
+        float ax = x + r;
+        float px = x + d->x[1] * r, py = y + d->y[1] * r;
+        for (int i = 2; i < 6; ++i) {
+            float nx = x + d->x[i] * r, ny = y + d->y[i] * r;
+            C2D_DrawTriangle(ax, y, c, px, py, c, nx, ny, c, Z);
+            px = nx;
+            py = ny;
+        }
+        return;
+    }
+#endif
     float px = x + r, py = y;
     for (int i = 1; i <= d->n; i++) {
         float nx = x + d->x[i] * r, ny = y + d->y[i] * r;

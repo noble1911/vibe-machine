@@ -946,6 +946,8 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
     const uint64_t tf = svcGetSystemTick();
 #ifdef VM_PERF2
     perf_timing.split += tf - split_start;
+    perf_timing.weight0 = oscs0;
+    perf_timing.weight1 = oscs1;
 #endif
     for (int k = 0; k < PARTS; k++) crewplay_mix(k, fbl[0][k], AMY_BLOCK_SIZE, AMY_NCHANS, AMY_SAMPLE_RATE);  // (ahead of their strips' TONE)
     const int16_t *block = amy_fill_buffer();

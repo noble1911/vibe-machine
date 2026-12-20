@@ -5,11 +5,22 @@
 #include <stdarg.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "sounds.h"
 #include "ui_style.h"
 
 static C2D_TextBuf s_text;
+#ifdef __3DS__
+// Layout only depends on the string and the system font. Position,
+// alignment, scale and theme colours are still applied at draw time.
+enum { LABEL_SLOTS = 128, LABEL_GLYPHS = 1024 };
+static C2D_TextBuf s_labels;
+static struct {
+    char text[128];
+    C2D_Text layout;
+} s_label[LABEL_SLOTS];
+#endif
 static int s_theme;
 static float s_bump;
 
@@ -24,6 +35,10 @@ void ui_bottom_update(const AppState *app);
 
 void ui_init(void) {
     s_text = C2D_TextBufNew(4096);
+#ifdef __3DS__
+    s_labels = C2D_TextBufNew(LABEL_GLYPHS);
+    memset(s_label, 0, sizeof(s_label));
+#endif
     ui_top_init();
     ui_set_theme(0);
 }
@@ -31,6 +46,8 @@ void ui_init(void) {
 void ui_exit(void) {
 #ifdef __3DS__
     ui_mix_cache_exit();
+    if (s_labels) C2D_TextBufDelete(s_labels);
+    s_labels = NULL;
 #endif
     C2D_TextBufDelete(s_text);
 }
@@ -76,12 +93,37 @@ uint32_t ink_on(const Theme *t, uint32_t face_rgb) {
     return rgb_luma(t->ink) < 0.45f ? t->ink : 0x111111;
 }
 
+static C2D_Text *label_layout(C2D_Text *temp, const char *s) {
+#ifdef __3DS__
+    const size_t n = strlen(s);
+    if (s_labels && n && n < sizeof(s_label[0].text)) {
+        unsigned hash = 0;
+        for (size_t i = 0; i < n; ++i) hash = hash * 31u + (unsigned char)s[i];
+        const unsigned slot = hash % LABEL_SLOTS;
+        if (strcmp(s_label[slot].text, s) == 0) return &s_label[slot].layout;
+        // C2D_DrawText has already submitted the previous labels' vertices.
+        // A UTF-8 string uses at most one glyph per byte.
+        if (C2D_TextBufGetNumGlyphs(s_labels) + n > LABEL_GLYPHS) {
+            C2D_TextBufClear(s_labels);
+            for (int i = 0; i < LABEL_SLOTS; ++i) s_label[i].text[0] = 0;
+        }
+        memcpy(s_label[slot].text, s, n + 1);
+        C2D_Text *layout = &s_label[slot].layout;
+        C2D_TextParse(layout, s_labels, s);
+        C2D_TextOptimize(layout);
+        return layout;
+    }
+#endif
+    C2D_TextParse(temp, s_text, s);
+    C2D_TextOptimize(temp);
+    return temp;
+}
+
 static void draw_string(float x, float y, float scale, u32 color, u32 flags, const char *s, const u32 *shadow) {
-    C2D_Text t;
-    C2D_TextParse(&t, s_text, s);
-    C2D_TextOptimize(&t);
-    if (shadow) C2D_DrawText(&t, C2D_WithColor | flags, x + 1.5f, y + 1.5f, 0.5f, scale, scale, *shadow);
-    C2D_DrawText(&t, C2D_WithColor | flags, x, y, 0.5f, scale, scale, color);
+    C2D_Text temp;
+    const C2D_Text *t = label_layout(&temp, s);
+    if (shadow) C2D_DrawText(t, C2D_WithColor | flags, x + 1.5f, y + 1.5f, 0.5f, scale, scale, *shadow);
+    C2D_DrawText(t, C2D_WithColor | flags, x, y, 0.5f, scale, scale, color);
 }
 
 void ui_text(float x, float y, float scale, u32 color, u32 flags, const char *fmt, ...) {
