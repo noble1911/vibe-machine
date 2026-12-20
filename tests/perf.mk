@@ -7,7 +7,7 @@ PERF_FLAGS := $(subst -I$(AMY),-I$(PERF_AMY),$(CFLAGS)) -DVM_AMY_DUALCORE -DVM_A
 PERF_HOST := $(PERF_FLAGS) -I$(SHIM)/include -D_GNU_SOURCE -DPROBE_NO_DELAY_MS
 PERF_ARM := $(PERF_FLAGS) -I$(DEVKITPRO)/libctru/include -D__3DS__ -DVM_TUNE -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -mword-relocations -ffunction-sections
 PERF_CC := $(DEVKITARM)/bin/arm-none-eabi-gcc
-PERF_OBJS := perf_probe.o $(addsuffix .o,$(PERF_APP)) $(notdir $(AMY_OBJ))
+PERF_OBJS := perf_probe.o perf_reverb.o $(addsuffix .o,$(PERF_APP)) $(notdir $(AMY_OBJ))
 PERF_HOST_OBJS := $(addprefix $(PERF_DIR)/host/,$(PERF_OBJS) sys.o storage.o drawwave.o probe_platform.o perf_sink.o)
 PERF_ARM_OBJS := $(addprefix $(PERF_DIR)/arm/,$(PERF_OBJS) amy_platform_3ds.o perf_ui.o \
     ui.o ui_top.o ui_bottom.o ui_home.o theme.o shapes.o motif.o core.o grooves.o storage.o dice.o \
@@ -31,13 +31,15 @@ $(PERF_DIR)/arm/%.o: %.c perf.mk
 $(PERF_HOST_OBJS) $(PERF_ARM_OBJS): $(PERF_AMY)/.ready
 # Sample the counters on the audio thread, exactly between blocks.
 $(filter %/audio_out.o,$(PERF_HOST_OBJS) $(PERF_ARM_OBJS)): PERF_EXTRA += -Dengine_block_done=perf_block_done
+# Redirect the call in amy.c only. delay.c keeps the original implementation.
+$(filter %/amy.o,$(PERF_HOST_OBJS) $(PERF_ARM_OBJS)): private PERF_EXTRA += -Dstereo_reverb=perf_stereo_reverb
 $(filter %/mixer.o %/punch.o %/fx.o %/tape.o %/audio_out.o,$(PERF_HOST_OBJS) $(PERF_ARM_OBJS)): PERF_EXTRA += -O3
 $(addprefix $(PERF_DIR)/host/,$(notdir $(AMY_OBJ))): $(PERF_DIR)/host/%.o: $(AMY)/%.c perf.mk
 	@mkdir -p $(@D)
-	$(CC) $(PERF_HOST) -O3 -w -c $(PERF_AMY)/$*.c -o $@
+	$(CC) $(PERF_HOST) $(PERF_EXTRA) -O3 -w -c $(PERF_AMY)/$*.c -o $@
 $(addprefix $(PERF_DIR)/arm/,$(notdir $(AMY_OBJ))): $(PERF_DIR)/arm/%.o: $(AMY)/%.c perf.mk
 	@mkdir -p $(@D)
-	$(PERF_CC) $(PERF_ARM) -O3 -w -c $(PERF_AMY)/$*.c -o $@
+	$(PERF_CC) $(PERF_ARM) $(PERF_EXTRA) -O3 -w -c $(PERF_AMY)/$*.c -o $@
 
 $(PERF_DIR)/host-probe: $(PERF_HOST_OBJS)
 	$(CC) $^ $(LIBS) -o $@

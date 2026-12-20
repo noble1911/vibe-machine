@@ -270,7 +270,7 @@ static const char *run(FILE *out, const char *path_for_display) {
         fprintf(out, "%s_blocks,%s_late,%s_mean_us,%s_max_us,%s_wait_us,%s_events_us,%s_split_us,%s_render0_us,%s_mixdown_us,",
                 g, g, g, g, g, g, g, g, g);
     }
-    fprintf(out, "ui_update_ms,ui_sync_ms,ui_left_ms,ui_right_ms,ui_bottom_ms,ui_submit_ms,core_report\n");
+    fprintf(out, "ui_update_ms,ui_sync_ms,ui_left_ms,ui_right_ms,ui_bottom_ms,ui_submit_ms,reverb_us,core_report\n");
     for (int k = 0; k < CASES; ++k) {
 #ifdef __3DS__
         perf_ui_begin(k + 1, CASES, cases[k].name, cases[k].extra & VISUAL, cases[k].extra & STEREO, path_for_display);
@@ -358,7 +358,7 @@ static const char *run(FILE *out, const char *path_for_display) {
         } else
 #endif
             fprintf(out, "-1,-1,-1,-1,-1,-1,");
-        fprintf(out, "\"%s\"\n", engine_core_report());
+        fprintf(out, "%.2f,\"%s\"\n", timing.reverb * scale, engine_core_report());
         if (fflush(out) || ferror(out)) return "CSV write failed";
     }
     return "Finished";

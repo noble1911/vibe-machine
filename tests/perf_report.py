@@ -97,6 +97,11 @@ def breakdown(rows):
 
 
 def event_report(rows):
+    if "reverb" in rows and "reverb_us" in rows["reverb"]:
+        print("\nReverb in us per block, already included in mixdown")
+        for name in ("mix_shots", "reverb", "mix_fx", "mix_all", "all_ui", "all_3d"):
+            if name in rows:
+                print(f"  {name:12} {rows[name]['reverb_us']:>9}")
     print("\nNote timing in us per block. Follow is the block after a note event.")
     print("case         group    blocks late      mean       max     wait   events    split  render0  mixdown")
     for name, row in rows.items():
