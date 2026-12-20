@@ -14,7 +14,7 @@ GROUPS = ("attack", "release", "follow", "steady")
 UI = ("update", "sync", "left", "right", "bottom", "submit")
 
 
-def load(path):
+def load(path, *, verbose=True):
     rows = {}
     with path.open(encoding="utf-8-sig", newline="") as src:
         for row in csv.DictReader(src, strict=True):
@@ -65,10 +65,11 @@ def load(path):
             rows[name] = row
     if not rows:
         raise ValueError(f"{path} has no completed scenarios")
-    print(f"{path} (V{first['suite']}, {first['platform']}, {len(rows)}/{len(expected)} scenarios)")
-    print(first["core_report"].split("|")[0])
-    if len(rows) != len(expected):
-        print("Incomplete run. Missing " + ", ".join(n for n in expected if n not in rows))
+    if verbose:
+        print(f"{path} (V{first['suite']}, {first['platform']}, {len(rows)}/{len(expected)} scenarios)")
+        print(first["core_report"].split("|")[0])
+        if len(rows) != len(expected):
+            print("Incomplete run. Missing " + ", ".join(n for n in expected if n not in rows))
     return rows
 
 

@@ -26,11 +26,23 @@ make -C tests perf-3ds
 make -C tests perf
 python tests/perf_report.py v5-001.csv
 python tests/perf_report.py v5-002.csv --baseline v5-001.csv
-python tests/perf_report.py v5-001.csv --baseline tests/baselines/2026-12-20-3ds-v4/v4-001.csv
-python tests/perf_report.py v5-002.csv --baseline tests/baselines/2026-12-20-3ds-v4/v4-003.csv
 ```
 
 The console output is `tests/build/perf5/vibe-perf.3dsx`. The host target runs 23 cases without graphics and writes `tests/build/perf5/host.csv`. Archive it before rerunning. This native sink drains as fast as possible, with no simulated DSP queue, device CPU quotas or realistic display scheduling. Compare host runs to host runs. Treat emulator measurements as functional checks.
+
+### Compare two runs per build
+
+Use the two complete V4 captures for the same console. Substitute the actual filenames of the two V5 captures. The command prints a Markdown report.
+
+```sh
+python tests/perf_pair.py v5-001.csv v5-002.csv --baseline tests/baselines/2026-12-20-3ds-v4/v4-001.csv tests/baselines/2026-12-20-3ds-v4/v4-003.csv
+```
+
+The report requires four distinct, complete captures from suites V3 to V5. It checks the audio configuration, worker report and available event counts. Verify the device and executable separately. The CSV cannot distinguish Azahar from hardware or V3 from V3.1.
+
+Each pair of values follows the file order above. The report flags any increase in combined late blocks per scenario. It flags slower mean, p99, bottom-screen time or FPS when both new measurements are worse than both old ones. Check the size of each change and listen for breakup. Two trials can still reflect scheduling noise. For individual stage details, use `perf_report.py` with one file.
+
+Run `python -m unittest discover -s tests -p test_perf_pair.py` to check the report against the archived V3.1 and V4 results and temporary synthetic V5 inputs.
 
 ## V5 experiments
 
@@ -43,7 +55,7 @@ V5 keeps the [V4 hardware workloads](baselines/2026-12-20-3ds-v4/README.md), CPU
 
 ## V4 experiments
 
-The [two complete V4 hardware runs](baselines/2026-12-20-3ds-v4/README.md) are `v4-001.csv` and `v4-003.csv`. The intervening file had no data rows. The comparison commands above use these two completed runs.
+The [two complete V4 hardware runs](baselines/2026-12-20-3ds-v4/README.md) are `v4-001.csv` and `v4-003.csv`. The intervening file had no data rows.
 
 All 29 console scenarios, the rate, the buffer sizes and the CPU request match [V3.1](baselines/2026-12-20-3ds-v3.1/README.md). The probes add some overhead. Compare both runs before attributing small differences to a change. See the [V4 preflight checks](baselines/2026-12-20-host-v4/README.md) for the build identifier and desktop results.
 
