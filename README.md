@@ -69,9 +69,12 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 
 ## Quick start
 
-1. **Get the app** from the [latest release](../../releases/latest):
-   `vibe-machine.3dsx` (for the Homebrew Launcher) or `vibe-machine.cia`
-   (installs onto the HOME Menu). Or build it (below).
+1. **Get the app** from the [latest release](../../releases/latest).
+   Choose `vibe-machine.3dsx` for the Homebrew Launcher, `vibe-machine.cia`
+   for the HOME Menu or `vibe-machine.apk` for Android. On 3DS you can
+   also search **Universal-Updater** for **Vibe Machine**.
+   Back up `sdmc:/3ds/vibe-machine/` before updating on 3DS. On Android,
+   install the APK over your existing app without uninstalling it.
 2. **Run it:**
    - **3DS with custom firmware (Luma3DS):** either copy the `.3dsx` to
      `sdmc:/3ds/` and start it from the Homebrew Launcher, or install the

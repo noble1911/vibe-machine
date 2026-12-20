@@ -23,6 +23,7 @@ guide tells you what each thing does.
 [Parts](#6-parts-three-instruments-at-once) ·
 [SYNTH](#7-the-synth-page-choosing-and-shaping-sounds) ·
 [Sampler](#8-the-sampler) ·
+[Radio and time stretch](#radio-and-time-stretch) ·
 [Shots](#shots-one-shots-and-vocals) ·
 [MIX](#9-the-mix-page-balancing-the-parts) ·
 [FX](#10-the-fx-page-performance-effects) ·
@@ -627,8 +628,8 @@ the part first, then record.
 under a name; **LOAD** puts a saved sample on this part; **DELETE** (hold)
 removes one; **BACK** returns to the editor. Samples are ordinary WAV files
 in `sdmc:/3ds/vibe-machine/samples/`, so you can copy your own in from a
-computer: any 16-bit WAV, mono or stereo, any sample rate (the first 4
-seconds are used).
+computer. Use a 16-bit mono or stereo WAV. The sampler imports up to
+eight seconds at sample rates up to 48 kHz. Higher rates shorten that limit.
 
 Each part's sample, its handles and CHOP are saved with your song. Until you
 record or load one, the SAMPLER plays a cartoon "boing".
@@ -640,6 +641,35 @@ on MIC gets its own copy of that sample, and SAMPLE's are on the SAMPLER.
 The SAMPLER plays a sample across the keys. To just drop one in (a line of a
 vocal, a shout, a riser), don't spend a part on it: that's what the SHOTS are
 for.
+
+### Radio and time stretch
+
+Heard a break you want to play? **GRAB** looks back from the moment you
+tap it. Save your current take in **LIB** first. Opening Radio or the
+stretch tool stops playback, so finish recording or bouncing first.
+
+1. On 3DS, choose **SYNTH → SMPL → RADIO**. On Android, choose
+   **SOUND → SAMPLER → RADIO**. Use the arrows to tune and **FAV** to
+   remember a station. Give the station a few seconds to fill the buffer.
+2. Pick **1**, **2**, **4** or **8 seconds**. Tap **GRAB** (3DS **A**)
+   just after the phrase. It replaces the part's take with up to that
+   much audio from the current station. **EXIT** (3DS **B**) leaves the
+   take alone.
+3. Drag **S** and **E** to trim the phrase. Choose **STRETCH** on the
+   3DS sampler or **FIT** on Android. Choose one or two beats, or one,
+   two or four bars. A dash means the result would exceed eight seconds.
+4. **Preview** (3DS **X**) lets you hear the loop at its original pitch.
+   At 120 BPM one bar lasts two seconds. Try a length close to your
+   original to keep drum hits sharp. Cancel keeps your original take.
+   **Apply** (3DS **A**) replaces it, resets the trim and updates the
+   chop points. If you change tempo later, fit the loop again.
+
+For a one-shot, load the take onto a **SHOTS** pad from the sample
+library. **FIT** on a pad resets its tuning when you apply the change.
+
+Radio uses unencrypted HTTP. Stations can go offline or vary by region.
+If a station goes quiet, try another or press **Y** on 3DS to retry.
+On 3DS a custom `sdmc:/3ds/vibe-machine/radio.txt` replaces the built-in list.
 
 ### SHOTS: one-shots and vocals
 
