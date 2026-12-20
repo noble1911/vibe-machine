@@ -8,6 +8,7 @@ bool perf_ui_frame(void);
 // Wall time in system ticks, including preemption by audio.
 typedef struct {
     uint64_t update, sync, left, right, bottom, submit;
+    unsigned cached;
 } PerfFrame;
 PerfFrame perf_ui_last_frame(void);
 void perf_ui_end(const char *message, const char *path);

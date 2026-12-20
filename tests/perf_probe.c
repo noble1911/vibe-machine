@@ -79,7 +79,8 @@ static unsigned note_flags;
 static bool last_note;
 typedef struct {
     uint32_t n, late, max;
-    uint64_t total, wait, events, split, render, mixdown;
+    uint64_t total, wait, events, split, render, mixdown, dispatch, apply;
+    uint64_t late_dispatch, late_apply, late_render;
 } Group;
 static Group groups[GROUPS];
 static uint32_t deadline;
@@ -196,6 +197,13 @@ static void count_group(uint32_t elapsed) {
     g->total += elapsed;
     g->wait += perf_timing.wait - previous.wait;
     g->events += perf_timing.events - previous.events;
+    g->dispatch += perf_timing.dispatch - previous.dispatch;
+    g->apply += perf_timing.apply - previous.apply;
+    if (elapsed > deadline) {
+        g->late_dispatch += perf_timing.dispatch - previous.dispatch;
+        g->late_apply += perf_timing.apply - previous.apply;
+        g->late_render += perf_timing.render - previous.render;
+    }
     g->split += perf_timing.split - previous.split;
     g->render += perf_timing.render - previous.render;
     g->mixdown += perf_timing.mixdown - previous.mixdown;
@@ -269,8 +277,10 @@ static const char *run(FILE *out, const char *path_for_display) {
         const char *g = group_names[i];
         fprintf(out, "%s_blocks,%s_late,%s_mean_us,%s_max_us,%s_wait_us,%s_events_us,%s_split_us,%s_render0_us,%s_mixdown_us,",
                 g, g, g, g, g, g, g, g, g);
+        fprintf(out, "%s_dispatch_us,%s_apply_us,%s_late_dispatch_us,%s_late_apply_us,%s_late_render0_us,",
+                g, g, g, g, g);
     }
-    fprintf(out, "ui_update_ms,ui_sync_ms,ui_left_ms,ui_right_ms,ui_bottom_ms,ui_submit_ms,reverb_us,core_report\n");
+    fprintf(out, "ui_update_ms,ui_sync_ms,ui_left_ms,ui_right_ms,ui_bottom_ms,ui_submit_ms,ui_cache_frames,reverb_us,core_report\n");
     for (int k = 0; k < CASES; ++k) {
 #ifdef __3DS__
         perf_ui_begin(k + 1, CASES, cases[k].name, cases[k].extra & VISUAL, cases[k].extra & STEREO, path_for_display);
@@ -300,6 +310,7 @@ static const char *run(FILE *out, const char *path_for_display) {
                 ui.right += f.right;
                 ui.bottom += f.bottom;
                 ui.submit += f.submit;
+                ui.cached += f.cached;
             }
 #endif
             if (svcGetSystemTick() - start > 60ULL * SYSCLOCK_ARM11) return "Audio timeout";
@@ -319,7 +330,7 @@ static const char *run(FILE *out, const char *path_for_display) {
         printf("%5.1f%%  %4lu over", p.w_total * 100, (unsigned long)p.w_over);
         if (late >= 0) printf(" %3d gaps", late);
         printf("\n");
-        fprintf(out, "4,%s,%s,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%lu,%d,%lu,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.5f,%d,%d,",
+        fprintf(out, "5,%s,%s,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%lu,%d,%lu,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.5f,%d,%d,",
             PLATFORM, cases[k].name, engine_sample_rate(), engine_block_frames(), engine_core1_limit(),
             engine_two_cores(), COUNT, budget, p.w_total * budget, us * ticks[COUNT / 2],
             us * ticks[COUNT * 95 / 100], us * ticks[COUNT * 99 / 100], us * ticks[COUNT - 1],
@@ -349,15 +360,18 @@ static const char *run(FILE *out, const char *path_for_display) {
             fprintf(out, "%u,%u,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,",
                     (unsigned)g->n, (unsigned)g->late, g->total * u, g->max * us, g->wait * u,
                     g->events * u, g->split * u, g->render * u, g->mixdown * u);
+            const double ul = g->late ? us / g->late : 0;
+            fprintf(out, "%.2f,%.2f,%.2f,%.2f,%.2f,", g->dispatch * u, g->apply * u,
+                    g->late_dispatch * ul, g->late_apply * ul, g->late_render * ul);
         }
 #ifdef __3DS__
         if (ui_frames) {
             double ms = us / (1000 * ui_frames);
-            fprintf(out, "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,", ui.update * ms, ui.sync * ms,
-                    ui.left * ms, ui.right * ms, ui.bottom * ms, ui.submit * ms);
+            fprintf(out, "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%u,", ui.update * ms, ui.sync * ms,
+                    ui.left * ms, ui.right * ms, ui.bottom * ms, ui.submit * ms, ui.cached);
         } else
 #endif
-            fprintf(out, "-1,-1,-1,-1,-1,-1,");
+            fprintf(out, "-1,-1,-1,-1,-1,-1,0,");
         fprintf(out, "%.2f,\"%s\"\n", timing.reverb * scale, engine_core_report());
         if (fflush(out) || ferror(out)) return "CSV write failed";
     }
@@ -374,7 +388,7 @@ int main(void) {
     char path[64];
     FILE *out = NULL;
     for (int i = 1; i < 1000; ++i) {
-        snprintf(path, sizeof(path), "sdmc:/3ds/vibe-perf/v4-%03d.csv", i);
+        snprintf(path, sizeof(path), "sdmc:/3ds/vibe-perf/v5-%03d.csv", i);
         struct stat st;
         if (stat(path, &st) == 0) continue;
         out = fopen(path, "w");

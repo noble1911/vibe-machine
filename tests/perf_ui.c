@@ -26,7 +26,7 @@ static void card(const char *path, bool done) {
     ui_update(&g_app, &stats);
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
     begin(top);
-    ui_text(200, 46, 0.65f, rgba(0x8BF8DB, 255), C2D_AlignCenter, "VIBE PERF   /   V4");
+    ui_text(200, 46, 0.65f, rgba(0x8BF8DB, 255), C2D_AlignCenter, "VIBE PERF   /   V5");
     ui_text(200, 99, 0.52f, rgba(0xFFFFFF, 255), C2D_AlignCenter, "%s", title);
     ui_text(200, 158, 0.4f, rgba(0xFFCD63, 255), C2D_AlignCenter, "%s", path);
     begin(bottom);
@@ -94,6 +94,8 @@ bool perf_ui_frame(void) {
     uint64_t updated = svcGetSystemTick();
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
     uint64_t synced = svcGetSystemTick();
+    bool cached = ui_mix_prepare(&g_app);
+    uint64_t prepared = svcGetSystemTick();
     begin(top);
     ui_draw_top(&g_app, &stats, scope, dual ? -1 : 0);
     uint64_t left = svcGetSystemTick();
@@ -108,8 +110,9 @@ bool perf_ui_frame(void) {
     ui_text(160, 1, 0.37f, rgba(0xFFFFFF, 255), C2D_AlignCenter, "%s", title);
     uint64_t drawn = svcGetSystemTick();
     C3D_FrameEnd(0);
-    last_frame = (PerfFrame){updated - start, synced - updated, left - synced,
-                            right_eye - left, drawn - right_eye, svcGetSystemTick() - drawn};
+    last_frame = (PerfFrame){updated - start, synced - updated, left - prepared,
+                            right_eye - left, drawn - right_eye + (prepared - synced),
+                            svcGetSystemTick() - drawn, cached};
     return true;
 }
 
