@@ -172,7 +172,7 @@ def report(baseline, current):
                           for late in (False, True) for core in (0, 1)))
 
     print("\n## Checks\n")
-    print("Late counts are compared across both runs combined. "
+    print("Late counts are compared across both runs combined for each scenario and available event group. "
           "Timing and FPS flags require both current runs to be worse than both baseline runs. "
           "Small changes can be noise.\n")
     for finding in checks(paths, runs) or ["No regressions flagged by these checks"]:
@@ -195,7 +195,10 @@ def checks(paths, runs):
                     findings.append(f"{path.name} {name} recorded {row[key]} {key}")
     if min(map(minimum_ready, new)) < min(map(minimum_ready, old)):
         findings.append("Minimum observed queue depth fell")
-    for key in ("over_budget", "mean_us", "p99_us", "ui_fps", "ui_bottom_ms"):
+    # A falling total can hide a rise on note starts. read_runs checks
+    # that block counts per group agree before comparing these counts.
+    counts = ("over_budget",) + tuple(g + "_late" for g in GROUPS)
+    for key in counts + ("mean_us", "p99_us", "ui_fps", "ui_bottom_ms"):
         worse = []
         scenarios = VISUAL if key.startswith("ui_") else CASES
         for name in scenarios:
@@ -204,7 +207,7 @@ def checks(paths, runs):
             if key == "ui_bottom_ms" and not all(int(run[name]["ui_frames"]) for run in runs):
                 continue
             a, b, c, d = (float(run[name][key]) for run in runs)
-            if key == "over_budget":
+            if key in counts:
                 flag = c + d > a + b
             elif key == "ui_fps":
                 flag = max(c, d) < min(a, b)

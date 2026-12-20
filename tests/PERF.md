@@ -1,6 +1,6 @@
 # Vibe Perf V6
 
-The [V5 hardware results](baselines/2026-12-20-3ds-v5/README.md) compare both complete console runs with V4. The two builds recorded 43 and 96 late blocks respectively across 89,088 blocks each.
+The [V6 hardware results](baselines/2026-12-20-3ds-v6/README.md) show 17 late blocks in 89,088, down from 43 on [V5](baselines/2026-12-20-3ds-v5/README.md). Triple JUNO met every deadline. The full stereo mix improved from 5.16 to 6.82 FPS, though more of its note starts ran late.
 
 ## Audio warning in older builds
 
@@ -34,17 +34,17 @@ The console output is `tests/build/perf6/vibe-perf.3dsx`. The host target runs 2
 
 ### Compare two runs per build
 
-Compare two V6 captures with the two archived V5 runs on the same console. Substitute the actual filenames from the SD card. The command prints a Markdown report.
+This command reproduces the archived V5 and V6 console comparison. Substitute the filenames from the SD card to check another pair from the same console. The command prints a Markdown report.
 
 ```sh
-python tests/perf_pair.py v6-001.csv v6-002.csv --baseline tests/baselines/2026-12-20-3ds-v5/v5-001.csv tests/baselines/2026-12-20-3ds-v5/v5-002.csv
+python tests/perf_pair.py tests/baselines/2026-12-20-3ds-v6/v6-001.csv tests/baselines/2026-12-20-3ds-v6/v6-002.csv --baseline tests/baselines/2026-12-20-3ds-v5/v5-001.csv tests/baselines/2026-12-20-3ds-v5/v5-002.csv
 ```
 
 The report requires four distinct, complete captures from suites V3 to V6. It checks the audio configuration, worker report and available event counts. Verify the device and executable separately. The CSV cannot distinguish Azahar from hardware or V3 from V3.1.
 
-Each pair of values follows the file order above. The report flags any increase in combined late blocks per scenario. It flags slower mean, p99, bottom-screen time or FPS when both new measurements are worse than both old ones. Check the size of each change and listen for breakup. Two trials can still reflect scheduling noise. For individual stage details, use `perf_report.py` with one file.
+Each pair of values follows the file order above. The report flags any increase in combined late blocks per scenario and per event group where available. It flags slower mean, p99, bottom-screen time or FPS when both new measurements are worse than both old ones. Check the size of each change and listen for breakup. Two trials can still reflect scheduling noise. For individual stage details, use `perf_report.py` with one file.
 
-Run `python -m unittest discover -s tests -p test_perf_pair.py` to check the report against the archived V3.1, V4 and V5 results and synthetic V5 and V6 inputs.
+Run `python -m unittest discover -s tests -p test_perf_pair.py` to check the report against the archived V3.1 through V6 results and synthetic V5 and V6 inputs.
 
 ## V6 experiments
 

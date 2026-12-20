@@ -14,6 +14,7 @@ DATA = Path(__file__).parent / "baselines"
 V3 = [DATA / "2026-12-20-3ds-v3.1" / f"v3-00{i}.csv" for i in (3, 4)]
 V4 = [DATA / "2026-12-20-3ds-v4" / f"v4-00{i}.csv" for i in (1, 3)]
 V5 = [DATA / "2026-12-20-3ds-v5" / f"v5-00{i}.csv" for i in (1, 2)]
+V6 = [DATA / "2026-12-20-3ds-v6" / f"v6-00{i}.csv" for i in (1, 2)]
 
 
 def render(baseline, current):
@@ -61,6 +62,17 @@ class PerfPairTest(unittest.TestCase):
         self.assertIn("all_3d | 4.82 / 4.82 | 5.16 / 5.16", out)
         self.assertIn("31 of 31 / 31 of 31", out)
         self.assertNotIn("Higher over_budget", out)
+
+    def test_v6_hardware_result(self):
+        out = render(V5, V6)
+        self.assertIn("43 to 17 across 89,088 blocks", out)
+        self.assertIn("juno_three | 6 / 7 | 0 / 0", out)
+        self.assertIn("all_3d | 5.16 / 5.16 | 6.82 / 6.82", out)
+        self.assertIn("all_3d | 14.428 / 14.482 | 4.006 / 3.928 | 40.767 / 42.620", out)
+        self.assertIn("Higher over_budget in dx7_three, mix_all.", out)
+        # Fewer total misses in all_3d, but more at note starts.
+        self.assertIn("Higher attack_late in dx7_three, mix_all, all_3d.", out)
+        self.assertNotIn("Higher mean_us", out)
 
     def test_v6_split_and_top_timing(self):
         row = {"scenario": "dry_ui", "blocks": "1536", "weight_mean": "10.00", "ui_frames": "40",
