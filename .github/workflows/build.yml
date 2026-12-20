@@ -20,7 +20,7 @@ jobs:
         with:
           submodules: recursive
       - name: Sound and FX probes
-        run: make -C tests
+        run: make -C tests all radio
 
   build:
     runs-on: ubuntu-latest
@@ -152,7 +152,7 @@ jobs:
   # Tagged builds: one release with the 3DS files and the APK.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, cia, android]
+    needs: [probe, build, cia, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7  # LICENSE

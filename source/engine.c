@@ -1,6 +1,9 @@
 // engine.c -- see engine.h.
 
 #include "engine.h"
+#ifdef VM_PERF2
+#include "perf_timing.h"
+#endif
 
 #include <3ds.h>
 
@@ -8,6 +11,7 @@
 #include "amy_split.h"
 #include "mixer.h"
 #include "shots.h"
+#include "crewplay.h"
 #include "sampler.h"
 #include "drums.h"
 #include "sounds.h"
@@ -421,7 +425,73 @@ static void load_drum_banks(void) {
     fclose(f);
 }
 
+static int s_part_sound[PARTS], s_part_patch[PARTS];
+
+// MY SYNTHS: AMY has no part in these but the mixing.
+_Static_assert(CREW_PARTS == PARTS, "one each");
+extern SAMPLE **fbl[AMY_MAX_CORES];  // (AMY's buses, as mixer.c has them)
+static int crew_part(int synth) {    // the part whose crew plays this synth's notes, or -1
+    for (int k = 0; k < PARTS; k++)
+        if (part_synth(k) == synth) return s_part_sound[k] == sound_crew_index() ? k : -1;
+    return -1;
+}
+
+bool engine_prepare_crew(int part, const Crew *c) {
+    return crewplay_prepare(part, c);
+}
+
+void engine_load_crew(int part, const Crew *c) {
+    if (part < 0 || part >= PARTS || s_part_sound[part] != sound_crew_index()) return;
+    amy_enter();
+    crewplay_set(part, c);
+    amy_leave();
+}
+
+void engine_watch_crew(int part, CrewWatch *w) { crewplay_watch(part, w); }
+
+void engine_set_tempo(float bpm) {
+    amy_enter();
+    crewplay_tempo(bpm);
+    amy_leave();
+}
+
+static SoundLegato s_legato[PARTS];
+
+static void part_note(int synth, int note, float velocity) {
+    amy_enter();
+    LegatoAction action = LEGATO_NORMAL;
+    for (int k = 0; k < PARTS; k++)
+        if (part_synth(k) == synth) {
+            action = sound_legato_event(&s_legato[k], &note, velocity > 0);
+            break;
+        }
+    if (action != LEGATO_SKIP) {
+        amy_event e = amy_default_event();
+        e.synth = (uint8_t)synth;
+        sampler_note(&e, synth, note);
+        // No velocity means retune the held oscillator. A second note-on
+        // would steal the voice and force a release in the middle of a slide.
+        if (action == LEGATO_PITCH) e.osc = 0;
+        else e.velocity = velocity;
+        amy_add_event(&e);
+    }
+    amy_leave();
+}
+
+#ifdef __ANDROID__
+static unsigned s_attacks;
+unsigned engine_take_attacks(void) {
+    return __atomic_exchange_n(&s_attacks, 0, __ATOMIC_RELAXED);
+}
+#endif
+
 void engine_note_on(int synth, int note, float velocity) {
+#ifdef __ANDROID__
+    // A new note can arrive while the previous peak is still decaying.
+    const int track = synth == SYNTH_DRUMS ? MIX_DRUMS : synth == SYNTH_SHOTS ? MIX_SHOTS : synth - part_synth(0);
+    if (velocity > 0 && track >= 0 && track <= MIX_SHOTS)
+        __atomic_fetch_or(&s_attacks, 1u << track, __ATOMIC_RELAXED);
+#endif
     if (synth == SYNTH_DRUMS) {
         drum_hit(note, velocity);
         return;
@@ -432,11 +502,14 @@ void engine_note_on(int synth, int note, float velocity) {
         amy_leave();
         return;
     }
-    amy_event e = amy_default_event();
-    e.synth = (uint8_t)synth;
-    sampler_note(&e, synth, note);
-    e.velocity = velocity;
-    send_locked(&e);
+    const int crew = crew_part(synth);
+    if (crew >= 0) {
+        amy_enter();
+        crewplay_on(crew, note, velocity, 1);
+        amy_leave();
+        return;
+    }
+    part_note(synth, note, velocity);
 }
 
 void engine_note_off(int synth, int note) {
@@ -448,11 +521,14 @@ void engine_note_off(int synth, int note) {
         amy_leave();
         return;
     }
-    amy_event e = amy_default_event();
-    e.synth = (uint8_t)synth;
-    sampler_note(&e, synth, note);
-    e.velocity = 0.0f;
-    send_locked(&e);
+    const int crew = crew_part(synth);
+    if (crew >= 0) {
+        amy_enter();
+        crewplay_off(crew, note);
+        amy_leave();
+        return;
+    }
+    part_note(synth, note, 0.0f);
 }
 
 
@@ -464,7 +540,6 @@ static void wire_locked(const char *msg) {
     amy_leave();
 }
 
-static int s_part_sound[PARTS], s_part_patch[PARTS];
 static uint32_t s_part_key[PARTS];
 
 // DX7 BRIGHT: each operator that modulates another (by the patch's
@@ -514,6 +589,7 @@ static void send_edit(int part, int sound, const SynthEdit *e) {
     char cmds[16][64];
     const int n = sound_edit_wire(sound, e, part_synth(part), &cmds[0][0], 64, 16);
     amy_enter();
+    if (part >= 0 && part < PARTS) s_legato[part].enabled = sound_legato_enabled(sound, e);
     for (int i = 0; i < n; i++) wire_locked(cmds[i]);
     amy_leave();
 }
@@ -538,7 +614,9 @@ static void engine_load_sound_in(int part, int sound, int patch, const SynthEdit
         s_part_patch[part] = patch;
         s_part_key[part] = sound_edit_key(sound, edit);
         amy_enter();
+        s_legato[part] = (SoundLegato){0};
         s_bright_due[part] = false;  // nothing for the old patch from here on
+        if (sound != sound_crew_index()) crewplay_set(part, NULL);
         amy_leave();
     }
     const int synth = part_synth(part);
@@ -665,9 +743,18 @@ void engine_pitch_bend(float semitones) {
     amy_event e = amy_default_event();
     e.pitch_bend = semitones / 12.0f;  // AMY bends in octaves
     send_locked(&e);
+    amy_enter();
+    crewplay_bend(semitones);
+    amy_leave();
 }
 
 void engine_set_macro(int part, int sound, int m, float value) {
+    if (sound == sound_crew_index()) {  // its PAD
+        amy_enter();
+        crewplay_pad(part, m, value);
+        amy_leave();
+        return;
+    }
     char msg[128];
     if (sound_macro_wire(sound, m, value, part_synth(part), msg, sizeof(msg))) wire_locked(msg);
 }
@@ -769,7 +856,15 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
         const float w = (float)(svcGetSystemTick() - t_wait);
         if (w > s_perf.wait_max) s_perf.wait_max = w;
     }
+#ifdef VM_PERF2
+    const uint64_t merged_start = svcGetSystemTick();
+#endif
     vm_amy_merge_cores();
+#ifdef VM_PERF2
+    const uint64_t merged = svcGetSystemTick();
+    perf_timing.merge += merged - merged_start;
+    perf_timing.wait += merged_start - t_wait;
+#endif
     if (s_rendered) vm_amy_advance_time();
     const uint64_t t_park = svcGetSystemTick();
 
@@ -799,6 +894,10 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
     amy_execute_deltas();
 
     // 3. Core 1's share of the next block.
+#ifdef VM_PERF2
+    const uint64_t split_start = svcGetSystemTick();
+    perf_timing.events += split_start - merged;
+#endif
     int oscs0 = 0, oscs1 = 0;
     const bool worker = s_worker && s_core1_limit > 0 && (s_worker_rest == 0 || --s_worker_rest == 0);
     amy_split_point_n(0.0f, &oscs0, &oscs1);  // (the count: how much there is to render)
@@ -825,6 +924,10 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
 
     // 4. This block, mixed down.
     const uint64_t tf = svcGetSystemTick();
+#ifdef VM_PERF2
+    perf_timing.split += tf - split_start;
+#endif
+    for (int k = 0; k < PARTS; k++) crewplay_mix(k, fbl[0][k], AMY_BLOCK_SIZE, AMY_NCHANS, AMY_SAMPLE_RATE);  // (ahead of their strips' TONE)
     const int16_t *block = amy_fill_buffer();
     s_fill_ticks = (uint32_t)(svcGetSystemTick() - tf);
     s_win.hook += (float)mixer_hook_ticks();
@@ -834,6 +937,9 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
     const uint64_t t0 = svcGetSystemTick();
     amy_render(0, split, 0);
     s_r0_ticks = (uint32_t)(svcGetSystemTick() - t0);
+#ifdef VM_PERF2
+    perf_timing.render += s_r0_ticks;
+#endif
     s_rendered = true;
 
     amy_release_render_lock();

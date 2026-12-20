@@ -80,6 +80,26 @@ void set_arp(const SeqArp *a);
 void sound_row(int hit);     // a SoundRowHit (ui.h)
 void upload_wave(int part);  // after drawing in g_app.parts[part].wave
 
+// MY SYNTHS: this part's crew. Change it and say crew_apply(); the notes go
+// on through it. crew_before_edit() first makes it one step to undo.
+#define SYNTHS_MAX 64
+static inline Crew *part_crew(void) { return &g_app.crew[g_app.part]; }
+void crew_apply(void);
+void crew_before_edit(void);
+void crew_edit_end(void);  // (the edit is over: if it changed nothing, it's no step)
+void crew_undo_step(bool redo);
+bool crew_undo_any(bool redo);
+void crew_new(void);       // a blank one
+void crew_roll(void);      // SURPRISE
+void synths_open(void);    // reads the list: g_app.synths
+void synth_use(int i);     // a copy of that one, on this part
+bool synth_named(const char *name);  // there's one of yours by that name
+bool synth_kept(void);     // this part's is in the list just as it is
+void synth_keep(const char *name);   // saves this part's, under this name from now on
+bool synth_rename(int i, const char *name);
+bool synth_copy(int i);
+void synth_delete(int i);
+
 // The EDIT layer.
 PartEdit *part_edit(void);  // the current part's
 void apply_edit(void);      // after changing part_edit()->cur
@@ -100,6 +120,9 @@ void kit_change(int dir);  // the next / previous stock kit
 void kit_lane_from_sampler(void);
 
 // --------------------------------------------------- the SAMPLER: this part's
+const int16_t *stretch_source(int pad, int *frames);
+bool stretch_apply(int pad, const int16_t *data, int frames);
+bool use_take(int part, const int16_t *data, int frames);
 void mic_begin(void);
 void mic_end(void);
 void chop_cycle(void);   // off -> 4 -> 8 -> off, cut at the hits

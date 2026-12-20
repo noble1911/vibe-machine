@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 #define SAMPLER_RATE 16364           // the 3DS mic's 16.36 kHz mode
-#define SAMPLER_SECONDS 4            // a take, or a bar of the tape (down to 60 BPM)
+#define SAMPLER_SECONDS 8            // microphone, WAV imports and radio history
 #define SAMPLER_MAX_FRAMES (SAMPLER_RATE * SAMPLER_SECONDS)
 #define SAMPLER_MAX_SLICES 8
 // Each part has a take of its own, in AMY memory PCM presets: what plays
@@ -20,6 +20,9 @@ static inline int sampler_preset(int part) { return SAMPLER_PRESET + part * SAMP
 // Trim leading silence, normalise the peak to 0.9 and fade the edges, in
 // place. Returns the new length (data starts at buf[0]); 0 if it was silent.
 int sampler_tidy(int16_t *buf, int frames);
+
+// Offline WSOLA. Separate buffers, each at most SAMPLER_MAX_FRAMES.
+int sampler_stretch(const int16_t *src, int n, int16_t *dst, int target);
 
 // Peak level (0..1) of each of `points` equal slices, for drawing.
 void sampler_overview(const int16_t *buf, int frames, float *out, int points);

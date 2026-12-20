@@ -8,6 +8,48 @@
 #include <stdlib.h>
 #include <string.h>
 
+// Overlap two half-grains. Search near the ideal timeline for a matching
+// waveform so pitch survives and timing errors never accumulate.
+int sampler_stretch(const int16_t *src, int n, int16_t *dst, int target) {
+    if (!src || !dst || src == dst || n < 64 || target < 64 ||
+        n > SAMPLER_MAX_FRAMES || target > SAMPLER_MAX_FRAMES) return 0;
+    if (target == n) {
+        memcpy(dst, src, n * sizeof(*src));
+        return n;
+    }
+    int hop = (n < target ? n : target) / 4;
+    if (hop > 320) hop = 320;
+    const int grain = hop * 2;
+    memcpy(dst, src, grain * sizeof(*src));
+    for (int pos = hop; pos < target; pos += hop) {
+        int len = target - pos < grain ? target - pos : grain;
+        if (len <= hop) break;
+        int ideal = (int)((int64_t)pos * (n - grain) / (target - grain));
+        if (ideal > n - len) ideal = n - len;
+        int best = ideal;
+        float score = -2;
+        int radius = hop / 2;
+        int lo = ideal > radius ? ideal - radius : 0;
+        int hi = ideal + radius < n - len ? ideal + radius : n - len;
+        float power = 1;
+        for (int j = 0; j < hop; j += 4) power += (float)dst[pos+j] * dst[pos+j];
+        for (int k = lo; k <= hi; k++) {
+            float cross = 0, energy = 1;
+            for (int j = 0; j < hop; j += 4) {
+                float a = src[k+j];
+                cross += a * dst[pos+j];
+                energy += a * a;
+            }
+            float match = 2 * cross / (power + energy) - 0.0002f * abs(k - ideal);
+            if (match > score) score = match, best = k;
+        }
+        for (int j = 0; j < hop; j++)
+            dst[pos+j] = (dst[pos+j] * (hop-j) + src[best+j] * j) / hop;
+        memcpy(dst + pos + hop, src + best + hop, (len - hop) * sizeof(*src));
+    }
+    return target;
+}
+
 int sampler_tidy(int16_t *buf, int frames) {
     if (frames <= 0) return 0;
     int peak = 0;

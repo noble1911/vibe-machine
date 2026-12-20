@@ -30,7 +30,7 @@ static float s_out[MIX_STRIPS][AMY_BLOCK_SIZE];  // audio thread only
 static SAMPLE s_sent[2][AMY_BLOCK_SIZE * AMY_NCHANS];
 // Audio thread only.
 static float s_hold[MIX_STRIPS][2];
-static int s_count[MIX_STRIPS][2];
+static int s_count[MIX_STRIPS][2];  // frames still to emit at the held value
 
 static const char *const kKnobNames[MIX_KNOBS] = {"DRIVE", "CRUSH", "TONE", "PAN", "ECHO", "VERB"};
 
@@ -139,6 +139,33 @@ static void fx_wake(int f) {
     if (want >= 0.0f) *fx_level(f) = F2S(want);
 }
 
+// AMY samples have 23 fractional bits. DRIVE is always at least 2, so
+// everything outside +/-0.5 already clips. Bounding the input first lets
+// the Q27 product fit in a signed word even at 16x gain.
+#if defined(__3DS__) || defined(VM_PERF) || defined(VM_TEST_DRIVE)
+_Static_assert(S_FRAC_BITS == 23, "drive expects AMY Q23");
+#ifdef __3DS__
+#include <arm_acle.h>
+#define DRIVE_SAT(x, bits) __ssat((x), (bits))
+#else
+static inline int32_t DRIVE_SAT(int32_t x, int bits) {
+    const int32_t limit = 1 << (bits - 1);
+    return x < -limit ? -limit : x >= limit ? limit - 1 : x;
+}
+#endif
+static inline int32_t drive_sample(int32_t src, int32_t drive, int32_t gain) {
+    const int one = 1 << 27;
+    src = DRIVE_SAT(src, 23);
+    int32_t v = (int32_t)(((int64_t)src * drive) >> 20);  // Q23 * Q24 -> Q27
+    v = DRIVE_SAT(v, 28);
+    int32_t square = (int32_t)(((int64_t)v * v) >> 27);
+    // v * (3 - v*v) in Q29. The channel gain includes division by three.
+    int32_t knee = (int32_t)(((int64_t)v * (3 * one - square)) >> 25);
+    return (int32_t)(((int64_t)knee * gain) >> 32);  // Q29 * Q26 -> Q23
+}
+#undef DRIVE_SAT
+#endif
+
 static void mixer_hook_body(uint16_t bus, int32_t *buf, uint16_t len) {
     // All the buses must be live (AMY only clears and runs buses up to the
     // highest one in use).
@@ -205,13 +232,14 @@ static void mixer_hook_body(uint16_t bus, int32_t *buf, uint16_t len) {
         }
     }
     const int n = len * AMY_NCHANS;
+    const bool keep = (s_keep >> bus) & 1;
     {   // A silent strip (nothing playing on it, crush not holding a value):
         // nothing to add anywhere.
         int32_t any = 0;
         for (int i = 0; i < n; i++) any |= buf[i] ^ (buf[i] >> 31);
         if (any < STRIP_QUIET && s_hold[bus][0] == 0.0f && s_hold[bus][1] == 0.0f) {
             if (any) memset(buf, 0, sizeof(SAMPLE) * n);
-            memset(s_out[bus], 0, sizeof(float) * len);
+            if (keep) memset(s_out[bus], 0, sizeof(float) * len);
             return;
         }
     }
@@ -232,7 +260,34 @@ static void mixer_hook_body(uint16_t bus, int32_t *buf, uint16_t len) {
     const int32_t sg0 = (int32_t)(send[0] * 65536.0f), sgd = (int32_t)(send[1] * 65536.0f) - sg0;
     if (sg0) s_fx0_dirty = true;
     if (sgd) s_delta_dirty = true;
-    const bool keep = (s_keep >> bus) & 1;
+
+#if defined(__3DS__) || defined(VM_PERF) || defined(VM_TEST_DRIVE)
+    // The 3DS normally requests no isolated tape copies. Leave recording
+    // and combined DRIVE + CRUSH on the original floating point curve.
+    if (drive > 0 && step <= 0 && !keep) {
+        const int32_t d = (int32_t)(drive * (1 << 24));
+        int32_t peak = 0;
+        for (int c = 0; c < AMY_NCHANS; c++) {
+            const int32_t g = (int32_t)(s_dsp[bus].gain[c & 1] * ((1 << 26) / 3.0f));
+            const SAMPLE *restrict src = buf + c * len;
+            SAMPLE *restrict dst = master + c * len;
+            SAMPLE *restrict fx = echo + c * len;
+            SAMPLE *restrict dl = s_delta + c * len;
+            for (int i = 0; i < len; i++) {
+                const int32_t sx = drive_sample(src[i], d, g);
+                dst[i] += sx;
+                if (sg0) fx[i] += sg0 >= 65536 ? sx : (int32_t)(((int64_t)sx * sg0) >> 16);
+                if (sgd) dl[i] += (int32_t)(((int64_t)sx * sgd) >> 16);
+                const int32_t mag = sx ^ (sx >> 31);
+                if (mag > peak) peak = mag;
+            }
+        }
+        memset(buf, 0, sizeof(SAMPLE) * n);
+        const float pk = S2F(peak);
+        if (pk > s_peak[bus]) s_peak[bus] = pk;
+        return;
+    }
+#endif
 
     if (drive <= 0.0f && step <= 0.0f) {
         // The usual strip: only a gain, a pan and the sends. All in whole
@@ -284,31 +339,46 @@ static void mixer_hook_body(uint16_t bus, int32_t *buf, uint16_t len) {
         SAMPLE *src = buf + c * len, *dst = master + c * len;
         float hold = s_hold[bus][c & 1];
         int count = s_count[bus][c & 1];
-        for (int i = 0; i < len; i++) {
-            float x = S2F(src[i]);
-            src[i] = 0;  // so AMY's own mixdown doesn't count it twice
-            if (drive > 0.0f) {  // soft clip: cubic knee, flat at +-2/3
-                float v = x * drive;
-                v = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v;
-                x = v - v * v * v * (1.0f / 3.0f);
-            }
-            if (step > 0.0f) {  // crush: hold every `rate` samples, rounded to `step`
-                if (--count <= 0) {
-                    hold = floorf(x / step + 0.5f) * step;
+        // A crush hold can span blocks. Only evaluate the nonlinear
+        // curve, gain, sends and meter once per run of identical samples.
+        for (int i = 0; i < len; ) {
+            float x = hold;
+            if (step <= 0 || count == 0) {
+                x = S2F(src[i]);
+                if (drive > 0.0f) {
+                    float v = x * drive;
+                    v = v > 1.0f ? 1.0f : v < -1.0f ? -1.0f : v;
+                    x = v - v * v * v * (1.0f / 3.0f);
+                }
+                if (step > 0.0f) {
+                    x = hold = floorf(x / step + 0.5f) * step;
                     count = rate;
                 }
-                x = hold;
             }
+            int run = step > 0 ? count : 1;
+            if (run > len - i) run = len - i;
+            if (step > 0) count -= run;
             x *= g;
             const SAMPLE sx = F2S(x);
-            dst[i] += sx;
-            if (sg0) echo[c * len + i] += sg0 >= 65536 ? sx : (int32_t)(((int64_t)sx * sg0) >> 16);  // the sends
-            if (sgd) s_delta[c * len + i] += (int32_t)(((int64_t)sx * sgd) >> 16);
-            if (c == 0) out[i] = x * out_scale;  // the mono copy for the tape
-            else out[i] += x * out_scale;
+            const SAMPLE wet = sg0 >= 65536 ? sx : (int32_t)(((int64_t)sx * sg0) >> 16);
+            const SAMPLE delta = (int32_t)(((int64_t)sx * sgd) >> 16);
+            if (keep) {
+                const float mono = x * out_scale;
+                for (int j = i; j < i + run; j++) {
+                    if (c == 0) out[j] = mono;
+                    else out[j] += mono;
+                }
+            }
             const float a = fabsf(x);
             if (a > peak) peak = a;
+            const int end = i + run;
+            for (; i < end; i++) {
+                dst[i] += sx;
+                if (sg0) echo[c * len + i] += wet;
+                if (sgd) s_delta[c * len + i] += delta;
+            }
         }
+        memset(src, 0, sizeof(SAMPLE) * len);
         s_hold[bus][c & 1] = hold;
         s_count[bus][c & 1] = count;
     }

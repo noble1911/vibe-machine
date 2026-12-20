@@ -4,6 +4,7 @@
 #include <stdbool.h>
 
 #include "engine.h"
+#include "crew.h"
 #include "fx.h"
 #include "drawwave.h"
 #include "drums.h"
@@ -155,6 +156,11 @@ typedef struct {
     float shot_wipe_t;            // ...0..1 progress of holding WIPE
     int mic_pad;                  // recording: the pad it's for, or -1: the part's SAMPLER
     bool lib_shot;                // the samples library is for that pad, not the part's SAMPLER
+
+    // MY SYNTHS (crew.h): each part's own copy, whatever its sound is now
+    Crew crew[PARTS];
+    Crew *synths;                 // the ones you kept (SYNTHS_ROOT), and the ready-made ones after them: synths_open()
+    int synth_count, synth_yours; // (yours come first)
 
     // TAPE page
     TapeStatus tape;            // read back from the tape each frame

@@ -30,6 +30,7 @@
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
+#include "radio.h"
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -91,6 +92,7 @@ static void setup_files(void) {
     mkdir(act->internalDataPath, 0700);
     mkdir(s_romfs, 0700);
     unpack_asset("drums.bin");
+    unpack_asset("radio.txt");
     unpack_asset("font.ttf");
     // Songs, saves and WAVs: in the app's folder on shared storage
     // (Android/data/<app>/files), which a computer can reach over USB.
@@ -705,6 +707,7 @@ static void on_cmd(struct android_app *app, int32_t cmd) {
         layout();
         break;
     case APP_CMD_PAUSE:
+        radio_cancel();
         s_paused = true;
         s_save_req = true;
         s_nptr = 0;  // (fingers lifted while away never come back up)

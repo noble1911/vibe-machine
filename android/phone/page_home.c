@@ -54,7 +54,8 @@ static void menu_buttons(R r) {
         home_open(HOME_MIXES);
     }
     if (button(ID(4), col(b, 2, 1, GAP), hue(0), ACT, "OPTIONS")) home_open(HOME_OPTIONS);
-    if (button(ID(5), c, hue(2), ACT, "ABOUT")) home_open(HOME_ABOUT);
+    if (button(ID(5), col(c, 2, 0, GAP), hue(2), ACT, "MY SYNTHS")) studio_open();
+    if (button(ID(6), col(c, 2, 1, GAP), hue(3), ACT, "ABOUT")) home_open(HOME_ABOUT);
 }
 
 static void menu(R r, float w, float h) {

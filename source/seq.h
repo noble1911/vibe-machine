@@ -80,6 +80,7 @@ typedef struct {
     // A lane can hit twice in a step (a 1/32 roll, triplets): where the second
     // one comes, the same way; 0 is none (it's after the first).
     uint32_t again[SEQ_STEPS_MAX];
+    uint8_t ghost[SEQ_STEPS_MAX];  // quiet lanes, both hits, independent of step accent
     // The SHOTS track: bit n = pad n starts on this step, and how far into it
     // (as `late`).
     uint8_t shots[SEQ_STEPS_MAX];

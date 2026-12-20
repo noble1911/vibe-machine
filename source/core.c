@@ -241,8 +241,15 @@ void upload_wave(int part) {
 // on top (so the edit wins where both touch the same thing).
 static void reload_sound(void) {
     const SynthEdit *e = &part_edit()->cur;
+    const bool custom = g_app.sound == sound_crew_index();
+    if (custom) {
+        if (crew_empty(part_crew())) crew_stock(0, part_crew());
+        // Allocation and wavetable generation must precede the batch lock.
+        if (!engine_prepare_crew(g_app.part, part_crew())) notice("LOW MEMORY: CHECK SYNTH");
+    }
     engine_batch_begin();
     engine_load_sound(g_app.part, g_app.sound, g_app.patch, e);
+    if (custom) engine_load_crew(g_app.part, part_crew());
     s_edit_key[g_app.part] = sound_edit_key(g_app.sound, e);
     if (g_app.sound == sound_draw_index()) upload_wave(g_app.part);
     for (int m = 0; m < SOUND_MACROS; m++) engine_set_macro(g_app.part, g_app.sound, m, g_app.macro[m]);
@@ -381,7 +388,184 @@ static void load_part(int part, int sound, int patch, const float *macro, const 
     sync_part_out();
 }
 
+// --------------------------------------------------------- MY SYNTHS ----
+
+void crew_apply(void) {
+    crew_clamp(part_crew());
+    if (g_app.sound == sound_crew_index()) {
+        if (!engine_prepare_crew(g_app.part, part_crew())) notice("LOW MEMORY: CHECK SYNTH");
+        engine_load_crew(g_app.part, part_crew());
+    }
+}
+
+// Undo: the crew as it was, a few steps back (of the part they were on).
+#define CREW_UNDO 24
+static Crew s_cundo[CREW_UNDO], s_credo[CREW_UNDO];
+static int s_cundo_n, s_credo_n, s_cundo_part;
+
+static void crew_undo_forget(void) { s_cundo_n = s_credo_n = 0; }
+static void crew_push(Crew *list, int *n, const Crew *c) {
+    if (*n == CREW_UNDO) memmove(list, list + 1, sizeof(Crew) * (size_t)--*n);
+    list[(*n)++] = *c;
+}
+void crew_before_edit(void) {
+    if (s_cundo_part != g_app.part) crew_undo_forget();
+    s_cundo_part = g_app.part;
+    crew_push(s_cundo, &s_cundo_n, part_crew());
+    s_credo_n = 0;
+}
+void crew_edit_end(void) {
+    if (s_cundo_n && s_cundo_part == g_app.part && memcmp(&s_cundo[s_cundo_n - 1], part_crew(), sizeof(Crew)) == 0) s_cundo_n--;
+}
+bool crew_undo_any(bool redo) { return s_cundo_part == g_app.part && (redo ? s_credo_n : s_cundo_n) > 0; }
+void crew_undo_step(bool redo) {
+    if (!crew_undo_any(redo)) return;
+    const Crew now = *part_crew();
+    *part_crew() = redo ? s_credo[--s_credo_n] : s_cundo[--s_cundo_n];
+    redo ? crew_push(s_cundo, &s_cundo_n, &now) : crew_push(s_credo, &s_credo_n, &now);
+    crew_apply();
+}
+
+static void crew_put(const Crew *c) {
+    crew_before_edit();
+    *part_crew() = *c;
+    crew_edit_end();
+    crew_apply();
+}
+void crew_new(void) {
+    Crew c;
+    crew_blank(&c);
+    crew_put(&c);
+}
+void crew_roll(void) {
+    Crew c;
+    memset(&c, 0, sizeof(c));
+    const uint32_t seed = (uint32_t)svcGetSystemTick() * 2654435761u + g_app.frame;
+    char name[SONG_NAME_MAX + 1];
+    song_random_name(seed, name);
+    snprintf(c.name, CREW_NAME + 1, "%s", name);
+    crew_surprise(&c, seed);
+    crew_put(&c);
+}
+
+#define SYNTHS_ROOT STORAGE_DIR "/synths"
+#define SYNTH_EXT ".vsy"
+static Crew s_synths[SYNTHS_MAX + 16];
+static char s_synth_file[SYNTHS_MAX][64];  // (what each of yours is in: a name may have been cut short)
+
+static void synth_path(const char *name, char *path, size_t len) {
+    char file[64];
+    sample_file_for_ext(name, SYNTH_EXT, file, sizeof(file));
+    sample_path(SYNTHS_ROOT, file, path, len);
+}
+
+void synths_open(void) {
+    static SampleFile files[SYNTHS_MAX];
+    const int n = sample_list_ext(SYNTHS_ROOT, SYNTH_EXT, files, SYNTHS_MAX);
+    g_app.synths = s_synths;
+    g_app.synth_count = 0;
+    for (int i = 0; i < n; i++) {
+        char path[160];
+        sample_path(SYNTHS_ROOT, files[i].file, path, sizeof(path));
+        Crew *c = &s_synths[g_app.synth_count];
+        if (!crew_load_file(path, c)) continue;
+        memset(c->name, 0, sizeof(c->name));  // (it's called what its file is)
+        snprintf(c->name, CREW_NAME + 1, "%s", files[i].name);
+        memcpy(s_synth_file[g_app.synth_count], files[i].file, sizeof(files[i].file));
+        g_app.synth_count++;
+    }
+    g_app.synth_yours = g_app.synth_count;
+    for (int i = 0; i < crew_stock_count() && i < 16; i++) crew_stock(i, &s_synths[g_app.synth_count++]);
+}
+
+void synth_use(int i) {
+    if (i >= 0 && i < g_app.synth_count) crew_put(&g_app.synths[i]);
+}
+
+static int synth_find(const char *name) {
+    for (int i = 0; i < g_app.synth_yours; i++)
+        if (strcmp(g_app.synths[i].name, name) == 0) return i;
+    return -1;
+}
+bool synth_named(const char *name) { return synth_find(name) >= 0; }
+bool synth_kept(void) {
+    for (int i = 0; i < g_app.synth_count; i++)
+        if (memcmp(&g_app.synths[i], part_crew(), sizeof(Crew)) == 0) return true;
+    return false;
+}
+
+static bool synth_write(const Crew *c) {
+    char path[160];
+    mkdir(SYNTHS_ROOT, 0777);
+    synth_path(c->name, path, sizeof(path));
+    if (synth_find(c->name) < 0 && g_app.synth_yours >= SYNTHS_MAX) {
+        notice("THE LIST IS FULL");
+        return false;
+    }
+    if (!crew_save(path, c)) {
+        notice("SAVE FAILED");
+        return false;
+    }
+    synths_open();
+    return true;
+}
+static void synth_call(Crew *c, const char *name) {
+    memset(c->name, 0, sizeof(c->name));
+    snprintf(c->name, CREW_NAME + 1, "%s", name);
+    for (size_t n = strlen(c->name); n && c->name[n - 1] == ' '; n--) c->name[n - 1] = '\0';  // (cut at a space)
+}
+
+void synth_keep(const char *name) {
+    if (!name[0]) return;
+    Crew c = *part_crew();
+    synth_call(&c, name);
+    if (!synth_write(&c)) return;
+    *part_crew() = c;
+    notice("SYNTH SAVED");
+}
+bool synth_rename(int i, const char *name) {
+    if (i < 0 || i >= g_app.synth_yours || !name[0]) return false;
+    Crew c = g_app.synths[i];
+    char was[160];
+    sample_path(SYNTHS_ROOT, s_synth_file[i], was, sizeof(was));
+    const bool here = memcmp(&c, part_crew(), sizeof(Crew)) == 0;
+    const char *old = g_app.synths[i].name;
+    synth_call(&c, name);
+    if (strcmp(old, c.name) == 0) return true;
+    if (synth_named(c.name)) {
+        notice("THERE'S ONE CALLED THAT");
+        return false;
+    }
+    if (!synth_write(&c)) return false;
+    storage_remove(was);
+    synths_open();
+    if (here) *part_crew() = c;
+    return true;
+}
+bool synth_copy(int i) {
+    if (i < 0 || i >= g_app.synth_count) return false;
+    Crew c = g_app.synths[i];
+    char base[CREW_NAME + 1];
+    snprintf(base, sizeof(base), "%.*s", CREW_NAME - 3, c.name);
+    for (int n = 2; n < 100; n++) {
+        char name[CREW_NAME + 8];
+        snprintf(name, sizeof(name), "%s %d", base, n);
+        synth_call(&c, name);
+        if (!synth_named(c.name)) return synth_write(&c);
+    }
+    return false;
+}
+void synth_delete(int i) {
+    if (i < 0 || i >= g_app.synth_yours) return;
+    char path[160];
+    sample_path(SYNTHS_ROOT, s_synth_file[i], path, sizeof(path));
+    storage_remove(path);
+    synths_open();
+}
+
 static void default_parts(void) {
+    memset(g_app.crew, 0, sizeof(g_app.crew));
+    crew_undo_forget();
     for (int k = PARTS - 1; k >= 0; k--) {
         load_part(k, kPartDefault[k], -1, NULL, NULL, NULL);
         upload_wave(k);
@@ -821,7 +1005,7 @@ static bool load_takes(const char *dir, const SaveState *st) {
 // A new take for a part (recorded, or from the library or the tape). It plays
 // whole; CHOP stays as it was, so a bar put into a chopped SAMPLER is ready to
 // play as slices.
-static bool use_take(int part, const int16_t *data, int frames) {
+bool use_take(int part, const int16_t *data, int frames) {
     if (part < 0 || part >= PARTS || frames <= 0) return false;
     if (frames > SAMPLER_MAX_FRAMES) frames = SAMPLER_MAX_FRAMES;
     memmove(s_take_buf[part], data, (size_t)frames * sizeof(int16_t));
@@ -914,6 +1098,27 @@ static bool use_shot(int pad, const int16_t *data, int frames, const char *name)
     }
     shot_changed(pad);
     return true;
+}
+
+// A negative pad selects the current sampler part.
+const int16_t *stretch_source(int pad, int *frames) {
+    int part = g_app.part, first, n = s_take_frames[part];
+    SampleEdit e = g_app.sample_edit[part];
+    const int16_t *src = s_take_buf[part];
+    if (pad >= 0) {
+        sampler_edit_default(&e);
+        e.start = g_app.shot[pad].start;
+        e.end = g_app.shot[pad].end;
+        src = shots_data(pad, &n);
+    }
+    *frames = src && n ? sampler_region(&e, n, -1, &first) : 0;
+    return *frames ? src + first : NULL;
+}
+
+bool stretch_apply(int pad, const int16_t *data, int frames) {
+    if (pad < 0) return use_take(g_app.part, data, frames);
+    const ShotPad was = g_app.shot[pad];
+    return use_shot(pad, data, frames, was.name);
 }
 
 // All of them back, for the state just restored. False if there's one that
@@ -1127,7 +1332,9 @@ static void finish_recording(void) {
 void roll_sound(void) {
     uint32_t r = (uint32_t)svcGetSystemTick() * 2654435761u + g_app.frame;
     const Sound *snd = sound_get(g_app.sound);
-    if (snd->kind == SOUND_BANK) {
+    if (g_app.sound == sound_crew_index()) {
+        crew_roll();
+    } else if (snd->kind == SOUND_BANK) {
         change_patch(snd->bank_first + (int)((r >> 8) % (uint32_t)snd->bank_count));
     } else {
         set_macro(0, ((r >> 8) & 0xFF) / 255.0f);
@@ -1176,6 +1383,7 @@ static void capture(SaveState *st) {
     }
     st->has_edit = true;
     memcpy(st->shot, g_app.shot, sizeof(st->shot));
+    memcpy(st->crew, g_app.crew, sizeof(st->crew));
     st->kit = g_app.kit;
     st->part = g_app.part;
     st->muted = seq.muted_by_hand;
@@ -1218,6 +1426,8 @@ static void restore(const SaveState *st) {
     apply_kit();
     for (int i = 0; i < PARAM_COUNT; i++) g_app.params[i] = st->params[i];
     for (int k = 0; k < PARTS; k++) g_app.sample_edit[k] = st->parts[k].take;
+    memcpy(g_app.crew, st->crew, sizeof(g_app.crew));
+    crew_undo_forget();
     memcpy(g_app.shot, st->shot, sizeof(g_app.shot));  // (load_shots() has their samples)
     set_key(st->key_root, st->key_scale);
     set_arp(&st->arp);
@@ -2240,12 +2450,23 @@ void load_sample(int i) {
         copy_take(s_lib_take[i]);
         return;
     }
-    static int16_t raw[SAMPLER_SECONDS * 48000], res[SAMPLER_MAX_FRAMES];
+    // Allocate the import workspace only while reading a WAV.
+    const int max = SAMPLER_SECONDS * 48000;
+    int16_t *raw = malloc(max * sizeof(*raw)), *res = malloc(SAMPLER_MAX_FRAMES * sizeof(*res));
+    if (!raw || !res) {
+        free(raw);
+        free(res);
+        notice("NOT ENOUGH MEMORY");
+        return;
+    }
     char path[160];
     sample_path(SAMPLES_ROOT, s_sample_files[i].file, path, sizeof(path));
-    int rate = 0, frames = wav_read(path, raw, (int)(sizeof(raw) / sizeof(raw[0])), &rate);
+    int rate = 0, frames = wav_read(path, raw, max, &rate);
     int n = frames > 0 ? sampler_resample(raw, frames, rate, res, SAMPLER_MAX_FRAMES, SAMPLER_RATE) : 0;
-    if (n < SAMPLER_RATE / 50 || !use_take(g_app.part, res, n)) {
+    free(raw);
+    bool loaded = n >= SAMPLER_RATE / 50 && use_take(g_app.part, res, n);
+    free(res);
+    if (!loaded) {
         notice("CAN'T READ THAT WAV");
         return;
     }
@@ -2574,6 +2795,7 @@ static bool same_pattern(const SeqPattern *a, const SeqPattern *b) {
     if (seq_len(a) != seq_len(b) || a->count != b->count || a->accents != b->accents) return false;
     if (memcmp(a->drums, b->drums, sizeof(a->drums)) || memcmp(a->fx, b->fx, sizeof(a->fx)) ||
         memcmp(a->punch, b->punch, sizeof(a->punch)) || memcmp(a->late, b->late, sizeof(a->late)) || memcmp(a->again, b->again, sizeof(a->again)) ||
+        memcmp(a->ghost, b->ghost, sizeof(a->ghost)) ||
         memcmp(a->shots, b->shots, sizeof(a->shots)) || memcmp(a->shot_late, b->shot_late, sizeof(a->shot_late)) ||
         memcmp(a->fx_x, b->fx_x, sizeof(a->fx_x)) || memcmp(a->fx_y, b->fx_y, sizeof(a->fx_y)))
         return false;
@@ -2860,6 +3082,7 @@ static void repeat_bar(SeqPattern *p, int len) {
         p->drums[s] = p->drums[s % SEQ_STEPS];
         p->late[s] = p->late[s % SEQ_STEPS];
         p->again[s] = p->again[s % SEQ_STEPS];
+        p->ghost[s] = p->ghost[s % SEQ_STEPS];
         if ((p->accents >> (s % SEQ_STEPS)) & 1ull) p->accents |= 1ull << s;
     }
     for (int start = SEQ_STEPS; start < len; start += SEQ_STEPS)
@@ -2895,6 +3118,7 @@ void clear_track(int track) {
     memset(p.drums, 0, sizeof(p.drums));
     memset(p.late, 0, sizeof(p.late));
     memset(p.again, 0, sizeof(p.again));
+    memset(p.ghost, 0, sizeof(p.ghost));
     p.accents = 0;
     seq_set_pattern(&p);
 }
@@ -2908,6 +3132,7 @@ void dice_track(int track) {
         memcpy(d.drums, p.drums, sizeof(d.drums));
         memcpy(d.late, p.late, sizeof(d.late));
         memcpy(d.again, p.again, sizeof(d.again));
+        memcpy(d.ghost, p.ghost, sizeof(d.ghost));
         d.accents = p.accents;
         seq_set_part_pattern(track, &d);
         return;
@@ -2915,6 +3140,7 @@ void dice_track(int track) {
     memcpy(p.drums, d.drums, sizeof(p.drums));
     memcpy(p.late, d.late, sizeof(p.late));
     memcpy(p.again, d.again, sizeof(p.again));
+    memcpy(p.ghost, d.ghost, sizeof(p.ghost));
     p.accents = d.accents;
     seq_set_pattern(&p);
 }
@@ -2931,7 +3157,7 @@ static uint32_t part_sum(const SeqPattern *p, int target) {
     const int len = seq_len(p);
     uint32_t h = sum_add(2166136261u, (uint32_t)len);
     if (target == PARTS) {
-        for (int s = 0; s < len; s++) h = sum_add(sum_add(sum_add(h, p->drums[s]), p->late[s]), p->again[s]);
+        for (int s = 0; s < len; s++) h = sum_add(sum_add(sum_add(sum_add(h, p->ghost[s]), p->drums[s]), p->late[s]), p->again[s]);
         return h;
     }
     uint32_t all = 0;  // (the notes' order may change)
@@ -2982,6 +3208,7 @@ void groove_pick(int genre, int i) {
             p.drums[s] = g.drums[s % g.len];
             p.late[s] = g.late[s % g.len];
             p.again[s] = g.again[s % g.len];
+            p.ghost[s] = g.ghost[s % g.len];
             if ((g.accents >> (s % g.len)) & 1ull) p.accents |= 1ull << s;
         }
         seq_set_pattern(&p);
@@ -3011,8 +3238,19 @@ void groove_pick(int genre, int i) {
         roll_scroll_by(music_roll_row((lo + hi) / 2, g_app.roll_chromatic) - g_app.roll_rows / 2 - g_app.roll_scroll);
         if (g_app.groove_sounds)
             for (int k = 0; k < sound_count(); k++)
-                if (!strcmp(sound_get(k)->name, groove_sound(genre, i)) && k != g_app.sound) {
-                    select_sound(k);
+                if (!strcmp(sound_get(k)->name, groove_sound(genre, i))) {
+                    const bool recalled = k < SOUND_MEMORY && s_sound_mem[g_app.part][k].kept;
+                    if (k != g_app.sound) select_sound(k);
+                    // Only supply articulation on a pristine factory sound.
+                    PartEdit *pe = part_edit();
+                    if (!recalled && !pe->snaps && !pe->cur.set && !pe->cur.mono && pe->cur.unison == 1)
+                        for (int j = 0; j < g.count; j++)
+                            if (g.notes[j].flags & SEQ_NOTE_SLIDE) {
+                                pe->cur.mono = 1;
+                                edit_set(&pe->cur, ED_GLIDE, edit_norm(ED_GLIDE, kind == GROOVE_BASS ? 55 : 32));
+                                apply_edit();
+                                break;
+                            }
                     break;
                 }
     }

@@ -23,6 +23,7 @@ guide tells you what each thing does.
 [Parts](#6-parts-three-instruments-at-once) ·
 [SYNTH](#7-the-synth-page-choosing-and-shaping-sounds) ·
 [Sampler](#8-the-sampler) ·
+[Radio and time stretch](#radio-and-time-stretch) ·
 [Shots](#shots-one-shots-and-vocals) ·
 [MIX](#9-the-mix-page-balancing-the-parts) ·
 [FX](#10-the-fx-page-performance-effects) ·
@@ -587,7 +588,7 @@ the part first, then record.
 **Getting a sample in:**
 
 - **REC**: hold it and sing, beatbox or tap something into the 3DS
-  microphone, for up to 4 seconds. Let go and the take is tidied up
+  microphone, for up to 8 seconds. Let go and the take is tidied up
   (silence trimmed, level evened out).
 - **From the tape**: on the TAPE page, put the playhead in a bar and tap
   **TOOLS** → **SAVE BAR**. That bar of the picked track goes into the sample
@@ -627,8 +628,8 @@ the part first, then record.
 under a name; **LOAD** puts a saved sample on this part; **DELETE** (hold)
 removes one; **BACK** returns to the editor. Samples are ordinary WAV files
 in `sdmc:/3ds/vibe-machine/samples/`, so you can copy your own in from a
-computer: any 16-bit WAV, mono or stereo, any sample rate (the first 4
-seconds are used).
+computer. Use a 16-bit mono or stereo WAV. The sampler imports up to
+eight seconds at sample rates up to 48 kHz. Higher rates shorten that limit.
 
 Each part's sample, its handles and CHOP are saved with your song. Until you
 record or load one, the SAMPLER plays a cartoon "boing".
@@ -640,6 +641,35 @@ on MIC gets its own copy of that sample, and SAMPLE's are on the SAMPLER.
 The SAMPLER plays a sample across the keys. To just drop one in (a line of a
 vocal, a shout, a riser), don't spend a part on it: that's what the SHOTS are
 for.
+
+### Radio and time stretch
+
+Heard a break you want to play? **GRAB** looks back from the moment you
+tap it. Save your current take in **LIB** first. Opening Radio or the
+stretch tool stops playback, so finish recording or bouncing first.
+
+1. On 3DS, choose **SYNTH → SMPL → RADIO**. On Android, choose
+   **SOUND → SAMPLER → RADIO**. Use the arrows to tune and **FAV** to
+   remember a station. Give the station a few seconds to fill the buffer.
+2. Pick **1**, **2**, **4** or **8 seconds**. Tap **GRAB** (3DS **A**)
+   just after the phrase. It replaces the part's take with up to that
+   much audio from the current station. **EXIT** (3DS **B**) leaves the
+   take alone.
+3. Drag **S** and **E** to trim the phrase. Choose **STRETCH** on the
+   3DS sampler or **FIT** on Android. Choose one or two beats, or one,
+   two or four bars. A dash means the result would exceed eight seconds.
+4. **Preview** (3DS **X**) lets you hear the loop at its original pitch.
+   At 120 BPM one bar lasts two seconds. Try a length close to your
+   original to keep drum hits sharp. Cancel keeps your original take.
+   **Apply** (3DS **A**) replaces it, resets the trim and updates the
+   chop points. If you change tempo later, fit the loop again.
+
+For a one-shot, load the take onto a **SHOTS** pad from the sample
+library. **FIT** on a pad resets its tuning when you apply the change.
+
+Radio uses unencrypted HTTP. Stations can go offline or vary by region.
+If a station goes quiet, try another or press **Y** on 3DS to retry.
+On 3DS a custom `sdmc:/3ds/vibe-machine/radio.txt` replaces the built-in list.
 
 ### SHOTS: one-shots and vocals
 
@@ -1200,7 +1230,8 @@ play / stop and close for a moment. Back closes it too.
   time you touch RECORD, Android asks to let the app use the microphone;
   allow it and touch RECORD again. On the DRUMS track this is the kit, and on
   SHOTS the eight pads: **RECORD** or pick from **SAMPLES**, **SPLIT...** a long take
-  over several, and touch its name to change it.
+  over several, and touch its name to change it. **MY SYNTHS** is the one you
+  [wire up yourself](#my-synths-wire-up-your-own).
 
   ![A vocal in pieces on the SHOTS track](images/phone-shots.png)
 
@@ -1220,6 +1251,51 @@ play / stop and close for a moment. Back closes it too.
 - **SONGS**: save, load, start another, and delete. Names are typed on the
   keyboard that appears. Your samples and saved sounds are here too, and
   **MAIN MENU** goes back to the menu.
+
+### MY SYNTHS: wire up your own
+
+On Android only, for now. **MY SYNTHS** is with the other sounds (and on the main menu): a synth
+that's a crew of creatures with wires between them. Its page on **SOUND** shows
+them playing over their pad, with **LIST** for the ones you have and **EDIT**
+for the studio, where you wire them up.
+
+![The studio, and MY SYNTHS on the SOUND page](images/phone-synths.png)
+
+One rule covers it all: **what goes IN comes OUT changed, and a creature only
+touches what its OUT is wired to.**
+
+- **MAKE SOUND**: WAVE, NOISE, SHAPER and MORPH. They have a **BEND** where the rest
+  have an IN: what you wire to it bends their sound.
+- **MORPH** has a whole row of waves in it, and its **SWEEP** knob slides from
+  one end to the other. **VOICE** goes from OO through AH to EE, **GLASS** climbs from
+  soft to icy, **GROWL** from dull to snarling, and **ORGAN** pulls out
+  one drawbar after another. It's at its best moving: wire a WOBBLE to it and it
+  talks, a PUFF and each note opens up, a STEPPER and it jumps along in time, or
+  the PAD and it's under your finger.
+- **CHANGE IT**: FILTER, CRUNCH and ECHO change the sound you feed them. With
+  none they're asleep.
+- **MOVE THINGS**: WOBBLE goes round and round, PUFF goes once for each note,
+  STEPPER plays its eight bars (draw them with a finger). Wire one to
+  somebody's IN and it moves them. Feed it a sound and it passes that on,
+  moved: WAVE → PUFF → SPEAKER is a note that swells and dies away. An OUT with
+  points moves things; a round one has sound in it.
+- The **PAD** is your finger on the pad on the SOUND page, and has two OUTs,
+  **ACROSS** and **UP**. Whatever you wire them to is what the pad does.
+- Nothing is heard until it gets to the **SPEAKER**.
+
+To build one: drag a creature up from the bottom (or tap it). Pull a wire from
+an OUT to an IN, or from an IN back to an OUT; who it fits stays in colour. Drag
+a wire up or down for more or less of it, and tap it to snip it. The knob under
+a creature is its main one; **tap the creature** for its flavours and the rest:
+a SHAPE for PUFF, FAT for WAVE, SHAPER and MORPH, and **KEEP THE SONG'S TIME** for
+WOBBLE, STEPPER and ECHO. Tap the SPEAKER for CHORDS or ONE NOTE, and GLIDE.
+Carry a creature down to the bottom to bin it. The arrows undo and redo, and
+the die makes one nobody asked for.
+
+The **LIST** has your synths and eleven ready-made ones: tap one to play it.
+**SAVE THIS** keeps the one you're on, for every song. A song has its own copy of the
+synths it uses, one for each part, so changing or deleting one in the list never changes a song.
+SHAPE, FILTER, LFO and VOICE aren't there for these: the creatures do all that.
 
 Back closes whatever is open; twice in a row, it goes to the main menu, and
 twice there leaves the app.

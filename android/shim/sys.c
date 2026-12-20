@@ -100,7 +100,9 @@ static void *thread_main(void *p) {
         snprintf(name, sizeof(name), "vm-thread%d", __atomic_add_fetch(&s_n, 1, __ATOMIC_RELAXED));
         pthread_setname_np(pthread_self(), name);
     }
+#ifndef __MSYS__  // no gettid or Android audio priority on the Windows test host
     if (th->urgent) setpriority(PRIO_PROCESS, (id_t)gettid(), -19);
+#endif
     th->entry(th->arg);
     return NULL;
 }

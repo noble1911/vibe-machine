@@ -6,8 +6,8 @@
 
 #include "shots.h"
 
-// The longest take: a SHOTS pad's (a part's SAMPLER takes half of it).
-#define MIC_MAX_FRAMES SHOT_MAX_FRAMES
+// A single recording buffer is shared by SHOTS and the part sampler.
+#define MIC_MAX_FRAMES (SHOT_MAX_FRAMES > SAMPLER_MAX_FRAMES ? SHOT_MAX_FRAMES : SAMPLER_MAX_FRAMES)
 
 bool mic_init(void);  // false if the mic service is unavailable
 void mic_exit(void);

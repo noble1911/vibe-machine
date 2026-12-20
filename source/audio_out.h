@@ -14,9 +14,9 @@ typedef struct {
     uint32_t late;    // times the DSP ran dry before we refilled it
 } AudioStats;
 
-// Returns false when ndsp cannot start -- usually a missing
-// sdmc:/3ds/dspfirm.cdc. The app keeps running silently in that case.
+// The app can keep running silently if audio startup fails.
 bool audio_out_init(void);
+const char *audio_out_error(void);  // startup diagnostic, empty after success
 void audio_out_exit(void);
 
 AudioStats audio_out_stats(void);
