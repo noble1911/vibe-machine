@@ -4,7 +4,7 @@
 #include <stdint.h>
 typedef struct {
     uint64_t wait, merge, events, split, render, mixdown, tape, punch, fx, tail;
-    uint64_t submit, flush, stats, reverb;
+    uint64_t submit, flush, stats, reverb, dispatch, apply;
     uint32_t submissions, pre_empty, pre_checks, pre_min;
 } PerfTiming;
 extern PerfTiming perf_timing;

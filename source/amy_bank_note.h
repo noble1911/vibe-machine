@@ -10,11 +10,28 @@
 extern uint16_t *voice_to_base_osc;
 extern uint8_t patches_voices_for_event(amy_event *e, uint16_t voices[]);
 
-static inline void vm_bank_note(amy_event *e) {
-    if (instrument_get_flags(e->synth) & SYNTH_FLAGS_NOTES_VIA_MIDI) {
-        amy_add_event(e);
+static inline void vm_bank_note(uint8_t instrument, int pitch, float velocity) {
+    if (instrument_get_flags(instrument) & SYNTH_FLAGS_NOTES_VIA_MIDI) {
+        amy_event full = amy_default_event();
+        full.synth = instrument;
+        full.midi_note = pitch;
+        full.velocity = velocity;
+        amy_add_event(&full);
         return;
     }
+    // The audio thread is the sole caller. Only time, synth, note and
+    // velocity change for these pitched events. Keep the large envelope
+    // and coefficient arrays at their initial defaults between notes.
+    static amy_event event;
+    static bool initialized;
+    if (!initialized) {
+        amy_clear_event(&event);
+        initialized = true;
+    }
+    amy_event *e = &event;
+    e->synth = instrument;
+    e->midi_note = pitch;
+    e->velocity = velocity;
     e->time = amy_sysclock() + amy_global.latency_ms;
     if (AMY_IS_UNSET(e->time)) e->time++;
     uint16_t voices[MAX_VOICES_PER_INSTRUMENT];

@@ -7,12 +7,15 @@
 #include "amy_bank_note.h"
 
 static void play(int fast, int pitch, float velocity) {
+    if (fast) {
+        vm_bank_note(1, pitch, velocity);
+        return;
+    }
     amy_event e = amy_default_event();
     e.synth = 1;
     e.midi_note = pitch;
     e.velocity = velocity;
-    if (fast) vm_bank_note(&e);
-    else amy_add_event(&e);
+    amy_add_event(&e);
 }
 
 static void snapshot(FILE *out) {

@@ -32,7 +32,14 @@ void vm_amy_advance_time(void);/' "$f" > "$DST/.amy.h.new"
         # itself, before core 1 starts again), nor move AMY's clock under
         # the renderer (the engine advances it at a fixed point). Both stay
         # as they were unless vm_amy_pipeline is set.
-        sed -e 's/^        for (int16_t i=0; i < AMY_BLOCK_SIZE \* AMY_NCHANS; ++i)  fbl\[0\]\[bus\]\[i\] += fbl\[1\]\[bus\]\[i\];$/        for (int16_t i=0; !vm_amy_pipeline \&\& i < AMY_BLOCK_SIZE * AMY_NCHANS; ++i)  fbl[0][bus][i] += fbl[1][bus][i];/' \
+        # In play_delta each item changes just one parameter. Pitch and
+        # velocity dominate chord bursts. Skip the unrelated patch and FX
+        # checks between their handlers, keeping both handlers unchanged.
+        sed -e '/^    if(d->param == WAVE) {/i\
+    else if (d->param != VELOCITY) {  // VM: other parameters' \
+            -e '/^    if(d->param == VELOCITY) {/i\
+    }  // VM: end other parameters' \
+            -e 's/^        for (int16_t i=0; i < AMY_BLOCK_SIZE \* AMY_NCHANS; ++i)  fbl\[0\]\[bus\]\[i\] += fbl\[1\]\[bus\]\[i\];$/        for (int16_t i=0; !vm_amy_pipeline \&\& i < AMY_BLOCK_SIZE * AMY_NCHANS; ++i)  fbl[0][bus][i] += fbl[1][bus][i];/' \
             -e '/^AMY_IRAM_ATTR void amy_render(/i\
 static uint32_t vm_worker_buses;' \
             -e '/^    AMY_PROFILE_START(AMY_RENDER)/a\
@@ -64,7 +71,11 @@ void vm_amy_advance_time(void) {
     amy_global.time = amy_global.total_samples * (1.0f / AMY_SAMPLE_RATE);
 }
 PIPE
-        grep -q '!vm_amy_pipeline \&\& i < AMY_BLOCK_SIZE' "$DST/.amy.c.new" && grep -q 'if (!vm_amy_pipeline) amy_global.total_blocks++;' "$DST/.amy.c.new" &&
+        awk '/^    if\(d->param == MIDI_NOTE\) {/ { pitch=NR }
+             /VM: other parameters/ { start=NR }
+             /VM: end other parameters/ { stop=NR }
+             END { exit !(pitch && start > pitch && stop > start) }' "$DST/.amy.c.new" &&
+            grep -q '!vm_amy_pipeline \&\& i < AMY_BLOCK_SIZE' "$DST/.amy.c.new" && grep -q 'if (!vm_amy_pipeline) amy_global.total_blocks++;' "$DST/.amy.c.new" &&
             grep -q 'vm_written |= 1u << bus' "$DST/.amy.c.new" && grep -q 'vm_worker_buses = vm_written' "$DST/.amy.c.new" &&
             grep -q 'for (int bus = vm_amy_mix_from; bus <= amy_global.highest_bus' "$DST/.amy.c.new" ||
             { echo "amy-dualcore.sh: amy.c changed upstream, update the patterns" >&2; exit 1; }

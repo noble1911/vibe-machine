@@ -27,9 +27,9 @@ build/amy-g/%.o: $(AMY)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -w -c $< -o $@
 
-bank: build/bank_probe
+bank: build/bank_probe build/bank_dual_probe
 	./build/bank_probe reference build/bank-ref.raw
-	./build/bank_probe fast build/bank-fast.raw
+	./build/bank_dual_probe fast build/bank-fast.raw
 	cmp build/bank-ref.raw build/bank-fast.raw
 
 build/bank_probe: bank_probe.c probe_platform.c ../source/amy_bank_note.h $(AMY_OBJ)
@@ -99,6 +99,9 @@ $(AMY_DUAL)/.ready: $(wildcard $(AMY)/*.c $(AMY)/*.h) ../tools/amy-dualcore.sh
 build/amy-dual-g/%.o: $(AMY_DUAL)/.ready
 	@mkdir -p $(dir $@)
 	$(CC) $(subst -I$(AMY),-I$(AMY_DUAL),$(CFLAGS)) -DVM_AMY_DUALCORE -w -c $(AMY_DUAL)/$*.c -o $@
+
+build/bank_dual_probe: bank_probe.c probe_platform.c ../source/amy_bank_note.h $(AMY_DUAL_OBJ)
+	$(CC) $(subst -I$(AMY),-I$(AMY_DUAL),$(CFLAGS)) -DVM_AMY_DUALCORE -Wall -Wextra $(filter %.c %.o,$^) $(LIBS) -o $@
 
 build/dual_probe: dual_probe.c probe_platform.c ../source/amy_split.c ../source/mixer.c ../source/shots.c ../source/sounds.c ../source/tables.c ../source/synthedit.c ../source/sampler.c ../source/music.c $(AMY_DUAL_OBJ)
 	@mkdir -p build

@@ -469,6 +469,15 @@ static void part_note(int synth, int note, float velocity) {
             break;
         }
     if (action != LEGATO_SKIP) {
+#if defined(__3DS__) || defined(VM_PERF)
+        const int part = synth - part_synth(0);
+        if (s_audio_inside && action == LEGATO_NORMAL && part >= 0 && part < PARTS &&
+            sound_get(s_part_sound[part])->kind == SOUND_BANK) {
+            vm_bank_note((uint8_t)synth, note, velocity);
+            amy_leave();
+            return;
+        }
+#endif
         amy_event e = amy_default_event();
         e.synth = (uint8_t)synth;
         sampler_note(&e, synth, note);
@@ -476,15 +485,6 @@ static void part_note(int synth, int note, float velocity) {
         // would steal the voice and force a release in the middle of a slide.
         if (action == LEGATO_PITCH) e.osc = 0;
         else e.velocity = velocity;
-#if defined(__3DS__) || defined(VM_PERF)
-        const int part = synth - part_synth(0);
-        if (s_audio_inside && action == LEGATO_NORMAL && part >= 0 && part < PARTS &&
-            sound_get(s_part_sound[part])->kind == SOUND_BANK) {
-            vm_bank_note(&e);
-            amy_leave();
-            return;
-        }
-#endif
         amy_add_event(&e);
     }
     amy_leave();
@@ -900,15 +900,23 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
         if (w > s_perf.park_max) s_perf.park_max = w;
     }
     s_audio_inside = true;
+#ifdef VM_PERF2
+    const uint64_t dispatch_start = svcGetSystemTick();
+#endif
     if (safe_point) safe_point();
     dx7_bright_tick();
     s_audio_inside = false;
+#ifdef VM_PERF2
+    const uint64_t apply_start = svcGetSystemTick();
+#endif
     amy_execute_deltas();
 
     // 3. Core 1's share of the next block.
 #ifdef VM_PERF2
     const uint64_t split_start = svcGetSystemTick();
     perf_timing.events += split_start - merged;
+    perf_timing.dispatch += apply_start - dispatch_start;
+    perf_timing.apply += split_start - apply_start;
 #endif
     int oscs0 = 0, oscs1 = 0;
     const bool worker = s_worker && s_core1_limit > 0 && (s_worker_rest == 0 || --s_worker_rest == 0);
