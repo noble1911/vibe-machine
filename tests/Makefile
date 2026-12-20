@@ -63,7 +63,9 @@ build/songs_probe: songs_probe.c ../source/samples.c ../source/sampler.c ../sour
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
-build/mix_probe: private CFLAGS += -DVM_TEST_DRIVE
+# Compare separately rounded channel products bit for bit. A fused multiply-add
+# in the reference can round differently from the loop that stores each channel.
+build/mix_probe: private CFLAGS += -DVM_TEST_DRIVE -ffp-contract=off
 build/mix_probe: mix_probe.c probe_platform.c ../source/mixer.c ../source/shots.c ../source/sounds.c ../source/tables.c ../source/synthedit.c ../source/sampler.c ../source/music.c $(AMY_OBJ)
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
