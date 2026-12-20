@@ -2313,6 +2313,9 @@ int main(void) {
         float depth = osGet3DSliderState();
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+#ifdef __3DS__
+        ui_mix_prepare(&g_app);
+#endif
 #ifdef VM_RECORD
         rec_frame();
 #endif

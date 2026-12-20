@@ -583,6 +583,10 @@ typedef enum {
 
 void ui_init(void);
 void ui_exit(void);
+#ifdef __3DS__
+bool ui_mix_prepare(const AppState *app);
+void ui_mix_cache_exit(void);
+#endif
 
 // Switch colour theme (wraps around). Rebuilds the patterns.
 void ui_set_theme(int index);

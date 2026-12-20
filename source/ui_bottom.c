@@ -170,11 +170,8 @@ static bool strip_audible(const AppState *app, int k) {
 
 static const char *const kKnobShort[MIX_KNOBS] = {"DRV", "CRSH", "TONE", "PAN", "ECHO", "VERB"};
 
-static void draw_knob(const AppState *app, int k, int i, float cx, float cy, uint32_t col) {
+static void knob_face(int i, float v, float cx, float cy, float r, uint32_t col) {
     const Theme *t = ui_theme();
-    const float v = app->mix[k].knob[i];
-    const bool grabbed = app->mix_strip == k && app->mix_grab == MIX_GRAB_KNOB + i;
-    const float r = MIX_KNOB_R + (grabbed ? 1.5f : 0.0f);
     const bool centred = i == MIX_TONE || i == MIX_PAN;
     arc(cx, cy, r + 1.0f, r + 3.0f, knob_angle(0.0f), knob_angle(1.0f), rgba(t->ink, 0x28));  // the track
     if (centred || v > 0.01f) arc(cx, cy, r + 1.0f, r + 3.0f, knob_angle(centred ? 0.5f : 0.0f), knob_angle(v), rgba(col, 0xFF));
@@ -183,6 +180,94 @@ static void draw_knob(const AppState *app, int k, int i, float cx, float cy, uin
     sh_ring(cx, cy, r, 1.5f, rgba(t->ink, 0xFF));
     const float a = knob_angle(v);
     sh_bar(cx + cosf(a) * r * 0.45f, cy + sinf(a) * r * 0.45f, r * 0.9f, 2.5f, a, rgba(t->ink, 0xFF));
+}
+
+#ifdef __3DS__
+// Each idle knob fits in 20x20 pixels. Draw its original triangles once
+// into an unfiltered texture. Keep the moving backdrop, meters, labels
+// and the enlarged knob under the stylus live.
+enum { KNOB_CELL = 20, KNOB_TEX = 128 };
+_Static_assert(MIX_KNOBS * KNOB_CELL <= KNOB_TEX && MIX_STRIPS * KNOB_CELL <= KNOB_TEX, "knob atlas size");
+static struct {
+    C3D_Tex texture;
+    C3D_RenderTarget *target;
+    const Theme *theme;
+    float value[MIX_STRIPS][MIX_KNOBS];
+    bool attempted;
+} s_knobs;
+
+void ui_mix_cache_exit(void) {
+    if (s_knobs.target) {
+        C3D_RenderTargetDelete(s_knobs.target);
+        C3D_TexDelete(&s_knobs.texture);
+    }
+    memset(&s_knobs, 0, sizeof(s_knobs));
+}
+
+// Called after FrameBegin, before either screen. If VRAM is tight the
+// ordinary vector path remains available for the whole session.
+bool ui_mix_prepare(const AppState *app) {
+    if (app->page != PAGE_MIX) return false;
+    if (!s_knobs.attempted) {
+        s_knobs.attempted = true;
+        if (!C3D_TexInitVRAM(&s_knobs.texture, KNOB_TEX, KNOB_TEX, GPU_RGBA8)) return false;
+        C3D_TexSetFilter(&s_knobs.texture, GPU_NEAREST, GPU_NEAREST);
+        s_knobs.target = C3D_RenderTargetCreateFromTex(&s_knobs.texture, GPU_TEXFACE_2D, 0, GPU_RB_DEPTH16);
+        if (!s_knobs.target) C3D_TexDelete(&s_knobs.texture);
+    }
+    if (!s_knobs.target) return false;
+    const Theme *t = ui_theme();
+    bool dirty = s_knobs.theme != t;
+    for (int k = 0; k < MIX_STRIPS && !dirty; k++)
+        for (int i = 0; i < MIX_KNOBS; i++) {
+            if (app->mix_strip == k && app->mix_grab == MIX_GRAB_KNOB + i) continue;
+            if (app->mix[k].knob[i] != s_knobs.value[k][i]) dirty = true;
+        }
+    if (!dirty) return true;
+
+    C2D_TargetClear(s_knobs.target, 0);
+    C2D_SceneBegin(s_knobs.target);
+    // Match the screen's quarter turn so pixels exactly on the ends of
+    // a diagonal arc land on the same side of the GPU's edge rule.
+    C2D_SceneSize(KNOB_TEX, KNOB_TEX, true);
+    // Store the track's straight colour and alpha. Blend it over the
+    // animated background just once, when drawing the cached face.
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
+    for (int k = 0; k < MIX_STRIPS; k++) {
+        for (int i = 0; i < MIX_KNOBS; i++) {
+            s_knobs.value[k][i] = app->mix[k].knob[i];
+            knob_face(i, s_knobs.value[k][i], (i + 0.5f) * KNOB_CELL, (k + 0.5f) * KNOB_CELL,
+                      MIX_KNOB_R, strip_rgb(t, k));
+        }
+    }
+    C2D_Flush();
+    C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA,
+                   GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
+    s_knobs.theme = t;
+    return true;
+}
+
+static bool cached_knob(int k, int i, float v, float cx, float cy) {
+    if (s_knobs.theme != ui_theme() || s_knobs.value[k][i] != v) return false;
+    const float step = (float)KNOB_CELL / KNOB_TEX;
+    // The tilted target is rotated clockwise. Tex3DS uses a counter-
+    // clockwise tile, so flip both axes to recover the original image.
+    const Tex3DS_SubTexture tile = {KNOB_CELL, KNOB_CELL, 1 - (i + 1) * step, 1 - (k + 1) * step,
+                                    1 - i * step, 1 - k * step};
+    return C2D_DrawImageAt((C2D_Image){&s_knobs.texture, &tile}, cx - KNOB_CELL / 2, cy - KNOB_CELL / 2,
+                           0.5f, NULL, -1, -1);
+}
+#endif
+
+static void draw_knob(const AppState *app, int k, int i, float cx, float cy, uint32_t col) {
+    const Theme *t = ui_theme();
+    const float v = app->mix[k].knob[i];
+    const bool grabbed = app->mix_strip == k && app->mix_grab == MIX_GRAB_KNOB + i;
+    const float r = MIX_KNOB_R + (grabbed ? 1.5f : 0.0f);
+#ifdef __3DS__
+    if (grabbed || !cached_knob(k, i, v, cx, cy))
+#endif
+        knob_face(i, v, cx, cy, r, col);
     char text[16];
     if (!grabbed)
         snprintf(text, sizeof(text), "%s", kKnobShort[i]);

@@ -28,7 +28,12 @@ void ui_init(void) {
     ui_set_theme(0);
 }
 
-void ui_exit(void) { C2D_TextBufDelete(s_text); }
+void ui_exit(void) {
+#ifdef __3DS__
+    ui_mix_cache_exit();
+#endif
+    C2D_TextBufDelete(s_text);
+}
 
 void ui_set_theme(int index) {
     int n = theme_count();
