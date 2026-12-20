@@ -34,6 +34,8 @@ The console output is `tests/build/perf4/vibe-perf.3dsx`. The host target runs 2
 
 ## V4 experiments
 
+The [two complete V4 hardware runs](baselines/2026-12-20-3ds-v4/README.md) are `v4-001.csv` and `v4-003.csv`. The intervening file had no data rows. Use the actual completed filenames in the commands above.
+
 All 29 console scenarios, the rate, the buffer sizes and the CPU request match [V3.1](baselines/2026-12-20-3ds-v3.1/README.md). The probes add some overhead. Compare both runs before attributing small differences to a change. See the [V4 preflight checks](baselines/2026-12-20-host-v4/README.md) for the build identifier and desktop results.
 
 - Each triple-synth scenario missed 25 deadlines in each V3.1 run. V4 queues plain bank notes in one pass per note. Compare `juno_three` and `dx7_three` p99, late counts and `events_us`. A block with a note start counts as `attack` even with simultaneous releases. The other groups are releases alone, the first event-free block immediately after either kind (`follow`), and all remaining blocks (`steady`). Check waits in the follow group because rendering is pipelined.

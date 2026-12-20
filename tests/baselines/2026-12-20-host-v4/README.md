@@ -1,6 +1,8 @@
 # Vibe Perf V4 preflight, 20 December 2026
 
-The console build came from `3864b2f`. Its SHA-256 is `4bc1c99f9343d92e26080df86626bf823e209773cbdecc0c9dc24d88e8d8712e`. A clean rebuild from the committed sources with the default build directory produced an identical binary. It requests the existing 65% core 1 allowance. Keep the [V3.1 console measurements](../2026-12-20-3ds-v3.1/README.md) as the hardware reference until two V4 runs on that console are available.
+The [two completed hardware runs](../2026-12-20-3ds-v4/README.md) now provide the console results for this build.
+
+The console build came from `3864b2f`. Its SHA-256 is `4bc1c99f9343d92e26080df86626bf823e209773cbdecc0c9dc24d88e8d8712e`. A clean rebuild from the committed sources with the default build directory produced an identical binary. It requests the same 65% core 1 allowance as the [V3.1 hardware reference](../2026-12-20-3ds-v3.1/README.md).
 
 ## Paired desktop measurements
 
