@@ -20,3 +20,8 @@ int amy_split_weight(uint16_t osc);
 // The same, also counting the sounding oscillators each core gets (for
 // balancing the share by how long each core takes).
 uint16_t amy_split_point_n(float core1_share, int *core0_oscs, int *core1_oscs);
+
+// When budgeting the worker first, reuse the weight computed at the same
+// safe point. No events or rendering may run between these two calls.
+int amy_split_total(void);
+uint16_t amy_split_with_total(float core1_share, int total, int *core0_oscs, int *core1_oscs);

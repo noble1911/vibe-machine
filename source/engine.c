@@ -861,8 +861,6 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
             s_worker_rest_len = WORKER_REST_MIN;
         }
         balance_cores(s_r0_ticks, s_oscs0, s_core1_ticks, s_oscs1);
-    } else {
-        amy_render(AMY_OSCS, AMY_OSCS, 1);  // core 1 rendered nothing: clear its buffers
     }
     {
         const float w = (float)(svcGetSystemTick() - t_wait);
@@ -871,7 +869,9 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
 #ifdef VM_PERF2
     const uint64_t merged_start = svcGetSystemTick();
 #endif
-    vm_amy_merge_cores();
+    // A worker render clears its buffers on entry. Between jobs leave
+    // them alone, and never mix the previous job's data a second time.
+    if (s_in_flight) vm_amy_merge_cores();
 #ifdef VM_PERF2
     const uint64_t merged = svcGetSystemTick();
     perf_timing.merge += merged - merged_start;
@@ -912,7 +912,7 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
 #endif
     int oscs0 = 0, oscs1 = 0;
     const bool worker = s_worker && s_core1_limit > 0 && (s_worker_rest == 0 || --s_worker_rest == 0);
-    amy_split_point_n(0.0f, &oscs0, &oscs1);  // (the count: how much there is to render)
+    const int weight = amy_split_total();
     float share = s_core1_share;
     {   // Never hand core 1 more than fits its allowance (with room to
         // spare): a thread that overruns it is held up by the system, and
@@ -920,11 +920,11 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
         const float block_ticks = (float)AMY_BLOCK_SIZE / AMY_SAMPLE_RATE * SYSCLOCK_ARM11;
         const float budget = CORE1_BUDGET * (float)s_core1_limit / 100.0f * block_ticks;
         const float cost = s_cost1 > 0.0f ? s_cost1 : block_ticks * 0.04f;  // (until it's measured: a cautious guess)
-        const int n = oscs0 + oscs1;
-        if (n > 0 && share * n * cost > budget) share = budget / (n * cost);
+        if (weight > 0 && share * weight * cost > budget) share = budget / (weight * cost);
     }
     s_perf.share_used += (share - s_perf.share_used) * PERF_K;
-    const uint16_t split = worker && share > 0.02f ? amy_split_point_n(share, &oscs0, &oscs1) : AMY_OSCS;
+    const uint16_t split = amy_split_with_total(worker && share > 0.02f ? share : 0,
+                                                weight, &oscs0, &oscs1);
     s_in_flight = split < AMY_OSCS;
     if (s_in_flight) {
         s_split = split;

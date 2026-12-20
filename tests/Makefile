@@ -93,9 +93,10 @@ build/drums.bin: ../tools/make-drums.sh
 # The 3DS build's two-core AMY (tools/amy-dualcore.sh), for dual_probe.
 AMY_DUAL := build/amy-dual-src
 AMY_DUAL_OBJ := $(patsubst $(AMY)/%.c,build/amy-dual-g/%.o,$(AMY_SRC))
-$(AMY_DUAL)/amy.h: $(wildcard $(AMY)/*.c $(AMY)/*.h) ../tools/amy-dualcore.sh
+$(AMY_DUAL)/.ready: $(wildcard $(AMY)/*.c $(AMY)/*.h) ../tools/amy-dualcore.sh
 	sh ../tools/amy-dualcore.sh $(AMY) $(AMY_DUAL)
-build/amy-dual-g/%.o: $(AMY_DUAL)/amy.h
+	touch $@
+build/amy-dual-g/%.o: $(AMY_DUAL)/.ready
 	@mkdir -p $(dir $@)
 	$(CC) $(subst -I$(AMY),-I$(AMY_DUAL),$(CFLAGS)) -DVM_AMY_DUALCORE -w -c $(AMY_DUAL)/$*.c -o $@
 

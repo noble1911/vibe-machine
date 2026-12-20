@@ -33,6 +33,14 @@ void vm_amy_advance_time(void);/' "$f" > "$DST/.amy.h.new"
         # the renderer (the engine advances it at a fixed point). Both stay
         # as they were unless vm_amy_pipeline is set.
         sed -e 's/^        for (int16_t i=0; i < AMY_BLOCK_SIZE \* AMY_NCHANS; ++i)  fbl\[0\]\[bus\]\[i\] += fbl\[1\]\[bus\]\[i\];$/        for (int16_t i=0; !vm_amy_pipeline \&\& i < AMY_BLOCK_SIZE * AMY_NCHANS; ++i)  fbl[0][bus][i] += fbl[1][bus][i];/' \
+            -e '/^AMY_IRAM_ATTR void amy_render(/i\
+static uint32_t vm_worker_buses;' \
+            -e '/^    AMY_PROFILE_START(AMY_RENDER)/a\
+    uint32_t vm_written = 0;' \
+            -e '/^            uint16_t bus = synth\[osc\]->bus;/a\
+            if (bus < 32) vm_written |= 1u << bus;' \
+            -e '/^    core_max\[core\] = max_max;/a\
+    if (core == 1) vm_worker_buses = vm_written;' \
             -e 's/^    amy_global.total_blocks++;$/    if (!vm_amy_pipeline) amy_global.total_blocks++;/' \
             -e 's/^            for (int bus = 0; bus <= amy_global.highest_bus; ++bus) {$/            for (int bus = vm_amy_mix_from; bus <= amy_global.highest_bus; ++bus) {/' "$f" > "$DST/.amy.c.new"
         cat >> "$DST/.amy.c.new" <<'PIPE'
@@ -43,8 +51,12 @@ int vm_amy_pipeline = 0;
 // strips' buses into the master, so the engine starts it at the master.
 int vm_amy_mix_from = 0;
 void vm_amy_merge_cores(void) {
-    for (int bus = 0; bus <= amy_global.highest_bus; ++bus)
+    // Only the worker writes this mask, before signalling job completion.
+    // AMY clears every bus before rendering, so untouched buses add zero.
+    for (int bus = 0; bus <= amy_global.highest_bus; ++bus) {
+        if (bus < 32 && !(vm_worker_buses & (1u << bus))) continue;
         for (int i = 0; i < AMY_BLOCK_SIZE * AMY_NCHANS; ++i) fbl[0][bus][i] += fbl[1][bus][i];
+    }
 }
 void vm_amy_advance_time(void) {
     amy_global.total_blocks++;
@@ -53,6 +65,7 @@ void vm_amy_advance_time(void) {
 }
 PIPE
         grep -q '!vm_amy_pipeline \&\& i < AMY_BLOCK_SIZE' "$DST/.amy.c.new" && grep -q 'if (!vm_amy_pipeline) amy_global.total_blocks++;' "$DST/.amy.c.new" &&
+            grep -q 'vm_written |= 1u << bus' "$DST/.amy.c.new" && grep -q 'vm_worker_buses = vm_written' "$DST/.amy.c.new" &&
             grep -q 'for (int bus = vm_amy_mix_from; bus <= amy_global.highest_bus' "$DST/.amy.c.new" ||
             { echo "amy-dualcore.sh: amy.c changed upstream, update the patterns" >&2; exit 1; }
         if cmp -s "$DST/.amy.c.new" "$DST/amy.c"; then rm "$DST/.amy.c.new"; else mv "$DST/.amy.c.new" "$DST/amy.c"; fi

@@ -53,26 +53,28 @@ static int s_pipe_split = -1;  // the split of the render in flight (-1: none ye
 static const int16_t *block_pipeline(int *split_seen) {
     vm_amy_pipeline = 1;
     vm_amy_mix_from = MIX_MASTER_BUS;  // as the engine does: must not change a sample
-    if (s_pipe_split >= 0) {
+    if (s_pipe_split >= 0 && s_pipe_split < AMY_OSCS) {
         pthread_mutex_lock(&s_m);
         while (!s_done) pthread_cond_wait(&s_c, &s_m);
         pthread_mutex_unlock(&s_m);
         vm_amy_merge_cores();
-        vm_amy_advance_time();
-    } else {
-        amy_render(0, 0, 0);  // nothing yet: clear both
-        amy_render(AMY_OSCS, AMY_OSCS, 1);
-        vm_amy_merge_cores();
     }
+    if (s_pipe_split >= 0) vm_amy_advance_time();
+    else amy_render(0, 0, 0);
     amy_execute_deltas();
-    const float share = 0.4f + 0.075f * (float)((s_block_no++ * 7) % 9);
-    s_pipe_split = amy_split_point_n(share, NULL, NULL);
+    // Alternate split and single-core blocks, including runs of several
+    // skipped worker jobs. A stale worker buffer must never be mixed in.
+    const int block = s_block_no++;
+    const float share = block % 11 < 3 ? 0 : 0.4f + 0.075f * (float)((block * 7) % 9);
+    s_pipe_split = amy_split_with_total(share, amy_split_total(), NULL, NULL);
     *split_seen = s_pipe_split;
-    pthread_mutex_lock(&s_m);
-    s_done = 0;
-    s_job = s_pipe_split;
-    pthread_cond_broadcast(&s_c);
-    pthread_mutex_unlock(&s_m);
+    if (s_pipe_split < AMY_OSCS) {
+        pthread_mutex_lock(&s_m);
+        s_done = 0;
+        s_job = s_pipe_split;
+        pthread_cond_broadcast(&s_c);
+        pthread_mutex_unlock(&s_m);
+    }
     const int16_t *out = amy_fill_buffer();           // ...while core 1 renders the next block
     amy_render(0, (uint16_t)s_pipe_split, 0);         // then our own share of it
     return out;
@@ -175,7 +177,7 @@ static void scene(int split_mode, int *splits_min, int *splits_max) {
     }
     *splits_min = mn;
     *splits_max = mx;
-    if (s_pipe_split >= 0) {  // the pipeline's last render is still in flight: let it finish
+    if (s_pipe_split >= 0 && s_pipe_split < AMY_OSCS) {  // wait for a final worker job
         pthread_mutex_lock(&s_m);
         while (!s_done) pthread_cond_wait(&s_c, &s_m);
         pthread_mutex_unlock(&s_m);
