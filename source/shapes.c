@@ -26,16 +26,37 @@ static inline void place(float cx, float cy, float ca, float sa, float px, float
     *oy = cy + px * sa + py * ca;
 }
 
+// The radii and centres move, but each detail level reuses the same
+// directions. Keep the last point at TAU for the original seam rounding.
+typedef struct {
+    int n;
+    bool ready;
+    float x[49], y[49];
+} Directions;
+
+static const Directions *directions(Directions *d) {
+    if (!d->ready) {
+        for (int i = 0; i <= d->n; i++) {
+            float a = i * TAU / d->n;
+            d->x[i] = cosf(a);
+            d->y[i] = sinf(a);
+        }
+        d->ready = true;
+    }
+    return d;
+}
+
 // Always a triangle fan: citro2d's own circle/ellipse primitive does not
 // render in Azahar (seen at both large and small radii), so it is never used.
 void sh_circle(float x, float y, float r, u32 c) {
     if (r <= 0.0f) return;
     const float pr = r * s_detail;
-    int segs = pr < 2.5f ? 6 : pr < 6.0f ? 8 : pr < 12.0f ? 12 : pr < 30.0f ? 20 : pr < 60.0f ? 32 : 48;
+    static Directions levels[] = {{.n=6}, {.n=8}, {.n=12}, {.n=20}, {.n=32}, {.n=48}};
+    const int level = pr < 2.5f ? 0 : pr < 6.0f ? 1 : pr < 12.0f ? 2 : pr < 30.0f ? 3 : pr < 60.0f ? 4 : 5;
+    const Directions *d = directions(&levels[level]);
     float px = x + r, py = y;
-    for (int i = 1; i <= segs; i++) {
-        float a = i * TAU / segs;
-        float nx = x + cosf(a) * r, ny = y + sinf(a) * r;
+    for (int i = 1; i <= d->n; i++) {
+        float nx = x + d->x[i] * r, ny = y + d->y[i] * r;
         C2D_DrawTriangle(x, y, c, px, py, c, nx, ny, c, Z);
         px = nx;
         py = ny;
@@ -44,12 +65,12 @@ void sh_circle(float x, float y, float r, u32 c) {
 
 void sh_ring(float x, float y, float r, float thick, u32 c) {
     const float pr = r * s_detail;
-    const int segs = pr < 12.0f ? 14 : pr < 60.0f ? 24 : 40;
+    static Directions levels[] = {{.n=14}, {.n=24}, {.n=40}};
+    const Directions *d = directions(&levels[pr < 12.0f ? 0 : pr < 60.0f ? 1 : 2]);
     float ri = r - thick;
     if (ri < 0.0f) ri = 0.0f;
-    for (int i = 0; i < segs; i++) {
-        float a0 = i * TAU / segs, a1 = (i + 1) * TAU / segs;
-        float c0 = cosf(a0), s0 = sinf(a0), c1 = cosf(a1), s1 = sinf(a1);
+    for (int i = 0; i < d->n; i++) {
+        float c0 = d->x[i], s0 = d->y[i], c1 = d->x[i + 1], s1 = d->y[i + 1];
         sh_quad(x + c0 * r, y + s0 * r, x + c1 * r, y + s1 * r, x + c1 * ri, y + s1 * ri, x + c0 * ri, y + s0 * ri,
                 c);
     }
@@ -187,12 +208,14 @@ void sh_bolt(float x, float y, float size, float angle, u32 c) {
 
 void sh_blob(float x, float y, float r, uint32_t seed, u32 c) {
     enum { N = 9 };
+    static Directions blob = {.n=N};
+    const Directions *d = directions(&blob);
     Rng rng = {seed | 1u};
     float xs[N], ys[N];
     for (int i = 0; i < N; i++) {
-        float a = i * TAU / N, rr = r * rng_range(&rng, 0.7f, 1.15f);
-        xs[i] = x + cosf(a) * rr;
-        ys[i] = y + sinf(a) * rr * 0.8f;
+        float rr = r * rng_range(&rng, 0.7f, 1.15f);
+        xs[i] = x + d->x[i] * rr;
+        ys[i] = y + d->y[i] * rr * 0.8f;
     }
     for (int i = 0; i < N; i++) {
         int j = (i + 1) % N;

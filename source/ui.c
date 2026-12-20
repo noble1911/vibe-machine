@@ -71,10 +71,11 @@ uint32_t ink_on(const Theme *t, uint32_t face_rgb) {
     return rgb_luma(t->ink) < 0.45f ? t->ink : 0x111111;
 }
 
-static void draw_string(float x, float y, float scale, u32 color, u32 flags, const char *s) {
+static void draw_string(float x, float y, float scale, u32 color, u32 flags, const char *s, const u32 *shadow) {
     C2D_Text t;
     C2D_TextParse(&t, s_text, s);
     C2D_TextOptimize(&t);
+    if (shadow) C2D_DrawText(&t, C2D_WithColor | flags, x + 1.5f, y + 1.5f, 0.5f, scale, scale, *shadow);
     C2D_DrawText(&t, C2D_WithColor | flags, x, y, 0.5f, scale, scale, color);
 }
 
@@ -84,7 +85,7 @@ void ui_text(float x, float y, float scale, u32 color, u32 flags, const char *fm
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    draw_string(x, y, scale, color, flags, buf);
+    draw_string(x, y, scale, color, flags, buf, NULL);
 }
 
 void ui_text_fx(float x, float y, float scale, u32 color, u32 shadow, u32 flags, const char *fmt, ...) {
@@ -93,8 +94,7 @@ void ui_text_fx(float x, float y, float scale, u32 color, u32 shadow, u32 flags,
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    draw_string(x + 1.5f, y + 1.5f, scale, shadow, flags, buf);
-    draw_string(x, y, scale, color, flags, buf);
+    draw_string(x, y, scale, color, flags, buf, &shadow);
 }
 
 // ------------------------------------------------------------ hit tests ----
