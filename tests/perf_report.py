@@ -1,4 +1,4 @@
-"""Inspect Vibe Perf CSVs. Supports V1 through V5."""
+"""Inspect Vibe Perf CSVs. Supports V1 through V6."""
 import argparse
 import csv
 import math
@@ -12,6 +12,30 @@ VISUAL = [name + suffix for name in SCENES for suffix in ("_ui", "_3d")]
 CONFIG = ("platform", "rate", "frames", "requested_cpu_pct", "core1_worker")
 GROUPS = ("attack", "release", "follow", "steady")
 UI = ("update", "sync", "left", "right", "bottom", "submit")
+LAYERS = ("backdrop", "scope", "bursts", "overlay")
+
+
+def validate_v6(row, path):
+    name = row["scenario"]
+    weight = 0
+    for g in GROUPS:
+        for core in (0, 1):
+            count = int(row[f"{g}_weight{core}"])
+            late = int(row[f"{g}_late_weight{core}"])
+            if (not 0 <= late <= count or (late and not int(row[g + "_late"])) or
+                    (count != late and row[g + "_blocks"] == row[g + "_late"])):
+                raise ValueError(f"{path} has invalid {g} core {core} weight for {name}")
+            weight += count
+    if not math.isclose(weight / int(row["blocks"]), float(row["weight_mean"]), abs_tol=0.0051):
+        raise ValueError(f"{path} has inconsistent total oscillator weight for {name}")
+    layers = [float(row[f"ui_{key}_ms"]) for key in LAYERS]
+    if int(row["ui_frames"]):
+        eyes = float(row["ui_left_ms"]) + float(row["ui_right_ms"])
+        # Each of the six timing fields is rounded to the nearest 0.001 ms.
+        if not all(0 <= v < math.inf for v in layers) or not math.isclose(sum(layers), eyes, abs_tol=0.0031):
+            raise ValueError(f"{path} has inconsistent top layer timings for {name}")
+    elif any(v != -1 for v in layers):
+        raise ValueError(f"{path} has top layer timings without frames for {name}")
 
 
 def load(path, *, verbose=True):
@@ -22,7 +46,7 @@ def load(path, *, verbose=True):
                 raise ValueError(f"{path} has a truncated or malformed row")
             if not rows:
                 first = row
-                if first["suite"] not in ("1", "2", "3", "4", "5") or first["platform"] not in ("host", "3ds"):
+                if first["suite"] not in ("1", "2", "3", "4", "5", "6") or first["platform"] not in ("host", "3ds"):
                     raise ValueError(f"{path} has an unsupported suite or platform")
                 expected = COMMON[:]
                 if first["suite"] != "1":
@@ -41,14 +65,14 @@ def load(path, *, verbose=True):
                     raise ValueError(f"{path} changes {field} mid-run")
             if not math.isfinite(float(row["mean_us"])) or float(row["mean_us"]) <= 0:
                 raise ValueError(f"{path} has an invalid mean for {name}")
-            if row["suite"] in ("4", "5"):
+            if row["suite"] in ("4", "5", "6"):
                 for field, total in (("blocks", "blocks"), ("late", "over_budget")):
                     if sum(int(row[g + "_" + field]) for g in GROUPS) != int(row[total]):
                         raise ValueError(f"{path} has inconsistent {field} counts for {name}")
                 for g in GROUPS:
                     if not 0 <= int(row[g + "_late"]) <= int(row[g + "_blocks"]):
                         raise ValueError(f"{path} has invalid {g} counts for {name}")
-            if row["suite"] == "5":
+            if row["suite"] in ("5", "6"):
                 if not 0 <= int(row["ui_cache_frames"]) <= int(row["ui_frames"]):
                     raise ValueError(f"{path} has invalid cached frame counts for {name}")
                 for g in GROUPS:
@@ -62,6 +86,8 @@ def load(path, *, verbose=True):
                     # Independent column rounding can add 0.01 us.
                     if float(row[g + "_dispatch_us"]) + float(row[g + "_apply_us"]) > float(row[g + "_events_us"]) + 0.02:
                         raise ValueError(f"{path} has inconsistent {g} event timing for {name}")
+            if row["suite"] == "6":
+                validate_v6(row, path)
             rows[name] = row
     if not rows:
         raise ValueError(f"{path} has no completed scenarios")
@@ -117,7 +143,7 @@ def event_report(rows):
         for name in ("mix_shots", "reverb", "mix_fx", "mix_all", "all_ui", "all_3d"):
             if name in rows:
                 print(f"  {name:12} {rows[name]['reverb_us']:>9}")
-    if next(iter(rows.values()))["suite"] == "5":
+    if next(iter(rows.values()))["suite"] in ("5", "6"):
         print("\nEvent stages in us per block, already included in events. Dashes mean no late blocks.")
         print("case         group    dispatch    apply   late dispatch    apply  render0")
         for name, row in rows.items():
@@ -143,12 +169,30 @@ def event_report(rows):
             values = [float(row[f"{g}_{k}_us"]) for k in keys]
             print(f"{name:12} {g:8} {n:6} {row[g + '_late']:>4} "
                   f"{values[0]:9.2f} {values[1]:9.2f}" + "".join(f" {x:8.2f}" for x in values[2:]))
+    if next(iter(rows.values()))["suite"] == "6":
+        print("\nMean oscillator weights at note starts. Dashes mean no blocks in that group.")
+        print("case          on time 0  on time 1     late 0     late 1")
+        for name, r in rows.items():
+            if not int(r["attack_blocks"]):
+                continue
+            print(f"{name:12}" + "".join(f" {weight_mean(r, core, late):>10}"
+                                      for late in (False, True) for core in (0, 1)))
     if any(name in rows for name in VISUAL):
         print("\nWall ms per submitted frame including audio preemption")
-        print("case         " + "".join(f" {k:>8}" for k in UI))
+        keys = UI + LAYERS if next(iter(rows.values()))["suite"] == "6" else UI
+        print("case         " + "".join(f" {k:>8}" for k in keys))
         for name in VISUAL:
             if name in rows and int(rows[name]["ui_frames"]):
-                print(f"{name:13}" + "".join(f" {float(rows[name]['ui_' + k + '_ms']):8.2f}" for k in UI))
+                print(f"{name:13}" + "".join(f" {float(rows[name]['ui_' + k + '_ms']):8.2f}" for k in keys))
+
+
+def weight_mean(row, core, late):
+    n = int(row["attack_late"])
+    total = int(row[f"attack_late_weight{core}"])
+    if not late:
+        n = int(row["attack_blocks"]) - n
+        total = int(row[f"attack_weight{core}"]) - total
+    return f"{total / n:.2f}" if n else "-"
 
 
 def totals(label, rows):
@@ -158,7 +202,7 @@ def totals(label, rows):
     print(f"{label} over budget {count('over_budget'):,} of {count('blocks'):,} blocks, "
           f"{count('worker_stalls'):,} worker stalls")
     first = next(iter(rows.values()))
-    if first["suite"] in ("4", "5"):
+    if first["suite"] in ("4", "5", "6"):
         print("  Late blocks by group   " + "   ".join(
             f"{g} {count(g + '_late'):,}/{count(g + '_blocks'):,}" for g in GROUPS))
     if first["platform"] == "3ds" and first["suite"] != "1":
@@ -204,7 +248,7 @@ def report(current, baseline=None):
             print("  Warning: silent test")
         if name in VISUAL and int(row["ui_frames"]) == 0:
             print("  Warning: no UI frames submitted")
-        elif name in VISUAL and row["suite"] == "5":
+        elif name in VISUAL and row["suite"] in ("5", "6"):
             cached = int(row["ui_cache_frames"])
             if cached != int(row["ui_frames"]):
                 print(f"  MIX cache available in {cached}/{row['ui_frames']} frames. Check VRAM allocation.")
@@ -227,9 +271,9 @@ def report(current, baseline=None):
         print("V1 dry counts legacy refill flags. They can overstate queue starvation.")
     if detailed:
         breakdown(current)
-    if first["suite"] in ("4", "5"):
+    if first["suite"] in ("4", "5", "6"):
         event_report(current)
-    if first["suite"] in ("3", "4", "5") and first["platform"] == "3ds":
+    if first["suite"] in ("3", "4", "5", "6") and first["platform"] == "3ds":
         print("\nMean us per four-block buffer")
         print("case             flush    handoff     total")
         for name in ("idle", "mix_shots", "drive", "crush", "mix_all", "all_ui", "all_3d"):

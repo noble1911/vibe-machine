@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from perf_pair import GROUPS, read_runs, report
+from perf_report import validate_v6, weight_mean
 
 
 DATA = Path(__file__).parent / "baselines"
@@ -60,6 +61,24 @@ class PerfPairTest(unittest.TestCase):
         self.assertIn("all_3d | 4.82 / 4.82 | 5.16 / 5.16", out)
         self.assertIn("31 of 31 / 31 of 31", out)
         self.assertNotIn("Higher over_budget", out)
+
+    def test_v6_split_and_top_timing(self):
+        row = {"scenario": "dry_ui", "blocks": "1536", "weight_mean": "10.00", "ui_frames": "40",
+               "ui_left_ms": "20.000", "ui_right_ms": "0", "ui_backdrop_ms": "4.000",
+               "ui_scope_ms": "2.000", "ui_bursts_ms": "6.000", "ui_overlay_ms": "8.001"}
+        for g in GROUPS:
+            for key in ("blocks", "late", "weight0", "weight1", "late_weight0", "late_weight1"):
+                row[g + "_" + key] = "0"
+        row.update(attack_blocks="3", attack_late="1", attack_weight0="14", attack_weight1="16",
+                   attack_late_weight0="6", attack_late_weight1="4", steady_blocks="1533",
+                   steady_weight0="7665", steady_weight1="7665")
+        validate_v6(row, "test")
+        self.assertEqual(weight_mean(row, 0, False), "4.00")
+        self.assertEqual(weight_mean(row, 0, True), "6.00")
+        for change in ({"attack_late_weight0": "15"}, {"steady_late_weight1": "1"},
+                       {"weight_mean": "11"}, {"ui_bursts_ms": "5.00"}, {"ui_frames": "0"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate_v6(dict(row, **change), "test")
 
     def test_detects_changes_and_separates_one_off_noise(self):
         first = self.fixture(ui_cache_frames="0", ui_fps="4.00", p99_us="4010",

@@ -1,10 +1,10 @@
-"""Compare two complete runs per build from the same 3DS or emulator (V3 to V5)."""
+"""Compare two complete runs per build from the same 3DS or emulator (V3 to V6)."""
 import argparse
 import csv
 import math
 from pathlib import Path
 
-from perf_report import COMMON, CONFIG, EFFECTS, GROUPS, VISUAL, load
+from perf_report import COMMON, CONFIG, EFFECTS, GROUPS, LAYERS, VISUAL, load, weight_mean
 
 
 CASES = COMMON + EFFECTS + VISUAL
@@ -17,8 +17,8 @@ def read_runs(paths):
     for i, path in enumerate(paths):
         rows = load(path, verbose=False)
         first = next(iter(rows.values()))
-        if first["platform"] != "3ds" or first["suite"] not in ("3", "4", "5"):
-            raise ValueError(f"{path} requires a V3 to V5 capture from a 3DS or emulator")
+        if first["platform"] != "3ds" or first["suite"] not in ("3", "4", "5", "6"):
+            raise ValueError(f"{path} requires a V3 to V6 capture from a 3DS or emulator")
         missing = [name for name in CASES if name not in rows]
         if missing:
             raise ValueError(f"{path} incomplete, missing " + ", ".join(missing))
@@ -137,7 +137,7 @@ def report(baseline, current):
                                  for key in ("_late", "_mean_us", "_events_us") for group in (old, new)),
                       values(new, name, g + "_dispatch_us"), values(new, name, g + "_apply_us"))
 
-    if new[0]["idle"]["suite"] == "5" and after:
+    if new[0]["idle"]["suite"] in ("5", "6") and after:
         print("\n## Current stage means for late blocks only\n")
         table("Scenario", "Group", "Late blocks", "Dispatch", "Apply", "Core 0 render")
         table("---", "---", "---:", "---:", "---:", "---:")
@@ -157,6 +157,19 @@ def report(baseline, current):
                            if "ui_cache_frames" in r[name] else "-" for r in new)
         table(name, values(old, name, "ui_fps"), values(new, name, "ui_fps"),
               *(values(group, name, "ui_bottom_ms", require="ui_frames") for group in (old, new)), cache)
+
+    if new[0]["idle"]["suite"] == "6":
+        print("\n## Current top screen in ms per frame across both views\n")
+        table("Scene", *LAYERS)
+        table("---", *(["---:"] * len(LAYERS)))
+        for name in VISUAL:
+            table(name, *(values(new, name, "ui_" + k + "_ms", require="ui_frames") for k in LAYERS))
+        print("\n## Current mean oscillator weights at note starts\n")
+        table("Scenario", "On time core 0", "On time core 1", "Late core 0", "Late core 1")
+        table("---", "---:", "---:", "---:", "---:")
+        for name in FOCUS:
+            table(name, *(pair(new, lambda r: weight_mean(r[name], core, late))
+                          for late in (False, True) for core in (0, 1)))
 
     print("\n## Checks\n")
     print("Late counts are compared across both runs combined. "
