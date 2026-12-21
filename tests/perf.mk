@@ -17,7 +17,7 @@ perf: $(PERF_DIR)/host-probe
 	./$< $(PERF_DIR)/host.csv
 perf-3ds: $(PERF_DIR)/vibe-perf.3dsx
 
-$(PERF_AMY)/.ready: $(wildcard $(AMY)/*.c $(AMY)/*.h) ../tools/amy-dualcore.sh
+$(PERF_AMY)/.ready: $(wildcard $(AMY)/*.c $(AMY)/*.h) ../tools/amy-dualcore.sh ../tools/amy-saw.h
 	sh ../tools/amy-dualcore.sh $(AMY) $(PERF_AMY)
 	touch $@
 

@@ -40,6 +40,9 @@
 #define AUDIO_STACK_SIZE (128 * 1024)
 
 static ndspWaveBuf s_wavebufs[NUM_WAVEBUFS];
+#ifdef VM_GAP_LOG
+#include "../tests/gap_log.h"
+#endif
 static int16_t *s_audio_mem;
 static int s_frames_per_wavebuf;
 
@@ -119,7 +122,7 @@ AudioDiag audio_out_diag(void) {
 }
 
 static void ndsp_callback(void *arg) {
-#ifdef VM_PERF2
+#if defined(VM_PERF2) || defined(VM_GAP_LOG)
     // Observe the four statuses together on each DSP callback. This is
     // separate from the old staggered scan, and calls no ndsp APIs here.
     static bool was_dry;
@@ -128,10 +131,14 @@ static void ndsp_callback(void *arg) {
         u8 state = s_wavebufs[i].status;
         if (state == NDSP_WBUF_PLAYING || state == NDSP_WBUF_QUEUED) dry = false;
     }
+#ifdef VM_GAP_LOG
+    gap_callback(dry, dry && !was_dry);
+#else
     if (dry) {
         __atomic_fetch_add(&perf_dry_frames, 1, __ATOMIC_RELAXED);
         if (!was_dry) __atomic_fetch_add(&perf_dry_edges, 1, __ATOMIC_RELAXED);
     }
+#endif
     was_dry = dry;
 #endif
     {
@@ -173,6 +180,9 @@ static void record_block(const int16_t *block, int frames, uint64_t ticks) {
         s_scope[SCOPE_POINTS - n + i] = (int16_t)((f[0] + f[1]) / 2);
     }
     LightLock_Unlock(&s_stats_lock);
+#ifdef VM_GAP_LOG
+    gap_block(peak);
+#endif
 }
 
 // The sequencer's clock, on the sample clock: steps that fall due send
@@ -189,6 +199,9 @@ static void render_studio(int16_t *dst) {
     const int frames = engine_block_frames();
     for (int b = 0; b < BLOCKS_PER_WAVEBUF; b++) {
         // The CPU meter times all of the block's work, not just the synth.
+#ifdef VM_GAP_LOG
+        gap_begin(&s_clk);
+#endif
         const uint64_t t0 = svcGetSystemTick();
         // The sequencer's clock runs inside the engine's block, at its safe
         // point (block_safe_point, below).
@@ -283,15 +296,19 @@ static void audio_thread(void *arg) {
         }
         int queued = 0, filled = 0;
         const uint64_t tfill = svcGetSystemTick();
-#ifdef VM_PERF2
+#if defined(VM_PERF2) || defined(VM_GAP_LOG)
         unsigned ready = 0;
         for (int i = 0; i < NUM_WAVEBUFS; ++i) {
             u8 st = s_wavebufs[i].status;
             ready += st == NDSP_WBUF_PLAYING || st == NDSP_WBUF_QUEUED;
         }
+#ifdef VM_GAP_LOG
+        gap_ready(ready);
+#else
         if (!perf_timing.pre_checks || ready < perf_timing.pre_min) perf_timing.pre_min = ready;
         ++perf_timing.pre_checks;
         if (!ready) ++perf_timing.pre_empty;
+#endif
 #endif
         for (int i = 0; i < NUM_WAVEBUFS; i++) {
             u8 st = s_wavebufs[i].status;
@@ -328,6 +345,9 @@ static void audio_thread(void *arg) {
         }
         LightEvent_Wait(&s_event);
     }
+#ifdef VM_GAP_LOG
+    gap_finish();  // Take the last snapshot before ndspChnReset empties the queue.
+#endif
 }
 
 static char s_audio_error[48];
@@ -406,6 +426,9 @@ void audio_out_exit(void) {
     threadFree(s_thread);
     ndspChnReset(CHANNEL);
     ndspExit();
+#ifdef VM_GAP_LOG
+    gap_save();
+#endif
     linearFree(s_audio_mem);
     s_audio_mem = NULL;
     s_running = false;

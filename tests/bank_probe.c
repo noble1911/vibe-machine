@@ -47,6 +47,33 @@ static void pcm_note(int fast, int synth, float pitch, float vel, int preset) {
     else amy_add_event(e);
 }
 
+// Sustained JUNO pulse and saw chains plus all four DX7 voices.
+// Compare the tails too, well past the first 8 blocks of an attack.
+static void chord_checks(int fast, FILE *out) {
+    for (int i = 0; i < 2; ++i) {
+        amy_event e = amy_default_event();
+        e.synth = 1 + i;
+        e.patch_number = i ? 245 : 53;
+        e.num_voices = i ? 4 : 6;
+        amy_add_event(&e);
+    }
+    amy_simple_fill_buffer();
+    const int pitch[] = {48, 60, 72, 79};
+    for (int chord = 0; chord < 5; ++chord) {
+        for (int i = 0; i < 4; i++) {
+            play(fast, pitch[i] + chord, 0.62f);
+            pcm_note(fast, 2, pitch[i] - 2, 0.62f, -1);
+        }
+        for (int i = 0; i < 12; i++) snapshot(out);
+        for (int i = 0; i < 4; i++) {
+            play(fast, pitch[i] + chord, 0);
+            pcm_note(fast, 2, pitch[i] - 2, 0, -1);
+        }
+        for (int i = 0; i < 4; i++) snapshot(out);
+    }
+    for (int i = 0; i < 32; ++i) snapshot(out);
+}
+
 static void pcm_checks(int fast, FILE *out) {
     for (int s = 2; s <= 4; ++s) {
         char wire[48];
@@ -122,6 +149,7 @@ int main(int argc, char **argv) {
         snapshot(out);
     }
     pcm_checks(fast, out);
+    chord_checks(fast, out);
     amy_stop();
     return fclose(out) != 0;
 }
