@@ -1,6 +1,6 @@
 # Vibe Perf V7
 
-The [V6 hardware results](baselines/2026-12-20-3ds-v6/README.md) show 17 late blocks in 89,088, down from 43 on [V5](baselines/2026-12-20-3ds-v5/README.md). Triple JUNO met every deadline. The full stereo mix improved from 5.16 to 6.82 FPS, though more of its note starts ran late.
+The [V7 hardware results](baselines/2026-12-20-3ds-v7/README.md) show eight late blocks in 89,088, down from 17 on [V6](baselines/2026-12-20-3ds-v6/README.md). Only one of 2,070 blocks with note starts ran late. The full stereo mix reached 6.99 FPS and met every note-start deadline. All seven other misses occurred during sustained playback in the full live mixes. The next check is a hands-on session in the playable app.
 
 ## Audio warning in older builds
 
@@ -34,17 +34,17 @@ The console output is `tests/build/perf7/vibe-perf.3dsx`. The host target runs 2
 
 ### Compare two runs per build
 
-Run this command with the two V7 files from the same console as the archived V6 pair. It prints a Markdown report.
+Run this command to reproduce the archived V6 and V7 comparison. For a new pair from the same console, replace the first two paths with the new CSV files.
 
 ```sh
-python tests/perf_pair.py v7-001.csv v7-002.csv --baseline tests/baselines/2026-12-20-3ds-v6/v6-001.csv tests/baselines/2026-12-20-3ds-v6/v6-002.csv
+python tests/perf_pair.py tests/baselines/2026-12-20-3ds-v7/v7-001.csv tests/baselines/2026-12-20-3ds-v7/v7-002.csv --baseline tests/baselines/2026-12-20-3ds-v6/v6-001.csv tests/baselines/2026-12-20-3ds-v6/v6-002.csv
 ```
 
 The report requires four distinct, complete captures from suites V3 to V7. It checks the audio configuration, worker report and available event counts. Verify the device and executable separately. The CSV cannot distinguish Azahar from hardware or V3 from V3.1.
 
 Each pair of values follows the file order above. The report flags any increase in combined late blocks per scenario and per event group where available. It flags slower mean, p99, bottom-screen time or FPS when both new measurements are worse than both old ones. Check the size of each change and listen for breakup. Two trials can still reflect scheduling noise. For individual stage details, use `perf_report.py` with one file.
 
-Run `python -m unittest discover -s tests -p test_perf_pair.py` to check the report against the archived V3.1 through V6 results and synthetic V5, V6 and V7 inputs.
+Run `python -m unittest discover -s tests -p test_perf_pair.py` to check the report against the archived V3.1 through V7 results and synthetic V5, V6 and V7 inputs.
 
 ## V7 experiments
 

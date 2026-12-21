@@ -15,6 +15,7 @@ V3 = [DATA / "2026-12-20-3ds-v3.1" / f"v3-00{i}.csv" for i in (3, 4)]
 V4 = [DATA / "2026-12-20-3ds-v4" / f"v4-00{i}.csv" for i in (1, 3)]
 V5 = [DATA / "2026-12-20-3ds-v5" / f"v5-00{i}.csv" for i in (1, 2)]
 V6 = [DATA / "2026-12-20-3ds-v6" / f"v6-00{i}.csv" for i in (1, 2)]
+V7 = [DATA / "2026-12-20-3ds-v7" / f"v7-00{i}.csv" for i in (1, 2)]
 
 
 def render(baseline, current):
@@ -73,6 +74,17 @@ class PerfPairTest(unittest.TestCase):
         # Fewer total misses in all_3d, but more at note starts.
         self.assertIn("Higher attack_late in dx7_three, mix_all, all_3d.", out)
         self.assertNotIn("Higher mean_us", out)
+
+    def test_v7_hardware_result(self):
+        out = render(V6, V7)
+        self.assertIn("17 to 8 across 89,088 blocks", out)
+        self.assertIn("Late attack | 9 of 1035 / 6 of 1035 | 0 of 1035 / 1 of 1035", out)
+        self.assertIn("all_3d | attack | 5 / 3 | 0 / 0", out)
+        self.assertIn("fx_3d | pitched | 13 | 0 / 1 | 9.00 / 9.00 | 66.00 / 66.00", out)
+        self.assertIn("all_3d | rhythm | 36 | 0 / 0 | 1.33 / 1.33 | 2.00 / 2.00", out)
+        self.assertIn("all_3d | 6.82 / 6.82 | 6.99 / 6.99", out)
+        self.assertIn("Higher steady_late in all_ui, all_3d.", out)
+        self.assertNotIn("Higher over_budget", out)
 
     def test_v6_split_and_top_timing(self):
         row = {"scenario": "dry_ui", "blocks": "1536", "weight_mean": "10.00", "ui_frames": "40",
