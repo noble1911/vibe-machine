@@ -1,6 +1,49 @@
-# Vibe Perf V7
+# 3DS playback and performance tests
 
-The [V7 hardware results](baselines/2026-12-20-3ds-v7/README.md) show eight late blocks in 89,088, down from 17 on [V6](baselines/2026-12-20-3ds-v6/README.md). Only one of 2,070 blocks with note starts ran late. The full stereo mix reached 6.99 FPS and met every note-start deadline. All seven other misses occurred during sustained playback in the full live mixes. The next check is a hands-on session in the playable app.
+## V8 playable test (2026-12-21)
+
+A V7 user reported whole-mix dropouts during sequencer playback. The affected
+112 BPM loop combines JUNO A76 Dark Synth Piano, DX7 B.DRM-SNAR and the 808
+kit. The last step is particularly busy, with releases carrying across the
+bar. V7's full-mix benchmark used two notes per synth. Its timing results
+do not establish whether this loop plays continuously on the console.
+
+1. Launch **Vibe Machine V8 Test** (`/3ds/Vibe-Machine-V8-Test.3dsx`). It uses
+   its own `/3ds/vibe-machine-v8-test/` folder with a copy of the V7 save.
+2. Tap **START** to play the unchanged loop for 30–60 seconds. Note any
+   whole-mix gaps and whether they repeat at the same point in the bar.
+3. Hold **START** until the app exits. The log is written after audio shutdown
+   to `/3ds/vibe-machine-v8-test/gaps-001.csv` or the next free number.
+
+Each row covers up to 128 audio blocks (about half a second). The ring keeps
+the last 1,024 rows. A new `take` starts on each play. Compare `late` with
+`dry_callbacks`, `dry_edges` (transitions to empty), `min_ready` and
+`empty_refills` to check whether a slow block actually drained the DSP queue.
+Check `silent_blocks` and `longest_silent_run` for silence in the rendered
+mix itself. Rests can produce silent blocks. `stalls_total` is cumulative.
+
+In an isolated single-core Azahar replay of 2,200 blocks, V8 reduced mean
+synth rendering time by 10.3% and total measured time by 7.3% relative to V7.
+All 1,126,400 bytes of stereo PCM matched. A separate automated app run
+covered stop, restart and exit during playback. Its 2,815 blocks had no late
+blocks, silent blocks or empty queues. **Hardware playback remains unverified.**
+The song and captured audio are excluded from the repository.
+
+To reproduce the diagnostic build, start in a fresh checkout of `d22f36b`
+with the pinned AMY submodule, devkitPro and `romfs/drums.bin` ready.
+Run these commands in that checkout only to keep the test flags isolated.
+
+```sh
+echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-v8-test"' > test-dir.h
+make -j8 APP_TITLE="Vibe Machine V8 Test" EXTRA="-DVM_GAP_LOG -include ../test-dir.h"
+```
+
+The deployed 3DSX has SHA-256 `e291de5be4cbf3e8edfac2802e2b2dcfdcb67abce521ff19b5b74ca42298104f`.
+AMY embeds source paths, so different build directories can change the hash.
+
+## Vibe Perf V7 benchmark
+
+The [V7 hardware results](baselines/2026-12-20-3ds-v7/README.md) show eight late blocks in 89,088, down from 17 on [V6](baselines/2026-12-20-3ds-v6/README.md). Only one of 2,070 blocks with note starts ran late. The full stereo mix reached 6.99 FPS and met every note-start deadline. All seven other misses occurred during sustained playback in the full live mixes.
 
 ## Audio warning in older builds
 
