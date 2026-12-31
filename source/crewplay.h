@@ -4,7 +4,7 @@
 // mixer strip before the strip's own effects (as mixer.c does the SHOTS).
 //
 // No 3DS code and no locks here (engine.c has the lock): tests/ builds it.
-// Its cost on an original 3DS hasn't been measured: Android only, for now.
+// The same saved graphs play on Android and 3DS.
 #pragma once
 
 #include <stdbool.h>

@@ -79,6 +79,8 @@ typedef struct {
     uint8_t drum_flash[8];      // KIT: frames each lane stays lit after a hit
     float bend;                 // pitch bend now (-1..1), from SELECT + circle pad
     int bar_page;               // the bar of the pattern the grid / roll / FX strip show (0..3)
+    bool seq_zoom, seq_second;  // classic layout only, shared by GRID, ROLL and SHOTS
+    bool stage;                 // visuals without the top-screen controls
     int bar_hold;               // frames BAR has been held (hold: change the length), or -1
     bool roll_view;             // SEQ page shows the piano roll instead of the grid
     bool lanes_view;            // ...or the SHOTS track's lanes
@@ -202,3 +204,16 @@ typedef struct {
     bool pad_touch;             // stylus is on the SYNTH or FX pad
     float pad_x, pad_y;         // where (0..1, y up)
 } AppState;
+
+// Keep the sequencer's grid and note positions in full bars. Only the
+// visible columns and their stylus coordinates change when zoomed.
+static inline int visible_cells(const AppState *app, int cells) {
+    return app->seq_zoom ? cells / 2 : cells;
+}
+static inline int visible_start(const AppState *app, int cells) {
+    return app->bar_page * cells + (app->seq_zoom && app->seq_second ? cells / 2 : 0);
+}
+static inline void next_seq_view(AppState *app) {
+    if (app->seq_zoom) app->seq_second = !app->seq_second;
+    if (!app->seq_zoom || !app->seq_second) app->bar_page = (app->bar_page + 1) % seq_bars(&app->pattern);
+}

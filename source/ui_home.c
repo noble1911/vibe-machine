@@ -43,7 +43,8 @@ static const struct {
     const char *label;
 } kMenu[] = {
     {16, 12, 286, 50, "CONTINUE"},   {16, 72, 139, 38, "NEW SONG"}, {163, 72, 139, 38, "LOAD SONG"},
-    {16, 120, 139, 38, "YOUR MIXES"}, {163, 120, 139, 38, "OPTIONS"}, {16, 168, 286, 30, "ABOUT"},
+    {16, 120, 139, 38, "YOUR MIXES"}, {163, 120, 139, 38, "OPTIONS"},
+    {16, 168, 139, 34, "MY SYNTHS"}, {163, 168, 139, 34, "ABOUT"},
 };
 
 int ui_hit_home(int x, int y) {

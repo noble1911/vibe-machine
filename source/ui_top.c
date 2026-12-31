@@ -19,6 +19,7 @@
 #include "patch_names.h"
 #include "shapes.h"
 #include "sounds.h"
+#include "studio.h"
 #include "ui.h"
 #include "ui_style.h"
 #ifdef VM_PERF2
@@ -520,7 +521,12 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
     }
     const Sound *snd = sound_get(app->sound);
     const uint32_t bar = ink_on(t, t->pal[0]), text = ink_on(t, t->card);
-    if (snd->kind == SOUND_BANK) {
+    if (app->sound == SOUND_CREW) {
+        const Crew *crew = &app->crew[app->part];
+        ui_text(wx + 6, wy + 1, 0.4f, rgba(bar, 0xFF), 0, "PART %d  MY SYNTHS", app->part + 1);
+        ui_text(wx + 8, wy + 16, 0.53f, rgba(text, 0xFF), 0, "%s", crew->name);
+        ui_text(wx + ww - 46, wy + 18, 0.36f, rgba(text, 0xFF), C2D_AlignRight, "%d WIRES", (int)crew->wires);
+    } else if (snd->kind == SOUND_BANK) {
         ui_text(wx + 6, wy + 1, 0.4f, rgba(bar, 0xFF), 0, "PART %d  %s_%03d.PAT", app->part + 1, snd->name,
                 app->patch - snd->bank_first);
         ui_text(wx + 8, wy + 16, 0.58f, rgba(text, 0xFF), 0, "%s", patch_names[app->patch - PATCH_FIRST]);
@@ -529,8 +535,16 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
         ui_text(wx + 8, wy + 16, 0.58f, rgba(text, 0xFF), 0, "%s  %s %d  %s %d", snd->name, snd->macro_name[0],
                 (int)(app->macro[0] * 100 + 0.5f), snd->macro_name[1], (int)(app->macro[1] * 100 + 0.5f));
     }
-    ui_text(wx + 8, wy + 33, 0.36f, rgba(text, 0xB0), 0,
-            "L chord  R drums  PAD sound/oct  SELECT next sound  START play  hold START quit");
+    const char *hint = "L chord  R drums  PAD sound/oct  SELECT next sound  START play  hold START quit";
+    if (g_studio.page == ST_GRAPH) hint = "Drag OUT to IN or B     Tap a creature to edit     D-pad + buttons play";
+    else if (g_studio.page == ST_LIST) hint = "Tap a synth to load it     Play with the D-pad or buttons     EDIT to wire";
+    else if (g_studio.page == ST_WIRES) hint = "Tap a wire, then adjust its amount or cut it     UNDO on the board";
+    else if (g_studio.page != ST_CLOSED) hint = "D-pad + buttons play     L chords     Circle pad up/down for octave";
+    else if (app->page == PAGE_SEQ && app->arr_view)
+        hint = "Pick a row    Circle pad left/right moves it    Up/down changes repeats";
+    else if (app->page == PAGE_SEQ)
+        hint = "L + bar zooms    Dice / clear with L for this part or R for drums";
+    ui_text(wx + 8, wy + 33, 0.36f, rgba(text, 0xB0), 0, "%s", hint);
     // The sound's mascot rides on the card and squishes on every note.
     Motif mascot = {0};
     mascot.kind = snd->motif;
@@ -726,7 +740,9 @@ void ui_draw_scene(const AppState *app, const int16_t *scope, float eye) {
 void ui_draw_top(const AppState *app, const AudioStats *stats, const int16_t *scope, float eye) {
     ui_draw_scene(app, scope, eye);
     if (app->page == PAGE_HOME) ui_title(TOP_W / 2.0f + shift(eye, -0.5f), 22, 32, false);
-    else draw_hud(app, stats);
+    else if (!app->stage || app->busy || app->mic_rec || app->mixdown || app->seq.recording ||
+             app->tape_armed || g_studio.page != ST_CLOSED)
+        draw_hud(app, stats);
     draw_cards(app);
     draw_caption(app);
     draw_notice(app);

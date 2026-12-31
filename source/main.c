@@ -25,6 +25,7 @@
 #include "seq.h"
 #include "songs.h"
 #include "storage.h"
+#include "studio.h"
 #include "tape.h"
 
 // Save states hold eight patterns of up to four bars: give the main thread
@@ -109,6 +110,7 @@ static touchPosition s_tp;  // this frame's stylus (real, or the story's)
 static u32 s_keys_held;     // this frame's held buttons (real, or the story's)
 static SeqButton s_button;
 static unsigned s_button_frames;
+static int s_button_track;  // modifier captured at touch-down, before either button lifts
 static int s_paint_row, s_paint_step;
 static bool s_paint_on;
 
@@ -180,9 +182,10 @@ static unsigned s_tape_hold_frames;
 #ifdef VM_STORY
 static const char *s_story_name = "TURBO PALM";  // what the script "types" when asked for a name
 #endif
-static bool ask_name(char *out, const char *hint) {
+static bool ask_name_starting_with(char *out, const char *hint, const char *initial) {
     char suggestion[SONG_NAME_MAX + 1], buf[48];
-    song_random_name((uint32_t)svcGetSystemTick(), suggestion);
+    if (initial && initial[0]) snprintf(suggestion, sizeof(suggestion), "%.*s", SONG_NAME_MAX, initial);
+    else song_random_name((uint32_t)svcGetSystemTick(), suggestion);
 #if defined(VM_STORY)
     (void)buf;
     (void)hint;
@@ -202,6 +205,16 @@ static bool ask_name(char *out, const char *hint) {
     song_clean_name(buf, out);
     return true;
 #endif
+}
+
+static bool ask_name(char *out, const char *hint) { return ask_name_starting_with(out, hint, NULL); }
+
+static bool ask_synth_name(char *out, const char *hint) {
+    _Static_assert(SONG_NAME_MAX == CREW_NAME, "the name keyboard fits a saved synth");
+    const int i = g_studio.selected;
+    const char *initial = g_studio.page == ST_LIST && i >= 0 && i < g_app.synth_yours
+                        ? g_app.synths[i].name : part_crew()->name;
+    return ask_name_starting_with(out, hint, initial);
 }
 
 static unsigned s_song_hold_frames;
@@ -336,6 +349,13 @@ static void home_touch(int x, int y) {
         case HOME_HIT_LOAD: open_library(false); return;
         case HOME_HIT_MIXES: home_open(HOME_MIXES); return;
         case HOME_HIT_OPTIONS: home_open(HOME_OPTIONS); return;
+        case HOME_HIT_SYNTHS:
+            for (int k = 0; k < PARTS && g_app.sound != SOUND_CREW; k++)
+                if (g_app.parts[k].sound == SOUND_CREW) switch_part(k);
+            if (g_app.sound != SOUND_CREW) select_sound(SOUND_CREW);
+            g_app.page = PAGE_SYNTH;
+            studio_enter(false);
+            return;
         case HOME_HIT_ABOUT: home_open(HOME_ABOUT); return;
         case HOME_HIT_BACK: home_open(HOME_MENU); return;
         case HOME_HIT_UP:
@@ -445,27 +465,29 @@ static void roll_begin(int x, int y) {
     }
     const int cells = grid_cells();
     int cell, row;
-    if (!ui_roll_cell(x, y, cells, &cell, &row)) {
+    const int visible = visible_cells(&g_app, cells);
+    if (!ui_roll_cell(x, y, visible, &cell, &row)) {
         s_touch = TOUCH_IGNORE;
         return;
     }
     // R + tap a note: SLIDE on / off.
     const int bar_w = SEQ_STEPS * ROLL_CELL_W;
-    const bool right_half = (x - ROLL_X0) * cells % bar_w >= bar_w / 2;
-    roll_press(page_cell(cell, cells), row, right_half, g_app.mode == PLAY_DRUM ? ROLL_TOOL_SLIDE : ROLL_TOOL_DRAW);
+    const bool right_half = (x - ROLL_X0) * visible % bar_w >= bar_w / 2;
+    roll_press(visible_start(&g_app, cells) + cell, row, right_half, g_app.mode == PLAY_DRUM ? ROLL_TOOL_SLIDE : ROLL_TOOL_DRAW);
     s_touch = TOUCH_ROLL_NOTE;
 }
 
 static void roll_drag(int x, int y) {
     int cell, row;
-    ui_roll_cell_clamped(x, y, grid_cells(), &cell, &row);
-    roll_move(page_cell(cell, grid_cells()), row);
+    const int cells = grid_cells();
+    ui_roll_cell_clamped(x, y, visible_cells(&g_app, cells), &cell, &row);
+    roll_move(visible_start(&g_app, cells) + cell, row);
 }
 
 // --------------------------------------------------------------- input ----
 
 static void paint_strip_cell(int column, int row) {
-    paint_cell(page_cell(column, row_cells(row)), row, s_paint_on);
+    paint_cell(visible_start(&g_app, row_cells(row)) + column, row, s_paint_on);
     s_paint_step = column;
 }
 
@@ -686,7 +708,7 @@ static void lane_begin(int x, int y) {
         return;
     }
     undo_touch();
-    const float at = g_app.bar_page * SEQ_STEPS + (x - SEQ_GRID_X) / (float)SEQ_CELL_W;
+    const float at = visible_start(&g_app, SEQ_STEPS) + (x - SEQ_GRID_X) / (float)(SEQ_CELL_W * (g_app.seq_zoom ? 2 : 1));
     s_lane.at = shot_find(k, (int)(at * SEQ_SUB));
     if (s_lane.at < 0) s_lane.at = shot_starts((int)at, k);  // (or later in that step)
     s_lane.stays = s_lane.at < 0;
@@ -705,7 +727,7 @@ static void lane_drag(int x) {
     const int k = g_app.shot_sel, last = seq_len(&g_app.pattern) - 1;
     if (abs(x - s_lane.x) > 5) s_lane.moved = true;
     if (!s_lane.moved) return;
-    int s = (int)lrintf(g_app.bar_page * SEQ_STEPS + (x - SEQ_GRID_X) / (float)SEQ_CELL_W - s_lane.into);
+    int s = (int)lrintf(visible_start(&g_app, SEQ_STEPS) + (x - SEQ_GRID_X) / (float)(SEQ_CELL_W * (g_app.seq_zoom ? 2 : 1)) - s_lane.into);
     s = s < 0 ? 0 : s > last ? last : s;
     if (s == s_lane.at / SEQ_SUB || shot_starts(s, k) >= 0) return;  // (there already, or another one is)
     shot_move(k, s_lane.at, s * SEQ_SUB);
@@ -719,6 +741,19 @@ static void lane_lift(void) {
 // A touch on the SYNTH page that's the EDIT / PRESETS tiles or the EDIT view.
 static bool edit_touch(int x, int y) {
     const int extra = ui_hit_synth_extra(x, y);
+    if (g_app.sound == SOUND_CREW) {
+        if (extra == SYN_HIT_EDIT || extra == SYN_HIT_PRESETS) {
+            studio_enter(extra == SYN_HIT_PRESETS);
+            s_touch = TOUCH_IGNORE;
+            return true;
+        }
+        if (!g_app.shots_view && !g_app.kit_view && ui_in_synth_pad(x, y) &&
+            y < SYN_PAD_Y + 25 && x < SYN_DICE_X - 2) {
+            studio_enter(x >= 244);
+            s_touch = TOUCH_IGNORE;
+            return true;
+        }
+    }
     if (extra == SYN_HIT_EDIT) {
         g_app.edit_view = !g_app.edit_view;
         g_app.kit_view = g_app.shots_view = false;
@@ -923,6 +958,7 @@ static void touch_begin(int x, int y) {
         if (tile >= 0) {
             g_app.shots_view = false;  // (so you hear it)
             select_sound(tile);
+            if (tile == SOUND_CREW) g_app.kit_view = g_app.edit_view = false;
             s_touch = TOUCH_IGNORE;
         } else if (ui_in_synth_pad(x, y)) {
             if (sound_get(g_app.sound)->kind == SOUND_BANK) {
@@ -1007,6 +1043,13 @@ static void touch_begin(int x, int y) {
     int slot = ui_hit_seq_slot(x, y);
     if (slot >= 0) {
         if (slot == SEQ_HIT_BAR) {  // tap: next bar on screen; hold: the pattern's length
+            if (s_keys_held & KEY_L) {
+                g_app.seq_zoom = !g_app.seq_zoom;
+                g_app.seq_second = false;
+                notice(g_app.seq_zoom ? "ZOOM ON   TAP BAR FOR NEXT HALF" : "ZOOM OFF   WHOLE BAR");
+                s_touch = TOUCH_IGNORE;
+                return;
+            }
             g_app.bar_hold = 0;
             s_touch = TOUCH_BAR_BTN;
         } else if (slot == SEQ_HIT_ROLL) {
@@ -1035,6 +1078,7 @@ static void touch_begin(int x, int y) {
     if (b != SEQ_BTN_NONE) {
         press_button(b);
         s_button = b;
+        s_button_track = (s_keys_held & KEY_R) ? PARTS : (s_keys_held & KEY_L) ? g_app.part : -1;
         s_button_frames = 0;
         s_touch = TOUCH_BUTTON;
         return;
@@ -1078,11 +1122,11 @@ static void touch_begin(int x, int y) {
         return;
     }
     int step, row;
-    if (ui_hit_seq_cell(x, y, grid_cells(), &step, &row)) {
+    if (ui_hit_seq_cell(&g_app, x, y, grid_cells(), &step, &row)) {
         // The first cell decides: paint "on" over empty cells, "off" over
         // full ones, for the rest of the drag along this row.
         s_paint_row = row;
-        s_paint_on = !cell_on(page_cell(step, row_cells(row)), row);
+        s_paint_on = !cell_on(visible_start(&g_app, row_cells(row)) + step, row);
         undo_touch();  // the whole stroke is one undo
         paint_strip_cell(step, row);
         s_touch = TOUCH_CELLS;
@@ -1094,6 +1138,12 @@ static void touch_begin(int x, int y) {
 static int s_bank_pending = -1, s_bank_wait;  // the patch the stylus is on, loaded once it rests there
 
 static void handle_touch(u32 down, u32 held, u32 up) {
+    if (g_studio.page != ST_CLOSED) {
+        if (down & KEY_TOUCH) studio_press(s_tp.px, s_tp.py, ask_synth_name);
+        if (held & KEY_TOUCH) studio_move(s_tp.px, s_tp.py);
+        if (up & KEY_TOUCH) studio_lift();
+        return;
+    }
     if (up & KEY_TOUCH) {
         if (s_touch == TOUCH_FX_PAD) fx_pad_release();
         if (s_touch == TOUCH_PUNCH) punch_pad_up();
@@ -1109,16 +1159,22 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         g_app.tape_hold_track = -1;
         g_app.tape_hold = 0.0f;
         if (s_touch == TOUCH_SLOT && s_slot_frames < SLOT_COPY_FRAMES) pattern_slot(g_app.slot_hold);
-        if (s_touch == TOUCH_BUTTON && s_button == SEQ_BTN_CLEAR && s_button_frames < UNDO_HOLD_FRAMES) clear_pattern();
+        if (s_touch == TOUCH_BUTTON && s_button == SEQ_BTN_CLEAR && s_button_frames < UNDO_HOLD_FRAMES) {
+            if (s_button_track < 0) clear_pattern();
+            else clear_track(s_button_track);
+        }
         g_app.clear_hold_t = 0.0f;
-        if (s_touch == TOUCH_BUTTON && s_button == SEQ_BTN_DICE && g_app.dice_hold >= 0) dice_pattern();
+        if (s_touch == TOUCH_BUTTON && s_button == SEQ_BTN_DICE && g_app.dice_hold >= 0) {
+            if (s_button_track < 0) dice_pattern();
+            else dice_track(s_button_track);
+        }
         g_app.dice_hold = -1;
         if (s_touch == TOUCH_BUTTON && s_button == SEQ_BTN_REC && g_app.rec_hold >= 0) record_toggle();
         g_app.rec_hold = -1;
         if (s_touch == TOUCH_SONG_BTN && g_app.song_btn_hold >= 0) song_toggle();
         g_app.song_btn_hold = -1;
         if (s_touch == TOUCH_BAR_BTN && g_app.bar_hold >= 0)
-            g_app.bar_page = (g_app.bar_page + 1) % seq_bars(&g_app.pattern);
+            next_seq_view(&g_app);
         g_app.bar_hold = -1;
         g_app.slot_hold = -1;
         g_app.roll_active = -1;
@@ -1166,13 +1222,14 @@ static void handle_touch(u32 down, u32 held, u32 up) {
         }
         case TOUCH_CELLS: {
             int step, row;
-            if (ui_hit_seq_cell(tp.px, tp.py, grid_cells(), &step, &row) && row == s_paint_row && step != s_paint_step)
+            if (ui_hit_seq_cell(&g_app, tp.px, tp.py, grid_cells(), &step, &row) && row == s_paint_row && step != s_paint_step)
                 paint_strip_cell(step, row);
             break;
         }
         case TOUCH_SYNTH_PAD: {
             float nx, ny;
-            ui_synth_pad_pos(tp.px, tp.py, &nx, &ny);
+            if (g_app.sound == SOUND_CREW) studio_pad_pos(tp.px, tp.py, &nx, &ny);
+            else ui_synth_pad_pos(tp.px, tp.py, &nx, &ny);
             g_app.pad_touch = true;
             g_app.pad_x = nx;
             g_app.pad_y = ny;
@@ -1334,7 +1391,12 @@ static void handle_buttons(u32 down, u32 held, u32 up, u32 repeat) {
     // SELECT held: the circle pad bends the pitch (springs back when you
     // let go). SELECT tapped -- quickly, without bending -- next sound.
     static bool s_bent;
-#ifdef VM_TUNE
+#ifndef VM_TUNE
+    if ((held & (KEY_L | KEY_R)) == (KEY_L | KEY_R) && (down & KEY_SELECT)) {
+        g_app.stage = !g_app.stage;
+        s_bent = true;  // releasing SELECT must not change instrument
+    }
+#else
     // L + R + SELECT (a tuning build, make TUNE=1): step the share of core 1
     // the synth asks for. 65% measured best on an original 3DS.
     if ((held & (KEY_L | KEY_R)) == (KEY_L | KEY_R) && (down & KEY_SELECT)) {
@@ -1371,15 +1433,24 @@ static void handle_buttons(u32 down, u32 held, u32 up, u32 repeat) {
         engine_pitch_bend(0.0f);
     }
     if (up & KEY_SELECT) {
-        if (!s_bent && g_app.frame - s_select_down < SELECT_TAP_FRAMES) select_sound(g_app.sound + 1);
+        if (g_studio.page == ST_CLOSED && !s_bent && g_app.frame - s_select_down < SELECT_TAP_FRAMES) select_sound(g_app.sound + 1);
         s_bent = false;
     }
     // Circle pad left/right: next patch inside a bank, otherwise next sound;
     // up/down: octave. (Not while SELECT is held: then it's bending.)
-    if (!(held & KEY_SELECT)) {
+    if (!(held & KEY_SELECT) && g_app.page == PAGE_SEQ && g_app.arr_view &&
+        g_app.arr_sel >= 0 && g_app.arr_sel < g_app.arr.count) {
+        const int reps = g_app.arr.rows[g_app.arr_sel].reps;
+        if (repeat & KEY_CPAD_LEFT) arr_move(-1);
+        else if (repeat & KEY_CPAD_RIGHT) arr_move(1);
+        else if (repeat & KEY_CPAD_UP) arr_set_reps(reps + 1);
+        else if (repeat & KEY_CPAD_DOWN) arr_set_reps(reps - 1);
+    } else if (!(held & KEY_SELECT)) {
         const bool bank = sound_get(g_app.sound)->kind == SOUND_BANK;
-        if (repeat & KEY_CPAD_RIGHT) bank ? change_patch(g_app.patch + 1) : select_sound(g_app.sound + 1);
-        if (repeat & KEY_CPAD_LEFT) bank ? change_patch(g_app.patch - 1) : select_sound(g_app.sound - 1);
+        if (g_studio.page == ST_CLOSED) {
+            if (repeat & KEY_CPAD_RIGHT) bank ? change_patch(g_app.patch + 1) : select_sound(g_app.sound + 1);
+            if (repeat & KEY_CPAD_LEFT) bank ? change_patch(g_app.patch - 1) : select_sound(g_app.sound - 1);
+        }
         if ((down & KEY_CPAD_UP) && g_app.octave < MUSIC_OCTAVE_MAX) g_app.octave++;
         if ((down & KEY_CPAD_DOWN) && g_app.octave > MUSIC_OCTAVE_MIN) g_app.octave--;
     }

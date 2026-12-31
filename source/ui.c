@@ -204,9 +204,9 @@ SeqButton ui_hit_seq_button(int x, int y) {
     return SEQ_BTN_NONE;
 }
 
-bool ui_hit_seq_cell(int x, int y, int cells, int *step, int *row) {
+bool ui_hit_seq_cell(const AppState *app, int x, int y, int cells, int *step, int *row) {
     if (x < SEQ_GRID_X || x >= SEQ_GRID_X + SEQ_STEPS * SEQ_CELL_W) return false;
-    int s = (x - SEQ_GRID_X) / SEQ_CELL_W;
+    int s = (x - SEQ_GRID_X) * visible_cells(app, SEQ_STEPS) / (SEQ_STEPS * SEQ_CELL_W);
     if (y >= SEQ_SYNTH_Y - 2 && y < SEQ_SYNTH_Y + SEQ_SYNTH_H + 1) {
         *step = s;
         *row = 0;
@@ -218,7 +218,7 @@ bool ui_hit_seq_cell(int x, int y, int cells, int *step, int *row) {
         return true;
     }
     if (y >= SEQ_DRUM_Y && y < SEQ_DRUM_Y + SEQ_LANES * SEQ_DRUM_PITCH) {
-        *step = (x - SEQ_GRID_X) * cells / (SEQ_STEPS * SEQ_CELL_W);
+        *step = (x - SEQ_GRID_X) * visible_cells(app, cells) / (SEQ_STEPS * SEQ_CELL_W);
         *row = 1 + (y - SEQ_DRUM_Y) / SEQ_DRUM_PITCH;
         return true;
     }

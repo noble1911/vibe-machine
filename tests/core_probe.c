@@ -14,6 +14,7 @@
 #include "grooves.h"
 #include "mic.h"
 #include "storage.h"
+#include "studio.h"
 #include "wav.h"
 #include "ui.h"
 
@@ -176,7 +177,119 @@ static int wav_peak(const char *path) {
 
 static int part_notes(int part) { return count_notes(&g_app.pattern, part); }
 
+static bool studio_name(char *out, const char *hint) {
+    (void)hint;
+    strcpy(out, "TEST BOARD");
+    return true;
+}
+
+static void stylus(int x, int y, int end_x, int end_y) {
+    studio_press(x, y, studio_name);
+    studio_move(x, y);
+    studio_move(end_x, end_y);
+    studio_lift();
+}
+static void tap_board(int x, int y) { stylus(x, y, x, y); }
+
+static void studio_checks(void) {
+    Crew other = g_app.crew[0];
+    Crew *c = part_crew();
+    const Crew original = *c;
+    studio_enter(false);
+    CHECK(g_studio.page == ST_GRAPH && !memcmp(c, &original, sizeof(*c)), "opening MY SYNTHS preserves phone coordinates");
+    float x, y;
+    studio_pad_pos(118, 56, &x, &y);
+    CHECK(x == 0 && y == 1, "MY SYNTHS reaches the top of the pad below the editor buttons");
+    studio_pad_pos(308, 148, &x, &y);
+    CHECK(x == 1 && y == 0, "MY SYNTHS reaches the bottom right of the pad");
+    tap_board(270, 220);
+    stylus(20, 216, 300, 60);
+    CHECK(g_app.macro[0] == 1 && g_app.macro[1] == 1, "the large XY pad reaches both maxima");
+    tap_board(25, 16);
+    tap_board(32, 220);  // NEW
+    CHECK(crew_count(c) == 3 && c->wires == 1, "studio starts with a wired wave");
+    tap_board(80, 12);
+    tap_board(42, 133);  // FILTER
+    CHECK(c->one[3].kind == CR_FILTER && g_studio.page == ST_GRAPH, "the picker adds a filter");
+    stylus(66, 114, 94, 114);
+    CHECK(crew_find_wire(c, 2, 0, 3) >= 0, "dragging OUT to IN");
+    tap_board(254, 114);
+    tap_board(146, 114);
+    CHECK(crew_find_wire(c, 3, 0, 0) >= 0, "two taps, starting at the speaker input");
+    stylus(66, 67, 94, 114);
+    CHECK(crew_find_wire(c, CREW_PAD, 1, 3) >= 0, "the pad's Y output has its own port");
+    tap_board(120, 114);
+    const float before = c->one[3].knob[0];
+    stylus(80, 92, 244, 92);
+    CHECK(c->one[3].knob[0] == 1.0f, "a slider reaches its endpoint");
+    tap_board(18, 15);
+    tap_board(230, 12);
+    CHECK(c->one[3].knob[0] == before, "one undo for the whole slider gesture");
+    tap_board(290, 12);
+    CHECK(c->one[3].knob[0] == 1.0f, "redo restores the edit");
+    stylus(120, 114, 40, 114);
+    CHECK(g_studio.cell[3] == 4 && g_studio.cell[2] == 5 && c->wires == 4, "swapping creatures preserves connections");
+    tap_board(196, 219);
+    tap_board(132, 80);
+    stylus(64, 217, 146, 217);
+    CHECK(c->wire[1].amount == 0.5f, "wire list changes just the selected amount");
+    tap_board(282, 217);
+    CHECK(c->wires == 3 && crew_find_wire(c, 2, 0, 3) < 0, "cut the selected wire");
+    tap_board(18, 15);
+    tap_board(80, 12);
+    tap_board(225, 203);  // STEPPER
+    int cell = g_studio.cell[4];
+    tap_board(studio_x(cell), studio_y(cell));
+    CHECK(c->one[4].lock, "the stepper starts in sync");
+    tap_board(270, 47);
+    tap_board(24, 219);
+    tap_board(293, 128);
+    CHECK(c->one[4].kind == CR_STEPPER && !c->one[4].lock && !c->one[4].step[0] && c->one[4].step[7] == 255,
+          "stepper sync and first and last bars");
+    tap_board(20, 15);
+    tap_board(175, 12);
+    CHECK(synth_named("TEST BOARD") && synth_kept(), "the studio writes a reusable synth");
+    tap_board(175, 12);
+    CHECK(g_studio.page == ST_CONFIRM && g_studio.prompt == ST_REPLACE, "saving over a synth needs confirmation");
+    tap_board(65, 152);
+    tap_board(125, 12);
+    tap_board(300, 12);
+    tap_board(275, 216);
+    CHECK(g_studio.page == ST_LIST && g_studio.selected == -1, "paging cannot delete a hidden selection");
+    tap_board(240, 12);
+    tap_board(60, 52);
+    tap_board(275, 216);
+    CHECK(g_studio.page == ST_CONFIRM && g_studio.prompt == ST_DELETE, "delete asks first");
+    tap_board(195, 153);
+    CHECK(!synth_named("TEST BOARD") && !strcmp(c->name, "TEST BOARD"), "deleting from the list leaves the part intact");
+    tap_board(20, 15);
+    tap_board(20, 15);
+    CHECK(g_studio.page == ST_CLOSED && !memcmp(&other, &g_app.crew[0], sizeof(other)), "done, other parts unchanged");
+    *c = original;
+    crew_apply();
+}
+
+static void viewport_checks(void) {
+    static AppState view;
+    view.pattern.len = 4 * SEQ_STEPS;
+    bool ok = true;
+    for (int zoom = 0; zoom <= 1; zoom++) {
+        view.seq_zoom = zoom;
+        for (int cells = 12; cells <= 32; cells += 4) {
+            int at = 0;
+            do {
+                ok &= visible_start(&view, cells) == at;
+                at += visible_cells(&view, cells);
+                next_seq_view(&view);
+            } while (at < 4 * cells);
+            ok &= !view.bar_page && !view.seq_second && at == 4 * cells;
+        }
+    }
+    CHECK(ok, "full and half-bar views cover a four-bar pattern once, including triplets and 32nds");
+}
+
 int main(void) {
+    viewport_checks();
     if (system("rm -rf build/core && mkdir -p build/core")) return 1;
     setvbuf(stdout, NULL, _IOLBF, 0);
     core_init();
@@ -748,6 +861,7 @@ int main(void) {
         printf("  the rest: %.0f to %.0f, typically %.0f\n", lo, hi, exp(logs / n));
         select_sound(0);
         select_sound(sound_crew_index());
+        studio_checks();
         crew_new();
         CHECK(crew_count(part_crew()) == 3 && crew_undo_any(false), "a new one: the SPEAKER, the PAD and a WAVE");
         source_press(0, 0);

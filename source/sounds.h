@@ -32,7 +32,7 @@ typedef struct {
     float macro_default[SOUND_MACROS];  // 0..1
 } Sound;
 
-int sound_count(void);  // (the 3DS leaves the last one, MY SYNTHS, out: what it costs there isn't known yet)
+int sound_count(void);
 const Sound *sound_get(int index);
 
 // Wire command that sets macro m of sound `index`, playing on AMY synth

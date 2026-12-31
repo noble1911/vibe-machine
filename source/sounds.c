@@ -118,11 +118,7 @@ static const Sound kSounds[S_COUNT] = {
                 {"ACROSS", "UP"}, {0.5f, 0.5f}},
 };
 
-#ifdef __3DS__
-int sound_count(void) { return S_COUNT - 1; }
-#else
 int sound_count(void) { return S_COUNT; }
-#endif
 
 const Sound *sound_get(int index) {
     if (index < 0) index = 0;

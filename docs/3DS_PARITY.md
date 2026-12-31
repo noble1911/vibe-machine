@@ -1,0 +1,55 @@
+# Vibe Machine on the original 3DS
+
+The Studio build is a test of the two-screen controls. The public v0.5.3
+3DS download predates the editor. See [MY SYNTHS on 3DS](TUTORIAL.md#my-synths-on-3ds)
+for a first patch.
+
+## What carries over from Android
+
+| Area | 3DS Studio |
+|---|---|
+| MY SYNTHS | The earlier 3DS build hid the final sound tile. The synth player, song data and library were already shared. The new MINE tile and main-menu shortcut open a native stylus editor. |
+| Patch editing | Same 11 starting patches, 12 creatures including speaker and pad, 24 wires, two echoes, flavours, macros, sync and step values. Tap or drag between sockets. Use the numbered WIRES list for overlapping cables. |
+| Patch layout | The phone lets you place creatures freely. The 320 × 240 screen fits them to 12 distinct positions. Opening or playing a phone patch keeps the stored positions. Dragging a creature writes the grid layout and can be undone. |
+| Songs and library | Same .vsy synth and .vms song formats. The saved custom sound ID remains 21. Older SAMPLE files still use 20. Each part has its own copy of a custom patch. A stock sound can be copied into the user's library. |
+| Playing | Physical D-pad and Y B A X give eight keys while the stylus edits. L plays chords, R plays drums. Android offers 16 touch pads and simultaneous touches. On 3DS, HOLD latches effects while the stylus moves to another pad. |
+| Patterns | Existing roll tools, swing, quantize, riffs and SHOTS lanes gain half-bar zoom. L and R target the current synth and drums for dice and clear. Tap the bar counter to advance through halves. Android has a touch overview for direct seeking. |
+| Arranging | Each row retains its mute mask and pattern when moved. With a SONG row selected, the Circle Pad moves it left/right and adjusts its length up/down in single bars. |
+| Visuals | L + R + SELECT toggles the top-screen visualiser. Recording and editor status take precedence. Android rotation, keep-awake settings and touch gestures on the stage belong to the phone layout. |
+| Audio and files | Both have the sampler, radio, time stretch, shots, mixer, FX and four tape tracks for bounce-down. 3DS radio decodes MP3. Android also uses its platform AAC decoder. 3DS mixes at 32,728 Hz to the SD card. Android mixes at 48 kHz and can export to Music. |
+
+## Verification
+
+- `make -C tests all` exercises the graph, editing gestures and endpoints,
+  save/replace/delete, older songs, macros, zoom and audio queue transitions.
+  The dual-core comparison checks 384,000 samples against one core.
+- `make -C tests perf-3ds` builds the console benchmark. Android's
+  `:app:assembleDebug` compiles the phone and classic layouts with the
+  shared creature renderer.
+- Azahar ran the 3DS editor at native resolution. The guide images are
+  captures of the lower screen. A separate instrumented run played each
+  stock patch in order with the board open, four simultaneous sequenced
+  notes and drums at 120 BPM for about 1.7 seconds per patch.
+  The [emulator trace](../tests/baselines/2026-12-31-azahar-studio/stock.csv)
+  has 4,700 blocks, 3,759 callbacks, at least three buffers ready at
+  refill, zero late blocks, zero dry callbacks and zero all-zero blocks.
+  Emulator timing cannot predict the original console's CPU headroom.
+- The [earlier V8 hardware trace](../tests/baselines/2026-12-31-3ds-v8/README.md)
+  covers JUNO, DX7 and drums. The new counter increments once each time
+  the DSP queue goes from ready to empty. Slow blocks and passes that fill
+  all four buffers are tracked separately.
+
+## Original 3DS check before release
+
+1. Start **Vibe Machine Studio Test**. Its saves and logs go to
+   `sdmc:/3ds/vibe-machine-studio-test/`. Keep a named copy of the original
+   song for comparison.
+2. Choose **CONTINUE** and run the saved JUNO / DX7 / 808 loop for a minute.
+   Listen for breaks in the drums. Check the top-screen counter.
+3. Stop, select part 3 and choose **SYNTH → page 2 → MINE → LIST**. Try
+   NEON GROWL and BIG SUNSET. Press START to run the loop again. Hold
+   keys and change a filter or wire amount while it plays. Check the
+   response of the stylus, audio and the animated creatures.
+4. Save a synth, exit by holding START, then reopen it and compare the
+   sound and wiring. Review the new `gaps-*.csv` files for dry callbacks,
+   late blocks and silent runs before deciding on a public build.

@@ -18,6 +18,7 @@
 #include "tape.h"
 #include "shapes.h"
 #include "sounds.h"
+#include "studio.h"
 #include "ui.h"
 #include "ui_bottom.h"
 #include "ui_style.h"
@@ -601,17 +602,19 @@ static void draw_grid(const AppState *app) {
     const Theme *t = ui_theme();
     const SeqPattern *p = &app->pattern;
     const SeqStatus *st = &app->seq;
-    const int off = app->bar_page * SEQ_STEPS;  // the bar on screen
+    const int shown = visible_cells(app, SEQ_STEPS);
+    const float step_w = (float)(SEQ_STEPS * SEQ_CELL_W) / shown;
+    const int off = visible_start(app, SEQ_STEPS);  // first visible step
     const u32 ink = rgba(t->ink, 0xFF);
     const float top = SEQ_SYNTH_Y - 3, bottom = SEQ_DRUM_Y + SEQ_LANES * SEQ_DRUM_PITCH + 1;
 
     sh_card(2, top, BOTTOM_W - 4, bottom - top, rgba(t->card, 0xFF), ink, 3);
 
     // Beat shading (every other group of four) and the playhead column.
-    for (int s = 0; s < SEQ_STEPS; s++) {
-        float x = SEQ_GRID_X + s * SEQ_CELL_W;
-        if ((s / 4) & 1) sh_rect(x, top + 2, SEQ_CELL_W, bottom - top - 4, rgba(t->ink, 0x12));
-        if (st->playing && off + s == st->step) sh_rect(x, top + 2, SEQ_CELL_W, bottom - top - 4, rgba(t->pal[0], 0x55));
+    for (int s = 0; s < shown; s++) {
+        float x = SEQ_GRID_X + s * step_w;
+        if ((s / 4) & 1) sh_rect(x, top + 2, step_w, bottom - top - 4, rgba(t->ink, 0x12));
+        if (st->playing && off + s == st->step) sh_rect(x, top + 2, step_w, bottom - top - 4, rgba(t->pal[0], 0x55));
     }
 
     // Row chips on the left: a squiggle for the synth, key motifs for drums.
@@ -635,24 +638,24 @@ static void draw_grid(const AppState *app) {
     }
 
     // The cells you can tap: a dot in each (the hits cover theirs).
-    const int cells = grid_cells();
+    const int cells = visible_cells(app, grid_cells());
     const float cw = (float)(SEQ_STEPS * SEQ_CELL_W) / cells, dot = cells > SEQ_STEPS ? 2 : 3;
     for (int lane = 0; lane < SEQ_LANES; lane++)
         for (int c = 0; c < cells; c++)
             sh_rect(SEQ_GRID_X + (c + 0.5f) * cw - dot / 2, SEQ_DRUM_Y + lane * SEQ_DRUM_PITCH + SEQ_DRUM_H / 2.0f - dot / 2, dot, dot,
                     rgba(t->ink, 0x40));
 
-    for (int c = 0; c < SEQ_STEPS; c++) {
+    for (int c = 0; c < shown; c++) {
         const int s = off + c;  // the pattern's step in this column
-        const float x = SEQ_GRID_X + c * SEQ_CELL_W;
+        const float x = SEQ_GRID_X + c * step_w;
         const bool head = st->playing && s == st->step;
         const float pop = head ? -2.0f : 0.0f;  // cells under the playhead lift off
 
         // Accent row: a small triangle that stands up on accented steps.
         if ((p->accents >> s) & 1ull)
-            sh_tri(x + SEQ_CELL_W / 2.0f, SEQ_ACC_Y + SEQ_ACC_H / 2.0f + 0.5f, 4.5f, -1.5708f, rgba(t->pal[0], 0xFF));
+            sh_tri(x + step_w / 2.0f, SEQ_ACC_Y + SEQ_ACC_H / 2.0f + 0.5f, 4.5f, -1.5708f, rgba(t->pal[0], 0xFF));
         else
-            sh_rect(x + SEQ_CELL_W / 2.0f - 3, SEQ_ACC_Y + SEQ_ACC_H / 2.0f, 6, 1, rgba(t->ink, 0x30));
+            sh_rect(x + step_w / 2.0f - 3, SEQ_ACC_Y + SEQ_ACC_H / 2.0f, 6, 1, rgba(t->ink, 0x30));
 
         int pitches[8];
         int count = seq_notes_at(p, app->part, s, pitches, 8);
@@ -660,14 +663,14 @@ static void draw_grid(const AppState *app) {
             int low = pitches[0];
             for (int i = 1; i < count && i < 8; i++) low = pitches[i] < low ? pitches[i] : low;
             uint32_t face = colourful(t, 1);
-            sh_card(x + 1 + pop, SEQ_SYNTH_Y + pop, SEQ_CELL_W - 2, SEQ_SYNTH_H, rgba(face, 0xFF), ink, head ? 3 : 1.5f);
-            ui_text(x + SEQ_CELL_W / 2.0f + pop, SEQ_SYNTH_Y + 1.5f + pop, 0.34f, rgba(ink_on(t, face), 0xFF),
+            sh_card(x + 1 + pop, SEQ_SYNTH_Y + pop, step_w - 2, SEQ_SYNTH_H, rgba(face, 0xFF), ink, head ? 3 : 1.5f);
+            ui_text(x + step_w / 2.0f + pop, SEQ_SYNTH_Y + 1.5f + pop, 0.34f, rgba(ink_on(t, face), 0xFF),
                     C2D_AlignCenter, "%s", kNoteNames[low % 12]);
-            if (count > 1) sh_circle(x + SEQ_CELL_W - 4 + pop, SEQ_SYNTH_Y + 3 + pop, 1.6f, ink);
+            if (count > 1) sh_circle(x + step_w - 4 + pop, SEQ_SYNTH_Y + 3 + pop, 1.6f, ink);
         } else if (synth_held(p, app->part, s)) {  // a longer note started earlier is still sounding here
-            sh_rect(x, SEQ_SYNTH_Y + SEQ_SYNTH_H / 2.0f - 1.5f, SEQ_CELL_W, 3, rgba(colourful(t, 1), 0xFF));
+            sh_rect(x, SEQ_SYNTH_Y + SEQ_SYNTH_H / 2.0f - 1.5f, step_w, 3, rgba(colourful(t, 1), 0xFF));
         } else {
-            sh_rect(x + 2, SEQ_SYNTH_Y + 2, SEQ_CELL_W - 4, SEQ_SYNTH_H - 4, rgba(t->ink, 0x18));
+            sh_rect(x + 2, SEQ_SYNTH_Y + 2, step_w - 4, SEQ_SYNTH_H - 4, rgba(t->ink, 0x18));
         }
 
         for (int lane = 0; lane < SEQ_LANES; lane++) {
@@ -675,7 +678,7 @@ static void draw_grid(const AppState *app) {
             int at[2], width[2];
             const int hits = drum_marks(s, lane, at, width);
             for (int k = 0; k < hits; k++)
-                sh_card(x + 1 + pop + at[k] * SEQ_CELL_W / 16.0f, y + pop, width[k] * SEQ_CELL_W / 16.0f - 2, SEQ_DRUM_H,
+                sh_card(x + 1 + pop + at[k] * step_w / 16.0f, y + pop, width[k] * step_w / 16.0f - 2, SEQ_DRUM_H,
                         rgba(t->pal[lane % THEME_PALETTE], 0xFF), ink, head ? 3 : 1.5f);
         }
     }
@@ -713,7 +716,8 @@ static void draw_slots(const AppState *app) {
         const uint32_t f = bars > 1 ? colourful(t, 2) : t->card;
         sticker(SEQ_BAR_X, SEQ_SLOT_Y, SEQ_BAR_W, SEQ_SLOT_H, f, false, 0);
         const u32 c = rgba(ink_on(t, f), 0xFF);
-        ui_text(SEQ_BAR_X + SEQ_BAR_W / 2.0f, SEQ_SLOT_Y + 0.5f, 0.38f, c, C2D_AlignCenter, "%d/%d", app->bar_page + 1, bars);
+        ui_text(SEQ_BAR_X + SEQ_BAR_W / 2.0f, SEQ_SLOT_Y + 0.5f, app->seq_zoom ? 0.33f : 0.38f, c, C2D_AlignCenter,
+                "%d%s/%d", app->bar_page + 1, app->seq_zoom ? (app->seq_second ? "b" : "a") : "", bars);
         for (int b = 0; b < bars; b++)  // one dot a bar; the playing one lit
             sh_rect(SEQ_BAR_X + SEQ_BAR_W / 2.0f - bars * 2.5f + b * 5 + 0.5f, SEQ_SLOT_Y + SEQ_SLOT_H - 4, 3, 2,
                     rgba(b == playing_bar ? t->pal[0] : t->ink, b == playing_bar ? 0xFF : 0x60));
@@ -776,25 +780,27 @@ static void draw_roll(const AppState *app) {
             ui_text(ROLL_KEYS_X + 1, y - 2, 0.28f, rgba(t->ink, 0xFF), 0, "%s", music_note_name(pitch));
     }
     // Beat shading and the playhead.
-    const int off = app->bar_page * SEQ_STEPS;  // the bar on screen
-    for (int s2 = 0; s2 < SEQ_STEPS; s2++) {
-        float x = gx + s2 * ROLL_CELL_W;
-        if ((s2 / 4) & 1) sh_rect(x, gy, ROLL_CELL_W, gh, rgba(t->ink, 0x0E));
-        if (st->playing && off + s2 == st->step) sh_rect(x, gy, ROLL_CELL_W, gh, rgba(t->pal[0], 0x40));
+    const int shown = visible_cells(app, SEQ_STEPS);
+    const float step_w = (float)(SEQ_STEPS * ROLL_CELL_W) / shown;
+    const int off = visible_start(app, SEQ_STEPS);  // first visible step
+    for (int s2 = 0; s2 < shown; s2++) {
+        float x = gx + s2 * step_w;
+        if ((s2 / 4) & 1) sh_rect(x, gy, step_w, gh, rgba(t->ink, 0x0E));
+        if (st->playing && off + s2 == st->step) sh_rect(x, gy, step_w, gh, rgba(t->pal[0], 0x40));
     }
-    const int cells = grid_cells();  // (QUANTIZE's)
-    for (int c = 0; c < cells; c++) sh_rect(gx + c * gw / cells, gy, 1, gh, rgba(t->ink, c % (cells / 4) == 0 ? 0x40 : 0x14));
+    const int cells = visible_cells(app, grid_cells());  // (QUANTIZE's)
+    for (int c = 0; c < cells; c++) sh_rect(gx + c * gw / cells, gy, 1, gh, rgba(t->ink, c % (grid_cells() / 4) == 0 ? 0x40 : 0x14));
     // Other parts' notes, faintly, to write against.
     for (int i = 0; i < p->count; i++) {
         const SeqRollNote *n = &p->notes[i];
         if (n->part == app->part) continue;
         int r = music_roll_row(n->pitch, chrom) - app->roll_scroll;
         if (r < 0 || r >= ROLL_ROWS) continue;
-        if (n->step + n->len <= off || n->step >= off + SEQ_STEPS) continue;  // not in this bar
-        float x = gx + (n->step - off) * ROLL_CELL_W + 1, y = gy + (ROLL_ROWS - 1 - r) * ROLL_ROW_H;
+        if (n->step + n->len <= off || n->step >= off + shown) continue;  // not in this bar
+        float x = gx + (n->step - off) * step_w + 1, y = gy + (ROLL_ROWS - 1 - r) * ROLL_ROW_H;
         const int late = seq_note_late(n->flags);  // starts part way into its step
-        x += late * ROLL_CELL_W / 16.0f;
-        float w = (roll_note_end(n) - n->step * SEQ_SUB - late) * ROLL_CELL_W / 16.0f - 2;
+        x += late * step_w / 16.0f;
+        float w = (roll_note_end(n) - n->step * SEQ_SUB - late) * step_w / 16.0f - 2;
         if (x < gx) {
             w -= gx - x;
             x = gx;
@@ -808,11 +814,11 @@ static void draw_roll(const AppState *app) {
         if (n->part != app->part) continue;
         int r = music_roll_row(n->pitch, chrom) - app->roll_scroll;
         if (r < 0 || r >= ROLL_ROWS) continue;
-        if (n->step + n->len <= off || n->step >= off + SEQ_STEPS) continue;  // not in this bar
-        float x = gx + (n->step - off) * ROLL_CELL_W + 1, y = gy + (ROLL_ROWS - 1 - r) * ROLL_ROW_H;
+        if (n->step + n->len <= off || n->step >= off + shown) continue;  // not in this bar
+        float x = gx + (n->step - off) * step_w + 1, y = gy + (ROLL_ROWS - 1 - r) * ROLL_ROW_H;
         const int late = seq_note_late(n->flags);  // starts part way into its step
-        x += late * ROLL_CELL_W / 16.0f;
-        float w = (roll_note_end(n) - n->step * SEQ_SUB - late) * ROLL_CELL_W / 16.0f - 2;
+        x += late * step_w / 16.0f;
+        float w = (roll_note_end(n) - n->step * SEQ_SUB - late) * step_w / 16.0f - 2;
         if (x < gx) {  // started in an earlier bar
             w -= gx - x;
             x = gx;
@@ -980,13 +986,15 @@ static void draw_lanes(const AppState *app) {
     const Theme *t = ui_theme();
     const SeqStatus *st = &app->seq;
     const u32 ink = rgba(t->ink, 0xFF);
-    const int off = app->bar_page * SEQ_STEPS, len = seq_len(&app->pattern);
+    const int shown = visible_cells(app, SEQ_STEPS);
+    const float step_w = (float)(SEQ_STEPS * SEQ_CELL_W) / shown;
+    const int off = visible_start(app, SEQ_STEPS), len = seq_len(&app->pattern);
     const float top = LANE_Y - 3, h = SHOT_PADS * LANE_PITCH + 4, right = SEQ_GRID_X + SEQ_STEPS * SEQ_CELL_W;
     sh_card(2, top, BOTTOM_W - 4, h, rgba(t->card, 0xFF), ink, 3);
-    for (int s = 0; s < SEQ_STEPS; s++) {
-        const float x = SEQ_GRID_X + s * SEQ_CELL_W;
-        if ((s / 4) & 1) sh_rect(x, top + 2, SEQ_CELL_W, h - 4, rgba(t->ink, 0x12));
-        if (st->playing && off + s == st->step) sh_rect(x, top + 2, SEQ_CELL_W, h - 4, rgba(t->pal[0], 0x55));
+    for (int s = 0; s < shown; s++) {
+        const float x = SEQ_GRID_X + s * step_w;
+        if ((s / 4) & 1) sh_rect(x, top + 2, step_w, h - 4, rgba(t->ink, 0x12));
+        if (st->playing && off + s == st->step) sh_rect(x, top + 2, step_w, h - 4, rgba(t->pal[0], 0x55));
     }
     for (int k = 0; k < SHOT_PADS; k++) {
         const float y = LANE_Y + k * LANE_PITCH;
@@ -999,8 +1007,8 @@ static void draw_lanes(const AppState *app) {
             ui_text(SEQ_GRID_X + 4, y, 0.34f, rgba(ink_on(t, t->card), 0x80), 0, "empty: tap to put a sample on it");
             continue;
         }
-        for (int s = 0; s < SEQ_STEPS; s++)
-            sh_rect(SEQ_GRID_X + (s + 0.5f) * SEQ_CELL_W - 1.5f, y + LANE_H / 2.0f - 1.5f, 3, 3, rgba(t->ink, 0x30));
+        for (int s = 0; s < shown; s++)
+            sh_rect(SEQ_GRID_X + (s + 0.5f) * step_w - 1.5f, y + LANE_H / 2.0f - 1.5f, 3, 3, rgba(t->ink, 0x30));
         const ShotPad *p = &app->shot[k];
         const float all = shot_length(k);
         bool any = false;
@@ -1008,9 +1016,9 @@ static void draw_lanes(const AppState *app) {
             const int start = shot_starts(s, k);
             if (start < 0) continue;
             const float steps = shot_sounds(k, start), at = (float)start / SEQ_SUB - off;
-            if (at + steps <= 0 || at >= SEQ_STEPS) continue;
+            if (at + steps <= 0 || at >= shown) continue;
             any = true;
-            float x0 = SEQ_GRID_X + at * SEQ_CELL_W + 1, x1 = x0 + steps * SEQ_CELL_W - 2;
+            float x0 = SEQ_GRID_X + at * step_w + 1, x1 = x0 + steps * step_w - 2;
             const bool cut = steps < all - 0.05f && x1 <= right;
             if (x1 < x0 + 7) x1 = x0 + 7;
             const float l = x0 < SEQ_GRID_X ? SEQ_GRID_X : x0, r = x1 > right ? right : x1;
@@ -1024,7 +1032,7 @@ static void draw_lanes(const AppState *app) {
                 ui_text(in, y, 0.32f, rgba(ink_on(t, f), 0xFF), 0, "%s", p->name);
                 in += letters * 6 + 3;
             }
-            const float w0 = x0 + 2, span = steps * SEQ_CELL_W - 5;  // (all of it, on screen or not)
+            const float w0 = x0 + 2, span = steps * step_w - 5;  // (all of it, on screen or not)
             if (r - 3 > in && span > 4) {
                 const float per = (p->end - p->start) * steps / all / span;
                 draw_shot_wave(app, k, p->start + (in - w0) * per, p->start + (r - 3 - w0) * per, in, y + 2, r - 3 - in, LANE_H - 5, rgba(ink_on(t, f), 0xA0));
@@ -1652,6 +1660,8 @@ static void draw_synth_page(const AppState *app) {
         draw_bank_grid(app, s);
     else if (app->sound == sound_draw_index())
         draw_drawpad(app, s);
+    else if (app->sound == SOUND_CREW)
+        ui_studio_pad();
     else
         draw_creature_pad(app, s);
     draw_die(SYN_DICE_X, SYN_DICE_Y, SYN_DICE_W, t->pal[3]);
@@ -2287,6 +2297,10 @@ static void draw_key(const AppState *app, int k) {
 }
 
 void ui_draw_bottom(const AppState *app) {
+    if (g_studio.page != ST_CLOSED) {
+        ui_studio();
+        return;
+    }
     const Theme *t = ui_theme();
     C2D_DrawRectangle(0, 0, 0.5f, BOTTOM_W, BOTTOM_H, rgba(t->bg_a, 0xFF), rgba(t->bg_a, 0xFF), rgba(t->bg_b, 0xFF),
                       rgba(t->bg_b, 0xFF));
