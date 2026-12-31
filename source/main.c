@@ -2403,7 +2403,11 @@ int main(void) {
         ui_draw_bottom(&g_app);
         C3D_FrameEnd(0);
 #ifdef VM_GAP_LOG
-        audio_out_frame();
+        AudioView view = VIEW_OTHER;
+        if (g_studio.page == ST_GRAPH) view = VIEW_BOARD;
+        else if (g_studio.page == ST_KNOBS && g_studio.node == CREW_PAD) view = VIEW_XY;
+        else if (g_studio.page == ST_CLOSED && g_app.page == PAGE_SYNTH) view = VIEW_SYNTH;
+        audio_out_frame(view);
 #endif
         core_run_job();  // after the frame that shows "SAVING..." has gone out
 #ifdef __3DS__

@@ -18,7 +18,7 @@ for a first patch.
 | Visuals | L + R + SELECT toggles the top-screen visualiser. Recording and editor status take precedence. Android rotation, keep-awake settings and touch gestures on the stage belong to the phone layout. |
 | Audio and files | Both have the sampler, radio, time stretch, shots, mixer, FX and four tape tracks for bounce-down. 3DS radio decodes MP3. Android also uses its platform AAC decoder. 3DS mixes at 32,728 Hz to the SD card. Android mixes at 48 kHz and can export to Music. |
 
-## Studio 6 performance trial
+## Studio 7 performance trial
 
 MY SYNTHS remains available during playback. On a normal 3DS build the custom instrument
 runs internally at 16,364 Hz, then a half-band filter interpolates it for
@@ -51,6 +51,13 @@ overlap, the engine can fade the oldest released note every two blocks
 while a key is down. This leaves held notes and shared echoes intact.
 Normal 3DS builds and Android retain their existing rates.
 
+In the [Studio 6 hardware test](../tests/baselines/2026-12-31-3ds-studio6/README.md)
+the DSP queue stayed supplied through all three screens. Sustained BEND
+chords could still drive the mix into clipping. Studio 7 removes DC from
+each custom part before the output soft clipper. It keeps the Studio 6
+render rate and voice budget. The diagnostic counts frame submissions by
+view and measures full-scale samples before the tape stage.
+
 ## Verification
 
 - `make -C tests all` exercises the graph, editing gestures and endpoints,
@@ -74,8 +81,8 @@ Normal 3DS builds and Android retain their existing rates.
 
 ## Original 3DS check before release
 
-1. Start **Vibe Machine Studio 6**. Its saves and logs go to
-   `sdmc:/3ds/vibe-machine-studio-6/`. Keep a named copy of the original
+1. Start **Vibe Machine Studio 7**. Its saves and logs go to
+   `sdmc:/3ds/vibe-machine-studio-7/`. Keep a named copy of the original
    song for comparison.
 2. Choose **CONTINUE** and run the saved JUNO / DX7 / 808 loop for a minute.
    Play rapid single notes followed by sustained chords on the custom

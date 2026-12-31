@@ -17,7 +17,8 @@ typedef struct {
 #endif
 } AudioStats;
 #ifdef VM_GAP_LOG
-void audio_out_frame(void);  // after submitting both screens
+typedef enum { VIEW_OTHER, VIEW_SYNTH, VIEW_BOARD, VIEW_XY, VIEW_COUNT } AudioView;
+void audio_out_frame(AudioView view);  // after submitting both screens
 #endif
 
 // The app can keep running silently if audio startup fails.

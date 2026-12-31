@@ -25,6 +25,7 @@ typedef struct {
     uint64_t wall_ticks;
     unsigned frames, longest_frame_us, reduced;
     unsigned live_budget, queued_only, dropped, trimmed;
+    unsigned views[VIEW_COUNT], master_peak, full_scale;
 } GapRow;
 
 static GapRow gap_rows[GAP_ROWS], gap_current;
@@ -35,11 +36,11 @@ static bool gap_playing;
 static Crew gap_patches[GAP_PATCHES];
 static unsigned gap_patch_count, gap_voices, gap_held;
 static bool gap_moved;
-static unsigned gap_frames, gap_frame_max, gap_fps;
+static unsigned gap_frames[VIEW_COUNT], gap_frame_max, gap_fps;
 
 // Time actual submissions, even when the audio clock itself slows down.
 // The reader can reset the maximum concurrently with a frame completing.
-void audio_out_frame(void) {
+void audio_out_frame(AudioView view) {
     static uint64_t previous;
     const uint64_t now = svcGetSystemTick();
     if (previous) {
@@ -48,7 +49,20 @@ void audio_out_frame(void) {
         while (old < us && !__atomic_compare_exchange_n(&gap_frame_max, &old, us, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
     }
     previous = now;
-    __atomic_fetch_add(&gap_frames, 1, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&gap_frames[view], 1, __ATOMIC_RELAXED);
+}
+
+// The linked tape softens the final peak even when all tracks are empty.
+// Count full-scale channel samples at the engine output, before that stage.
+static void gap_master(const int16_t *block, int frames) {
+    unsigned peak = gap_current.master_peak, full = 0;
+    for (int i = 0; i < frames * 2; ++i) {
+        unsigned a = (unsigned)abs(block[i]);
+        if (a > peak) peak = a;
+        full += a >= 32767;
+    }
+    gap_current.master_peak = peak;
+    gap_current.full_scale += full;
 }
 
 void gap_note_crew(int part, const Crew *c, unsigned revision, unsigned voices, unsigned held, const float pad[2]) {
@@ -101,7 +115,10 @@ static void gap_finish(void) {
     GapRow *r = &gap_current;
     if (!r->blocks) return;
     r->wall_ticks = svcGetSystemTick() - r->wall_ticks;
-    r->frames = __atomic_exchange_n(&gap_frames, 0, __ATOMIC_RELAXED);
+    for (int i = 0; i < VIEW_COUNT; i++) {
+        r->views[i] = __atomic_exchange_n(&gap_frames[i], 0, __ATOMIC_RELAXED);
+        r->frames += r->views[i];
+    }
     r->longest_frame_us = __atomic_exchange_n(&gap_frame_max, 0, __ATOMIC_RELAXED);
     if (r->wall_ticks > SYSCLOCK_ARM11 / 4)
         __atomic_store_n(&gap_fps, (unsigned)((r->frames * (uint64_t)SYSCLOCK_ARM11 + r->wall_ticks / 2) / r->wall_ticks), __ATOMIC_RELAXED);
@@ -173,7 +190,8 @@ static void gap_save(void) {
                "dry_edges,min_ready,empty_refills,peak,silent_blocks,longest_silent_run,legacy_refills,gaps_total,"
                "playing,crew_pct,voices,held,pad_moves,patch1,patch2,patch3,mixed_patches,"
                "wall_ms,frames,fps,max_frame_ms,reduced_blocks,live_budget_blocks,queued_only,dsp_dropped,"
-               "rate_hz,blocks_per_buffer,trimmed_releases\n");
+               "rate_hz,blocks_per_buffer,trimmed_releases,"
+               "synth_frames,board_frames,xy_frames,other_frames,master_peak,full_scale_samples\n");
     for (unsigned i = gap_used > GAP_ROWS ? gap_used - GAP_ROWS : 0; i < gap_used; ++i) {
         const GapRow *r = &gap_rows[i % GAP_ROWS];
         const EnginePerf *p = &r->perf;
@@ -186,10 +204,12 @@ static void gap_save(void) {
                 r->peak, r->silent, r->longest_silence, r->legacy, r->gaps_total);
         const double budget = (double)r->blocks * engine_block_frames() * SYSCLOCK_ARM11 / engine_sample_rate();
         const double wall = (double)r->wall_ticks / SYSCLOCK_ARM11;
-        fprintf(f, "%u,%.2f,%u,%u,%u,%u,%u,%u,%u,%.2f,%u,%.2f,%.2f,%u,%u,%u,%u,%d,%d,%u\n", r->playing, r->crew_ticks * 100.0 / budget,
+        fprintf(f, "%u,%.2f,%u,%u,%u,%u,%u,%u,%u,%.2f,%u,%.2f,%.2f,%u,%u,%u,%u,%d,%d,%u,", r->playing, r->crew_ticks * 100.0 / budget,
                 r->voices, r->held, r->moves, r->patch[0], r->patch[1], r->patch[2], r->mixed,
                 wall * 1000.0, r->frames, wall > 0 ? r->frames / wall : 0.0, r->longest_frame_us / 1000.0, r->reduced,
                 r->live_budget, r->queued_only, r->dropped, engine_sample_rate(), BLOCKS_PER_WAVEBUF, r->trimmed);
+        fprintf(f, "%u,%u,%u,%u,%u,%u\n", r->views[VIEW_SYNTH], r->views[VIEW_BOARD], r->views[VIEW_XY],
+                r->views[VIEW_OTHER], r->master_peak, r->full_scale);
     }
     fclose(f);
     if (!gap_patch_count || !(f = fopen(patches, "w"))) return;

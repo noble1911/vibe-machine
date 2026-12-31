@@ -101,6 +101,9 @@ typedef struct {
     int8_t echo[CREW_MAX];       // which echo memory
     float pad[2], pad_now[2];    // pad is published by the UI, pad_now belongs to the audio thread
     float rate, bpm;
+#ifdef VM_STUDIO_LIVE
+    float dc;
+#endif
 #ifdef VM_GAP_LOG
     unsigned revision;
 #endif
@@ -1016,10 +1019,27 @@ static bool mix_nodes(int part, int32_t *bus, int len, int channels, int rate) {
             here = true;
         }
 #endif
+#ifdef VM_STUDIO_LIVE
+        // Finish the filter's decay even if a voice was stolen or the
+        // patch was removed. A later note must start with a clean state.
+        if (!here && fabsf(p->dc) < 0.000001f) {
+            p->dc = 0;
+            break;
+        }
+#else
         if (!here) break;
+#endif
         any = true;
         for (int k = 0; k < SUB; k++) {
             float x = sum[k];
+#ifdef VM_STUDIO_LIVE
+            // BEND can spend most of a cycle below zero. Stacked voices
+            // and their echoes then drive the limiter with a DC offset.
+            // Remove it once per part, outside the graph and before any
+            // output saturation. ~10 Hz at the trial's 12,273 Hz.
+            p->dc += 0.005f * (x - p->dc);
+            x -= p->dc;
+#endif
             const float a = fabsf(x);
             if (a > 0.6f) x = (x < 0 ? -1.0f : 1.0f) * (0.6f + 0.6f * soft((a - 0.6f) / 0.6f));  // never past 1.2: the rest of the mix has to live with it
             if (p->ramp > 0) {

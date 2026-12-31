@@ -1,14 +1,14 @@
 # 3DS playback and performance tests
 
-## Studio 6 playable test
+## Studio 7 playable test
 
-The [Studio 5 hardware run and Studio 6 preflight](baselines/2026-12-31-3ds-studio5/README.md)
+The [Studio 6 hardware run and Studio 7 preflight](baselines/2026-12-31-3ds-studio6/README.md)
 cover playing MY SYNTHS over a song. In a clean checkout with the pinned AMY and drums ready,
 build the interactive diagnostic with its own save folder.
 
 ```sh
-echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-studio-6"' > test-dir.h
-make -j8 STUDIO_LIVE=1 APP_TITLE="Vibe Machine Studio 6" EXTRA="-DVM_GAP_LOG -include ../test-dir.h"
+echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-studio-7"' > test-dir.h
+make -j8 STUDIO_LIVE=1 APP_TITLE="Vibe Machine Studio 7" EXTRA="-DVM_GAP_LOG -include ../test-dir.h"
 ```
 
 Clean the build before changing profiles. Omitting `STUDIO_LIVE=1` restores
@@ -17,15 +17,13 @@ WAV capture at 24,546 Hz with 384 frames per buffer instead of 512.
 Each of four buffers still covers 15.64 ms. The 128-frame block now covers
 5.215 ms. Timing windows span 96 blocks, about 501 ms as before.
 
-1. Start **Vibe Machine Studio 6**, continue the copied song and select
-   part 3 on SYNTH. With the sequencer stopped, play single notes and chords
-   on the hardware keys. Move both axes of the pad while holding notes.
-2. With playback running, play a quick series of single notes without
-   moving the pad. Then hold one, two and three keys for several
-   seconds each. Repeat while sweeping the pad. Listen for crackling and
-   check FPS, even if the gap count stays at zero. Repeat with a second
-   chord, letting a few full bars play. Switch to MIX and back to SYNTH
-   and check both pages of sound tiles. Hold START to exit normally.
+1. Start **Vibe Machine Studio 7**, continue the copied song and select
+   part 3 on SYNTH. Keep the same VOL as the Studio 6 take. Hold a low D
+   chord, sweep both pad axes and repeat one octave higher. Listen for
+   breakup and changes to the body of the sound, solo and over the song.
+2. Hold the same chord for several seconds on the main SYNTH page, the
+   EDIT wiring board and its large XY PAD. Compare FPS and responsiveness
+   while the song plays. Hold START to exit normally.
 3. Compare **playing** 0 and 1 in `gaps-NNN.csv`. Up to 2,048 windows
    are retained, skipping silent idle windows. **crew_pct** is the time
    inside the custom synth as a percentage of a whole audio block. It
@@ -55,7 +53,14 @@ Each of four buffers still covers 15.64 ms. The 128-frame block now covers
 7. Check **rate_hz** and **blocks_per_buffer** before comparing runs.
    **trimmed_releases** counts individual notes whose releases were
    shortened by the load control. Compare both tone and stability with
-   Studio 5, especially bright sounds and long releases.
+   Studio 6, especially sustained chords.
+8. **synth_frames**, **board_frames**, **xy_frames** and **other_frames**
+   count frame submissions by view. Their sum is **frames**. Compare
+   single-view windows with the same held count and playback state.
+   **master_peak** and **full_scale_samples** measure the engine output
+   before tape, performance effects and click. The count includes both
+   stereo channels. **peak** still measures the final output. A linked
+   tape can soften a full-scale input even without recorded tracks.
 
 Use `make -C tests build/crew_live_load` and run
 `tests/build/crew_live_load - path/to/patches-001.csv` to exercise captured

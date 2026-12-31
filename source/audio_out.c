@@ -201,6 +201,9 @@ static void render_studio(int16_t *dst) {
         // The sequencer's clock runs inside the engine's block, at its safe
         // point (block_safe_point, below).
         const int16_t *block = engine_render_block(block_safe_point);
+#ifdef VM_GAP_LOG
+        gap_master(block, frames);
+#endif
 #ifdef VM_PERF2
         uint64_t stage = svcGetSystemTick();
 #endif

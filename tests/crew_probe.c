@@ -255,6 +255,26 @@ static void overlapping_releases(void) {
     crewplay_set(0, NULL);
     render(0.05f);
 }
+
+static void bend_offset(void) {
+    Crew c;
+    empty(&c);
+    int osc = crew_add(&c, CR_SHAPER, 0, 0);
+    c.one[osc].flavour = 0;
+    c.one[osc].knob[SHAPER_SHAPE] = 0.85f;
+    c.one[osc].knob[SHAPER_FAT] = 0;
+    crew_connect(&c, osc, 0, CREW_SPEAKER, 0.6f);
+    use(&c);
+    crewplay_on(0, 45, 0.8f, 0);
+    render(1.5f);
+    double dc = 0;
+    for (int i = RATE / 2; i < RATE / 2 + RATE; i++) dc += s_out[i];
+    CHECK(fabs(dc / RATE) < 0.001 && rms(0.5f, 1.5f) > 0.05f && fabs(pitch(0.5f, 1.5f) - 110) < 1,
+          "BEND keeps its low fundamental without a sustained DC offset (%.6f)", dc / RATE);
+    crewplay_set(0, NULL);
+    render(0.5f);
+    CHECK(rms(0.3f, 0.5f) == 0, "removing a held BEND patch drains the DC filter to silence");
+}
 #endif
 
 #ifdef VM_CREW_HANDHELD
@@ -623,6 +643,7 @@ int main(void) {
     pressure();
 #if defined(VM_STUDIO_LIVE) && defined(VM_GAP_LOG)
     overlapping_releases();
+    bend_offset();
 #endif
 #endif
     in_time();
