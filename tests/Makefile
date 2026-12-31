@@ -9,7 +9,7 @@ CFLAGS := -O2 -DAMY_NO_MINIAUDIO -DAMY_WAVETABLE -DBLOCK_SIZE_BITS=7 -DGAMMA9001
 LIBS := -lm -lpthread
 
 .PHONY: all clean bank
-all: bank build/dual_probe build/sound_probe build/fx_probe build/logic_probe build/tape_probe build/seq_probe build/songs_probe build/mix_probe build/mixes_probe build/core_probe build/shots_probe build/crew_probe build/queue_probe
+all: bank build/dual_probe build/sound_probe build/fx_probe build/logic_probe build/tape_probe build/seq_probe build/songs_probe build/mix_probe build/mixes_probe build/core_probe build/shots_probe build/crew_probe build/crew_handheld build/queue_probe
 	./build/queue_probe
 	./build/sound_probe
 	./build/fx_probe
@@ -18,6 +18,7 @@ all: bank build/dual_probe build/sound_probe build/fx_probe build/logic_probe bu
 	./build/seq_probe
 	./build/shots_probe
 	./build/crew_probe
+	./build/crew_handheld
 	./build/mixes_probe
 	./build/songs_probe
 	./build/mix_probe
@@ -72,6 +73,14 @@ build/crew_probe: crew_probe.c $(CREW_TEST_SRC)
 build/crew_load: crew_load.c $(CREW_TEST_SRC)
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
+
+build/crew_handheld: crew_probe.c $(CREW_TEST_SRC)
+	@mkdir -p build
+	$(CC) $(CFLAGS) -O3 -DVM_CREW_HANDHELD -Wall -Wextra $^ $(LIBS) -o $@
+
+build/crew_handheld_load: crew_load.c $(CREW_TEST_SRC)
+	@mkdir -p build
+	$(CC) $(CFLAGS) -O3 -DVM_CREW_HANDHELD -Wall -Wextra $^ $(LIBS) -o $@
 
 build/mixes_probe: mixes_probe.c ../source/mixes.c ../source/wav.c
 	@mkdir -p build

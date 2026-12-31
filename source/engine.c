@@ -67,6 +67,9 @@ static float s_cost0, s_cost1;  // smoothed ticks per sounding oscillator on eac
 static float s_fixed0;          // smoothed ticks of core 0's other work per block (mixdown + PUNCH / FX / tape)
 static uint32_t s_fill_ticks, s_engine_ticks;  // the last block's mixdown, and all of engine_render_block
 static EnginePerf s_perf;
+#ifdef VM_CREW_HANDHELD
+static float s_live_load;       // shorter window than the performance display
+#endif
 static struct {
     uint32_t blocks, over;
     float weight, weight_max, core0, core1, core1_max, total, hook, fill;
@@ -959,6 +962,10 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
     perf_timing.weight0 = oscs0;
     perf_timing.weight1 = oscs1;
 #endif
+#ifdef VM_CREW_HANDHELD
+    _Static_assert(AMY_BLOCK_SIZE == 128, "Check custom synth scratch space and block timing");
+    crewplay_budget(s_live_load);
+#endif
     for (int k = 0; k < PARTS; k++) crewplay_mix(k, fbl[0][k], AMY_BLOCK_SIZE, AMY_NCHANS, AMY_SAMPLE_RATE);  // (ahead of their strips' TONE)
 #ifdef VM_GAP_LOG
     gap_crew_time((uint32_t)(svcGetSystemTick() - tf));
@@ -999,6 +1006,12 @@ void engine_block_done(uint32_t total_ticks) {
     s_perf.post += ((float)post - s_perf.post) * PERF_K;
     {   // this block, into the window
         const float block = (float)AMY_BLOCK_SIZE / AMY_SAMPLE_RATE * SYSCLOCK_ARM11;
+#ifdef VM_CREW_HANDHELD
+        // Respond within the four-buffer queue's runway. Ignore single
+        // long pauses (loading a file, suspending the app) after a few blocks.
+        const float load = (float)total_ticks / block;
+        s_live_load += ((load > 2 ? 2 : load) - s_live_load) * (1.0f / 16);
+#endif
         const float w = (float)(s_oscs0 + s_oscs1), c1 = s_in_flight ? (float)s_core1_ticks : 0.0f;
         const float core0 = (float)s_r0_ticks + (float)s_fill_ticks + (float)post;  // its own work (not the waiting)
         s_win.blocks++;

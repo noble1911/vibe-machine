@@ -2402,6 +2402,9 @@ int main(void) {
         C2D_SceneBegin(bottom);
         ui_draw_bottom(&g_app);
         C3D_FrameEnd(0);
+#ifdef VM_GAP_LOG
+        audio_out_frame();
+#endif
         core_run_job();  // after the frame that shows "SAVING..." has gone out
 #ifdef __3DS__
         if (s_radio_requested) {

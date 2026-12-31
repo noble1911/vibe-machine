@@ -443,6 +443,9 @@ AudioStats audio_out_stats(void) {
     LightLock_Unlock(&s_stats_lock);
 #ifndef __ANDROID__
     s.late = audio_queue_gaps(&s_queue_meter);
+#ifdef VM_GAP_LOG
+    s.fps = __atomic_load_n(&gap_fps, __ATOMIC_RELAXED);
+#endif
 #endif
     return s;
 }

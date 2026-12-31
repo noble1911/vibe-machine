@@ -12,7 +12,13 @@ typedef struct {
     float level;      // smoothed output peak (0..1)
     uint32_t blocks;  // blocks rendered since start
     uint32_t late;    // 3DS: transitions to an empty queue seen by the DSP callback
+#ifdef VM_GAP_LOG
+    unsigned fps;
+#endif
 } AudioStats;
+#ifdef VM_GAP_LOG
+void audio_out_frame(void);  // after submitting both screens
+#endif
 
 // The app can keep running silently if audio startup fails.
 bool audio_out_init(void);

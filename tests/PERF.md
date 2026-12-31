@@ -1,21 +1,22 @@
 # 3DS playback and performance tests
 
-## Studio 2 playable test
+## Studio 3 playable test
 
-The [Studio 1 hardware run and Studio 2 preflight](baselines/2026-12-31-3ds-studio/README.md)
-cover MY SYNTHS. In a clean checkout with the pinned AMY and drums ready,
+The [Studio 2 hardware run and Studio 3 preflight](baselines/2026-12-31-3ds-studio2/README.md)
+cover playing MY SYNTHS over a song. In a clean checkout with the pinned AMY and drums ready,
 build the interactive diagnostic with its own save folder.
 
 ```sh
-echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-studio-2"' > test-dir.h
-make -j8 APP_TITLE="Vibe Machine Studio 2" EXTRA="-DVM_GAP_LOG -include ../test-dir.h"
+echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-studio-3"' > test-dir.h
+make -j8 APP_TITLE="Vibe Machine Studio 3" EXTRA="-DVM_GAP_LOG -include ../test-dir.h"
 ```
 
-1. Start **Vibe Machine Studio 2**, continue the copied song and select
+1. Start **Vibe Machine Studio 3**, continue the copied song and select
    part 3 on SYNTH. With the sequencer stopped, play single notes and chords
    on the hardware keys. Move both axes of the pad while holding notes.
-2. Tap the die a few times and repeat. Then run the song with START and
-   try the same actions. Hold START to exit normally.
+2. Try the same patch with the song playing. Listen for crackling and
+   check FPS, even if the gap count stays at zero. Repeat with a second
+   patch. Hold START to exit normally.
 3. Compare **playing** 0 and 1 in `gaps-NNN.csv`. Up to 2,048 windows
    are retained, skipping silent idle windows. **crew_pct** is the time
    inside the custom synth as a percentage of a whole audio block. It
@@ -28,10 +29,18 @@ make -j8 APP_TITLE="Vibe Machine Studio 2" EXTRA="-DVM_GAP_LOG -include ../test-
    `patches-NNN.csv` holds the last 128 graphs without names, including
    unsaved rolls. Both files are written only on exit. The playable build
    has no automatic performance script.
+5. **wall_ms**, **frames**, **fps** and **max_frame_ms** measure actual
+   frame submissions during each window. The longest interval is counted
+   when its frame arrives, which can be in the following window. The HUD
+   uses the last window of at least 250 ms. **reduced_blocks** counts
+   blocks with an active custom voice and the overload safeguard engaged,
+   even if a particular patch has no extra detuned layers to remove.
 
-Use `make -C tests build/crew_load` and run
-`tests/build/crew_load - path/to/patches-001.csv` to exercise captured
-graphs. Replace the dash with a filename to dump raw mono 8.23 bus
+Use `make -C tests build/crew_handheld_load` and run
+`tests/build/crew_handheld_load - path/to/patches-001.csv` to exercise captured
+graphs at the console's internal rates. Use `build/crew_load` for the
+full-rate reference. These host tests apply no CPU pressure by default.
+Replace the dash with a filename to dump raw mono 8.23 bus
 samples for comparisons. An autosave with a custom part selected also
 works in place of the CSV. This plays a standard chord and XY sweep,
 independent of the tester's actual notes.

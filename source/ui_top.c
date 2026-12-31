@@ -52,6 +52,7 @@ static Motif s_burst[MAX_BURST];
 static Rng s_rng = {0xBEEFu};
 static float s_level;
 static unsigned s_frame;
+static bool s_light_scene;
 static float s_anim;      // scene clock: runs at tape speed, stops while stuttering
 static float s_time_acc;  // whole motion steps owed at the current speed
 static int s_toast;
@@ -132,6 +133,12 @@ void ui_seq_struck(int key, bool drum) {
 
 void ui_top_update(const AppState *app, const AudioStats *stats) {
     s_frame = app->frame;
+#ifdef __3DS__
+    // Keep both eyes in sync. Give the controls priority over decoration
+    // while working on a custom patch, with hysteresis near the threshold.
+    s_light_scene = app->sound == SOUND_CREW && app->page != PAGE_HOME && !app->stage &&
+                    (g_studio.page != ST_CLOSED || app->seq.playing || stats->load > (s_light_scene ? 0.42f : 0.65f));
+#endif
     s_level = s_level * 0.8f + stats->level * 0.2f;
     if (s_toast > 0) s_toast--;
 
@@ -295,7 +302,7 @@ static void draw_scope(const int16_t *scope, float eye) {
     const Theme *t = ui_theme();
     uint32_t line = t->on_bg, shade = t->pal[0] == line ? t->pal[1] : t->pal[0];
     const float y0 = 96.0f, amp = 36.0f, dx = shift(eye, DEPTH_SCOPE);
-    const int step = 2;
+    const int step = s_light_scene ? 8 : 2;
     const float sx = (float)TOP_W / (SCOPE_POINTS - step);
     for (int pass = 0; pass < 2; pass++) {
         float off = pass == 0 ? 2.5f : 0.0f;
@@ -500,6 +507,9 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
         uint8_t a = i < lit ? 0xFF : (i == peak - 1 ? 0xB0 : 0x30);
         sh_rect(322 + i * 7, 7, 5, 9, rgba(c, a));
     }
+#ifdef VM_GAP_LOG
+    ui_text(289, 22, 0.33f, rgba(t->on_bg, 0xFF), 0, "%u FPS", stats->fps);
+#endif
     if (stats->late) ui_text(392, 22, 0.36f, rgba(t->on_bg, 0xFF), C2D_AlignRight, "gaps %lu",
                              (unsigned long)stats->late);
 
@@ -716,7 +726,11 @@ void ui_draw_scene(const AppState *app, const int16_t *scope, float eye) {
 #ifdef VM_PERF2
     uint64_t start = svcGetSystemTick();
 #endif
-    if (ui_theme()->sunset)
+    if (s_light_scene) {
+        const Theme *t = ui_theme();
+        const u32 top = rgba(t->sky_a, 0xFF), bottom = rgba(t->sky_b, 0xFF);
+        C2D_DrawRectangle(0, 0, 0.5f, TOP_W, TOP_H, top, top, bottom, bottom);
+    } else if (ui_theme()->sunset)
         draw_sunset(eye);
     else
         draw_prism(eye);
@@ -727,7 +741,7 @@ void ui_draw_scene(const AppState *app, const int16_t *scope, float eye) {
 #ifdef VM_PERF2
     uint64_t wave = svcGetSystemTick();
 #endif
-    draw_bursts(eye);
+    if (!s_light_scene) draw_bursts(eye);
 #ifdef VM_PERF2
     perf_layers.backdrop += backdrop - start;
     perf_layers.scope += wave - backdrop;

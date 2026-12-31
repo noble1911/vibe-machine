@@ -16,6 +16,8 @@ typedef struct {
     unsigned peak, silent, longest_silence, legacy, gaps_total;
     unsigned playing, patch[CREW_PARTS], mixed, voices, held, moves;
     uint64_t crew_ticks;
+    uint64_t wall_ticks;
+    unsigned frames, longest_frame_us, reduced;
 } GapRow;
 
 static GapRow gap_rows[GAP_ROWS], gap_current;
@@ -25,6 +27,21 @@ static bool gap_playing;
 static Crew gap_patches[GAP_PATCHES];
 static unsigned gap_patch_count, gap_voices, gap_held;
 static bool gap_moved;
+static unsigned gap_frames, gap_frame_max, gap_fps;
+
+// Time actual submissions, even when the audio clock itself slows down.
+// The reader can reset the maximum concurrently with a frame completing.
+void audio_out_frame(void) {
+    static uint64_t previous;
+    const uint64_t now = svcGetSystemTick();
+    if (previous) {
+        const unsigned us = (unsigned)((now - previous) * 1000000ULL / SYSCLOCK_ARM11);
+        unsigned old = __atomic_load_n(&gap_frame_max, __ATOMIC_RELAXED);
+        while (old < us && !__atomic_compare_exchange_n(&gap_frame_max, &old, us, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
+    }
+    previous = now;
+    __atomic_fetch_add(&gap_frames, 1, __ATOMIC_RELAXED);
+}
 
 void gap_note_crew(int part, const Crew *c, unsigned revision, unsigned voices, unsigned held, const float pad[2]) {
     static unsigned last[CREW_PARTS], id[CREW_PARTS];
@@ -42,6 +59,7 @@ void gap_note_crew(int part, const Crew *c, unsigned revision, unsigned voices, 
 }
 
 void gap_crew_time(uint32_t ticks) { gap_current.crew_ticks += ticks; }
+void gap_crew_reduced(void) { gap_current.reduced++; }
 
 static void gap_callback(bool dry) {
     // Empty callbacks before the very first buffer are startup, not a gap.
@@ -63,6 +81,11 @@ static void gap_ready(unsigned n) {
 static void gap_finish(void) {
     GapRow *r = &gap_current;
     if (!r->blocks) return;
+    r->wall_ticks = svcGetSystemTick() - r->wall_ticks;
+    r->frames = __atomic_exchange_n(&gap_frames, 0, __ATOMIC_RELAXED);
+    r->longest_frame_us = __atomic_exchange_n(&gap_frame_max, 0, __ATOMIC_RELAXED);
+    if (r->wall_ticks > SYSCLOCK_ARM11 / 4)
+        __atomic_store_n(&gap_fps, (unsigned)((r->frames * (uint64_t)SYSCLOCK_ARM11 + r->wall_ticks / 2) / r->wall_ticks), __ATOMIC_RELAXED);
     r->perf = engine_perf();
     r->callbacks = __atomic_load_n(&gap_callbacks, __ATOMIC_RELAXED) - r->callbacks;
     r->dry = __atomic_load_n(&gap_dry, __ATOMIC_RELAXED) - r->dry;
@@ -86,6 +109,7 @@ static void gap_begin(const SeqClock *clock) {
     if (!gap_current.blocks) {
         gap_current = (GapRow){
             .playing = gap_playing,
+            .wall_ticks = svcGetSystemTick(),
             .take = gap_take, .step = clock->step, .bpm = clock->bpm, .min_ready = gap_min,
             .callbacks = __atomic_load_n(&gap_callbacks, __ATOMIC_RELAXED),
             .dry = __atomic_load_n(&gap_dry, __ATOMIC_RELAXED),
@@ -124,7 +148,8 @@ static void gap_save(void) {
     fprintf(f, "take,step,bpm,blocks,mean_pct,max_pct,late,weight,max_weight,core0_pct,core1_pct,"
                "mix_pct,max_wait_pct,max_park_pct,max_lock_pct,stalls_total,callbacks,dry_callbacks,"
                "dry_edges,min_ready,empty_refills,peak,silent_blocks,longest_silent_run,legacy_refills,gaps_total,"
-               "playing,crew_pct,voices,held,pad_moves,patch1,patch2,patch3,mixed_patches\n");
+               "playing,crew_pct,voices,held,pad_moves,patch1,patch2,patch3,mixed_patches,"
+               "wall_ms,frames,fps,max_frame_ms,reduced_blocks\n");
     for (unsigned i = gap_used > GAP_ROWS ? gap_used - GAP_ROWS : 0; i < gap_used; ++i) {
         const GapRow *r = &gap_rows[i % GAP_ROWS];
         const EnginePerf *p = &r->perf;
@@ -136,8 +161,10 @@ static void gap_save(void) {
                 (unsigned long)p->stalls, r->callbacks, r->dry, r->edges, r->min_ready, r->empty,
                 r->peak, r->silent, r->longest_silence, r->legacy, r->gaps_total);
         const double budget = (double)r->blocks * engine_block_frames() * SYSCLOCK_ARM11 / engine_sample_rate();
-        fprintf(f, "%u,%.2f,%u,%u,%u,%u,%u,%u,%u\n", r->playing, r->crew_ticks * 100.0 / budget,
-                r->voices, r->held, r->moves, r->patch[0], r->patch[1], r->patch[2], r->mixed);
+        const double wall = (double)r->wall_ticks / SYSCLOCK_ARM11;
+        fprintf(f, "%u,%.2f,%u,%u,%u,%u,%u,%u,%u,%.2f,%u,%.2f,%.2f,%u\n", r->playing, r->crew_ticks * 100.0 / budget,
+                r->voices, r->held, r->moves, r->patch[0], r->patch[1], r->patch[2], r->mixed,
+                wall * 1000.0, r->frames, wall > 0 ? r->frames / wall : 0.0, r->longest_frame_us / 1000.0, r->reduced);
     }
     fclose(f);
     if (!gap_patch_count || !(f = fopen(patches, "w"))) return;

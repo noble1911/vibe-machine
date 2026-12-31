@@ -14,6 +14,16 @@
 
 #define CREW_PARTS 3
 
+// The original 3DS and its host-side regression target only.
+#if defined(__3DS__) && !defined(VM_CREW_REFERENCE) && !defined(VM_CREW_HANDHELD)
+#define VM_CREW_HANDHELD
+#endif
+#ifdef VM_CREW_HANDHELD
+// Once per audio block under the engine lock. Returns the gain of the
+// extra detuned oscillators (1 at normal load).
+float crewplay_budget(float load);
+#endif
+
 // The echoes' memory, for crewplay_set(). Not under the lock: it allocates.
 // False on allocation failure. Missing echoes pass dry audio.
 bool crewplay_prepare(int part, const Crew *c);
@@ -46,4 +56,5 @@ void crewplay_watch(int part, CrewWatch *w);
 // dice rolls that never reach the song's autosave. Audio thread only.
 void gap_note_crew(int part, const Crew *c, unsigned revision, unsigned voices, unsigned held, const float pad[2]);
 void gap_crew_time(uint32_t ticks);
+void gap_crew_reduced(void);
 #endif
