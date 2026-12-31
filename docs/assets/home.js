@@ -337,6 +337,51 @@
   });
   setTheme(THEMES[0]);
 
+  // Use each film's WebVTT chapters for the menu, including on browsers
+  // without a chapter picker. The actual movie loads only on demand.
+  var films = $('.player video');
+  function playFrom(video, seconds) {
+    video.currentTime = seconds;
+    video.play().catch(function () { /* Native controls remain available. */ });
+    var rect = video.getBoundingClientRect();
+    if (rect.top < 64 || rect.bottom > innerHeight) {
+      video.scrollIntoView({ block: 'center', behavior: calm ? 'instant' : 'smooth' });
+    }
+  }
+  films.forEach(function (video) {
+    video.addEventListener('play', function () {
+      films.forEach(function (other) { if (other !== video) other.pause(); });
+    });
+    var chapters = video.querySelector('track[kind="chapters"]');
+    var menu = document.createElement('select');
+    menu.setAttribute('aria-label', 'Jump to a chapter in ' + video.getAttribute('aria-label'));
+    function populate() {
+      var cues = chapters.track.cues;
+      if (menu.options.length || !cues || !cues.length) return;
+      menu.add(new Option('Jump to a chapter', ''));
+      for (var i = 0; i < cues.length; i++) {
+        var t = Math.floor(cues[i].startTime);
+        var stamp = Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2);
+        menu.add(new Option(stamp + '  ' + cues[i].text, cues[i].startTime));
+      }
+      menu.addEventListener('change', function () {
+        if (menu.value !== '') playFrom(video, Number(menu.value));
+        menu.selectedIndex = 0;
+      });
+      video.parentNode.appendChild(menu);
+    }
+    chapters.addEventListener('load', populate);
+    chapters.track.mode = 'hidden';
+    populate();
+  });
+  $('.cue-list a').forEach(function (link) {
+    link.addEventListener('click', function (event) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      playFrom(document.getElementById('studio'), Number(link.hash.slice(3)));
+    });
+  });
+
   // ?at=band,3 goes straight to a scene's step (for links and screenshots).
   var go = /[?&]at=([a-z]+),(\d+)/.exec(location.search);
   if (go && document.getElementById(go[1])) {

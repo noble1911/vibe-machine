@@ -1,33 +1,35 @@
 # Vibe Machine
 
-**A loud, 90s-Memphis pocket synth and groovebox for the Nintendo 3DS** (homebrew),
-**now on Android too.**
+**A pocket synth, drum machine and sampler for Nintendo 3DS homebrew and Android.**
 
-**Website and manual: [noble1911.github.io/vibe-machine](https://noble1911.github.io/vibe-machine/)** ·
-**Questions, ideas, songs: [Discussions](https://github.com/noble1911/vibe-machine/discussions)**
+[Get Vibe Machine](https://noble1911.github.io/vibe-machine/#get-it) ·
+[Watch the 1:40 studio tour](https://noble1911.github.io/vibe-machine/#watch) ·
+[Manual](https://noble1911.github.io/vibe-machine/manual.html) ·
+[Discussions](https://github.com/noble1911/vibe-machine/discussions)
 
-Three instrument parts, drums and a track of one-shot samples for vocals, nineteen original sounds (a wave you
-draw with the stylus, an 808 boom, a drawbar organ, a vowel choir, chiptune,
-strings, mallets, e-piano, a per-part sampler and more) plus the Juno-6 and DX7 banks, an EDIT
-layer that reaches inside any of them (a drawable envelope, filter, LFO,
-mono and glide, unison, DX7 brightness, A/B morphing, mutation) with
-presets to keep what you make, seven drum kits (TR-808, TR-909, Linn 9000, MR-12 and more)
-plus kits you build yourself from any of their 155 samples or your own, a sampler
-(microphone, internet radio, tape or WAV; trim it, chop it at the hits into slices across the keys or
-onto the drum lanes), eight SHOTS pads that drop a vocal line or a shout onto a step, a 16-step sequencer and piano
-roll with 8 pattern slots and song mode, a mixer with drive, crush, tone, pan and
-echo / reverb sends on every part, four performance effects you play with the stylus
-on an XY pad plus sixteen beat-locked punch-in effects (loops, shuffle, reverse,
-scratch, octaves, riser, gate, kills, a dub echo) you can hold or sequence,
-and a 4-track tape recorder that turns any part into audio (tail and all), loops it and
-follows the tempo,
-all on an original 3DS, with stereoscopic 3D visuals that dance to what you
-play.
+## Build your own synth
 
-**New in v0.6.0 on 3DS** — open [MY SYNTHS](docs/TUTORIAL.md#my-synths-on-3ds)
-from the main menu. Wire a wave into a filter, connect the XY pad and play
-chords while the sequencer runs. Start from one of eleven synths or roll
-the dice. The 3DS and Android versions use the same synth files.
+**MY SYNTHS is on 3DS and Android in v0.6.0.** Pick one of 11 patches or
+roll the dice. Drag a wire from WOBBLE to FILTER, play a chord and move
+the XY pad while the sequencer runs. Save your patch to the library and
+save the song to keep its own copy. Both platforms read the same synth
+and song files.
+
+[![The NEON GROWL patch on 3DS](docs/images/3ds-studio.png)](https://noble1911.github.io/vibe-machine/#watch)
+
+- **3DS** — open [MY SYNTHS](docs/TUTORIAL.md#my-synths-on-3ds) from the main menu, or pick a part and tap **SYNTH → page 2 → MINE → EDIT**. Save your song first if you want to keep the current sound.
+- **Android** — open [MY SYNTHS](docs/TUTORIAL.md#my-synths-wire-up-your-own) from the main menu, or choose it on **SOUND** and tap **EDIT**.
+
+## Make a beat
+
+Play three instrument parts alongside drums and eight SHOTS pads. Start with
+20 built-in sounds, including the Juno-6 and DX7 banks, or load a synth you
+made. Choose from 144 patterns in 12 styles, draw notes in the piano roll
+or record live. Build a kit from 155 drum samples or your own recordings.
+
+Grab a loop from the radio, fit it to the tempo and chop it across the keys.
+Bounce a part to one of four tape tracks, then reuse that part. Chain eight
+pattern slots into a song and export a stereo WAV.
 
 ![Vibe Machine: the sequencer, the song browser, the DX7 patch dots and the PLUCK creature pad, in four of its nine themes](docs/images/hero.png)
 
@@ -41,9 +43,9 @@ taps and drags through the real touchscreen code, and ends with the song
 mixed down to a WAV. The ten steps are written out in the
 [tutorial](docs/TUTORIAL.md#from-nothing-to-a-finished-song).
 
-**[▶ The feature tour](docs/media/feature-tour.mp4)**: every feature, one
-at a time, from the keys to the mixdown (also the app playing itself, with
-`make STORY=1 TOUR=1`).
+**[Watch the v0.6.0 studio tour](https://noble1911.github.io/vibe-machine/#watch)** for the synth maker, radio sampling, time stretch, SHOTS, tape bounce and the Android controls.
+The **[classic 3DS tour](docs/media/feature-tour.mp4)** covers the earlier layout, including wave drawing, drum kits and punch effects.
+The [video guide](docs/VIDEOS.md) lists the chapters, versions and recording methods for all three films.
 
 > **New here? Read the [tutorial](docs/TUTORIAL.md).** It walks through
 > every screen and has recipes for your first beat, your first tape track
@@ -53,7 +55,7 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 
 | | |
 |---|---|
-| ![SOUND page](docs/images/sound.png) | **SOUND**: tone, echo, reverb and volume; the song's **key** (any root, major, minor, modes, pentatonics, blues); the **arpeggiator** (up, down, up-down, random; 1/8 to 1/32; 1–2 octaves; records into patterns); the SONGS browser, and the **main menu**: continue, new or load a song, play back your mixes, and the options (nine colour themes, metronome, count-in). |
+| ![SOUND page](docs/images/sound.png) | **SOUND**: tone, echo, reverb and volume; the song's **key** (any root, major, minor, modes, pentatonics, blues); the **arpeggiator** (up, down, up-down, random; 1/8 to 1/32; 1–2 octaves; records into patterns); the SONGS browser, and the **main menu**: continue, start or load a song, open MY SYNTHS, play back your mixes and change the options (nine colour themes, metronome, count-in). |
 | ![SEQ page](docs/images/seq.png) | **SEQ**: a 16-step sequencer with a synth row, accents and eight drum lanes, plus a **piano roll** for melodies, chords and long notes, and lanes for the SHOTS. Eight pattern slots (A–H) of 1, 2 or 4 bars each, arranged into a song. Swing, live recording with **quantize** (1/4 to 1/32, triplets, or off; the grid and the roll draw at 1/32 and triplets too), a dice that rolls new grooves, and 144 **ready-made patterns** (drums, basslines, keys and synths in 12 genres, from house, grime and breakbeat to synthwave) that fit the song's key. |
 | ![SYNTH creature pad](docs/images/synth-creature.png) | **SYNTH** has 20 built-in choices across two pages. Tap **MINE** on page 2 for your own synths. Drag the mascot around the pad to play its two macros. **DRAW** lets you draw the wave itself. On a built-in sound, use **EDIT** to draw its envelope, play its filter and LFO on XY pads, make it MONO with GLIDE, stack unison, brighten a DX7, MUTATE it, store A and B and MORPH between them. **PRESET** saves and loads your sounds. |
 | ![MY SYNTHS on the 3DS](docs/images/3ds-studio.png) | **MY SYNTHS** lets you wire creatures together with the stylus. Play with the buttons while you edit, drag on the large XY pad and save your patch for another song. |
@@ -81,7 +83,7 @@ at a time, from the keys to the mixdown (also the app playing itself, with
    Back up `sdmc:/3ds/vibe-machine/` before updating on 3DS. On Android,
    install the APK over your existing app without uninstalling it.
 2. **Run it:**
-   - **3DS with custom firmware (Luma3DS):** either copy the `.3dsx` to
+   - **3DS with custom firmware (Luma3DS):** copy the `.3dsx` to
      `sdmc:/3ds/` and start it from the Homebrew Launcher, or install the
      `.cia` with **FBI** and start it from the HOME Menu like any other
      app. No PC needed: in FBI choose **Remote Install → Scan QR Code**
@@ -119,6 +121,10 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 | Circle pad ← → | Next / previous patch in a bank, or sound |
 | **SELECT** | Tap: next sound (each part remembers how you left each sound). **Hold SELECT + circle pad ← →**: pitch bend |
 | hold **R** + tap a roll note | Slide into the next note (with MONO + GLIDE) |
+| **L** + tap the bar counter | Zoom into half a bar. Tap the counter to advance. |
+| **L** or **R** + tap the die or clear | Target the current synth or the drums respectively |
+| Circle Pad with a SONG row selected | Left or right moves the row. Up or down changes its length. |
+| **L + R + SELECT** | Toggle the full-screen visualiser |
 | **START** | Play / stop the sequencer. **Hold** to quit |
 | Touchscreen | Everything else: six tabs (sliders, steps, wave, faders, bolt, cassette) and the keys along the bottom |
 | 3D slider | The top-screen scene in real stereoscopic depth |
@@ -237,10 +243,10 @@ cd android
 CI builds a release APK signed with the project's key, and tagged builds
 publish it alongside the 3DS files.
 
-The demo video is the story recording itself: `make STORY=1 RECORD=1`, run
-it in Azahar until `sdmc:/3ds/vibe-machine-story/record/done` appears, then
-`sh tools/make-video.sh <that folder> docs/media` (the tour:
-`sh tools/make-video.sh <that folder> docs/media feature-tour`). `tests/build/inspect_song`
+To capture the song walkthrough, run `make STORY=1 RECORD=1`. Open the build
+in Azahar until `sdmc:/3ds/vibe-machine-story/record/done` appears, then run
+`sh tools/make-video.sh <that folder> docs/media`. For the classic controls, add `TOUR=1` and run
+`sh tools/make-video.sh <that folder> docs/media feature-tour`. See the [video guide](docs/VIDEOS.md) for the separate studio capture and chapter files. `tests/build/inspect_song`
 prints what a saved song holds (`make -C tests build/inspect_song`).
 
 ### Tests
