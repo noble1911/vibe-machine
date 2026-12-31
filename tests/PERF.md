@@ -13,8 +13,8 @@ echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-studio-7"' > test-dir.h
 make -j8 STUDIO_LIVE=1 APP_TITLE="Vibe Machine Studio 7" EXTRA="-DVM_GAP_LOG -include ../test-dir.h"
 ```
 
-Clean the build before changing profiles. Omitting `STUDIO_LIVE=1` restores
-the normal 32,728 Hz rate and release policy. The trial runs the mixer and
+Clean the build before changing profiles. Setting `STUDIO_LIVE=0` restores
+the older 32,728 Hz profile. The v0.6.0 default runs the mixer and
 WAV capture at 24,546 Hz with 384 frames per buffer instead of 512.
 Each of four buffers still covers 15.64 ms. The 128-frame block now covers
 5.215 ms. Timing windows span 96 blocks, about 501 ms as before.
@@ -66,8 +66,8 @@ Each of four buffers still covers 15.64 ms. The 128-frame block now covers
 
 Use `make -C tests build/crew_live_load` and run
 `tests/build/crew_live_load - path/to/patches-001.csv` to exercise captured
-graphs at the trial rate. Use `build/crew_handheld_load` for the normal
-3DS rate and `build/crew_load` for the full-rate reference. These host
+graphs at the release rate. Use `build/crew_handheld_load` for the older
+32,728 Hz rate and `build/crew_load` for the full-rate reference. These host
 tests apply no CPU pressure by default.
 Replace the dash with a filename to dump raw mono 8.23 bus
 samples for comparisons. An autosave with a custom part selected also

@@ -22,6 +22,7 @@ guide tells you what each thing does.
 [SEQ](#5-the-seq-page-making-beats) ·
 [Parts](#6-parts-three-instruments-at-once) ·
 [SYNTH](#7-the-synth-page-choosing-and-shaping-sounds) ·
+[MY SYNTHS on 3DS](#my-synths-on-3ds) ·
 [Sampler](#8-the-sampler) ·
 [Radio and time stretch](#radio-and-time-stretch) ·
 [Shots](#shots-one-shots-and-vocals) ·
@@ -76,7 +77,7 @@ this tutorial that explains it in depth.
    ([Songs](#12-songs-saving-your-work))
 10. **Mix it down.** MIX → **MIXDOWN**. The song plays from the top and is
     recorded, as you hear it, to `sdmc:/3ds/vibe-machine/mixes/<NAME>.wav`
-   (stereo, at the 3DS's own 32.7 kHz).
+   (stereo, 24,546 Hz on 3DS).
     It stops by itself at the end. Copy the file off the SD card: done.
     ([MIXDOWN](#mixdown-your-song-as-a-wav))
 
@@ -114,7 +115,7 @@ In the Azahar emulator, the 3DS buttons are on your keyboard (see
 - The **CPU meter**: how hard the 3DS is working on sound. **CPUx2** means
   both of the 3DS's processor cores are sharing the work (the usual case).
   If it reaches the red end, the sound can break up. Fewer notes ringing at
-  once or bouncing a part to tape can help. In the Studio test, **gaps**
+  once or bouncing a part to tape can help. The **gaps** counter
   counts each time the audio queue runs dry during playback. Older builds
   can count a busy refill even when you still hear uninterrupted sound.
 - The scene: a live waveform, layers of triangles that swell with the music,
@@ -126,7 +127,7 @@ In the Azahar emulator, the 3DS buttons are on your keyboard (see
 - The **patch card**: the current sound and its settings, the tape counter,
   and a reminder of the buttons.
 
-In the 3DS Studio test, hold **L + R** and tap **SELECT** to hide or
+On 3DS, hold **L + R** and tap **SELECT** to hide or
 restore the top-screen controls. They return while you edit a synth in
 MY SYNTHS, arm a recording or mix down.
 
@@ -149,7 +150,7 @@ keys play here too.
   Tap one to hear it, tap it again to stop. **DELETE** (hold) removes the one
   you tapped last.
 - **OPTIONS**: the app's own settings, below.
-- **MY SYNTHS** opens the [synth editor](#my-synths-on-3ds) in the 3DS Studio test.
+- **MY SYNTHS** opens the [synth editor](#my-synths-on-3ds).
 - **ABOUT**: the version you have, and the website.
 
 **MENU** on the SOUND page brings you back here.
@@ -257,7 +258,7 @@ The grid is one bar of 16 steps. From the top:
 | ✕ | **Tap**: clear the current pattern (in the piano roll, only the current part's notes). **Hold**: **undo** the last pattern edit: a painted stroke, a piano-roll note, a live take, a bar-length change, a clear, a dice roll or a slot copy. Hold again to go further back (up to 8 edits); hold with **L** to redo |
 | Dice | **Tap**: roll a fresh groove into the current pattern. **Hold**: open the [ready-made patterns](#ready-made-patterns); hold again to close them |
 
-**3DS Studio test shortcuts**
+**3DS editing shortcuts**
 
 - Hold **L** and tap the bar counter (for example **1/2**) to zoom in.
   Tap it again without L to step through the first and second halves
@@ -348,7 +349,7 @@ bottom. Each sticker is a pattern slot and how many bars it plays.
 - **Tap +** to add a sticker. It starts as the slot you're on, for 1 bar.
 - **Tap a sticker** to pick it (it gets an outline). **Tap it again** to
   repeat it: ×1 → ×2 → ×4 → ×8 bars.
-- In the 3DS Studio test, pick a sticker and use the **Circle Pad** left
+- Pick a sticker and use the **Circle Pad** left
   or right to move it. Up and down change its length one bar at a time
   from 1 to 8 bars.
 - With a sticker picked, **tap a slot A–H** along the bottom to make it
@@ -478,7 +479,7 @@ on part 2 and a BELL lead on part 3, all playing together. They start as
 ![SYNTH page with the BELL creature](images/synth-creature.png)
 
 The **sound tiles** on the left give you **20 built-in choices** across two
-pages, plus **MINE** in the Studio test. Tap **1/2 ▶** to turn the page. A dot means
+pages, plus **MINE** for your own synths. Tap **1/2 ▶** to turn the page. A dot means
 the sound playing is on the other page. Tap a tile to switch sound;
 **SELECT** cycles through them all too. Along the bottom: **EDIT** opens the
 sound's insides (see [EDIT](#edit-shaping-any-sound)), **KIT** the drum kit
@@ -488,8 +489,8 @@ sound's insides (see [EDIT](#edit-shaping-any-sound)), **KIT** the drum kit
 
 ### MY SYNTHS on 3DS
 
-The **3DS Studio test build** adds a **MINE** tile on page 2 of SYNTH.
-Pick a part, tap **MINE** and choose **EDIT**. The **MY SYNTHS** shortcut
+Pick a part, open page 2 of **SYNTH**, tap **MINE** and choose **EDIT**.
+You can keep the sequencer running while you edit. The **MY SYNTHS** shortcut
 on the main menu opens a part already using a custom synth if there is
 one. Otherwise it switches the current part to MINE. Save your song first
 if you want to keep its original sound.
@@ -526,8 +527,13 @@ patch fits the creatures to a 4 × 3 board. Moving one saves that layout.
 gestures. **LIST** lets you try eleven stock sounds and your saved ones.
 **COPY** makes a library copy. You can rename or delete your own entries.
 Songs keep their own synths, so deleting a library entry leaves the sound
-in the song. The separate test build uses
-`sdmc:/3ds/vibe-machine-studio-test/synths/` for its `.vsy` files.
+in the song. The 3DS stores your library in `sdmc:/3ds/vibe-machine/synths/`
+as `.vsy` files.
+
+On the original 3DS, a busy patch can make the wiring board draw more
+slowly. Tap **XY PAD** for a larger playing surface. Under load, the synth
+can fade extra detuned layers and shorten older releases. The saved patch
+stays the same.
 
 ### The creature pad
 
@@ -874,6 +880,11 @@ stereo WAV file, at full quality:
    `UNTITLED.wav`), replaced each time you mix that song. Copy it off the SD
    card and share it. To hear it here, look in **YOUR MIXES** on the
    [main menu](#the-main-menu).
+
+The stereo WAV uses the engine's sample rate. On 3DS this is 24,546 Hz
+from v0.6.0 onwards. This leaves more time to play chords while editing
+a synth. High notes and cymbals can sound softer than in v0.5.3.
+Android records at 48 kHz.
 
 **On Android** (10 and later) each mix is also copied to **Music/Vibe
 Machine** on the phone: open it from your Files or music app and share it.

@@ -27,7 +27,7 @@
 #include "tape.h"
 
 #define CHANNEL 0
-// The 3DS: 4 buffers of 4 blocks (3 for the lower-rate trial). Android
+// The 3DS: 4 buffers of 3 blocks (4 at the native DSP rate). Android
 // (android/app/CMakeLists.txt) uses many one-block buffers instead, and its
 // ndsp (android/shim/ndsp_aaudio.c) hands back only as many as the phone's
 // audio needs queued: a short queue, so a key sounds soon after the touch.

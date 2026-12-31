@@ -137,7 +137,7 @@ bool crewplay_voiced(void) {
 
 // Leave time for the UI before the DSP queue runs out. Fade extra FAT
 // layers with hysteresis so the load saving doesn't undo itself.
-// The live trial can also trim stacked releases ahead of the usual
+// The 3DS can also trim stacked releases ahead of the usual
 // safeguard (one released voice per 16 blocks under sustained pressure).
 // Held notes and the shared echo return never get stolen here.
 float crewplay_budget(float load) {
@@ -1036,7 +1036,7 @@ static bool mix_nodes(int part, int32_t *bus, int len, int channels, int rate) {
             // BEND can spend most of a cycle below zero. Stacked voices
             // and their echoes then drive the limiter with a DC offset.
             // Remove it once per part, outside the graph and before any
-            // output saturation. ~10 Hz at the trial's 12,273 Hz.
+            // output saturation. ~10 Hz at the 3DS synth rate of 12,273 Hz.
             p->dc += 0.005f * (x - p->dc);
             x -= p->dc;
 #endif

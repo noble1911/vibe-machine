@@ -63,8 +63,9 @@ AMY_CFILES	:=	amy.c algorithms.c api.c amy_midi.c custom.c cv_trigger.c \
 			delay.c envelope.c examples.c filters.c instrument.c \
 			interp_partials.c log2_exp2.c midi_mappings.c note_output.c \
 			oscillators.c parse.c patches.c pcm.c sequencer.c transfer.c
-# Normal builds run at the 3DS DSP rate. The live synth trial renders
-# three blocks in the same playback time as four native-rate blocks.
+# The 3DS release renders three blocks in the same playback time as
+# four native-rate blocks. Use STUDIO_LIVE=0 for the old profile.
+STUDIO_LIVE ?= 1
 ifeq ($(STUDIO_LIVE),1)
 RENDER_FLAGS := -DVM_STUDIO_LIVE -DVM_AMY_SAMPLE_RATE=24546 -DBLOCKS_PER_WAVEBUF=3
 else

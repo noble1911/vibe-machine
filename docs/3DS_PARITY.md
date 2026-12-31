@@ -1,12 +1,11 @@
 # Vibe Machine on the original 3DS
 
-The Studio build is a test of the two-screen controls. The public v0.5.3
-3DS download predates the editor. See [MY SYNTHS on 3DS](TUTORIAL.md#my-synths-on-3ds)
+Vibe Machine v0.6.0 brings the synth editor to both 3DS packages. See [MY SYNTHS on 3DS](TUTORIAL.md#my-synths-on-3ds)
 for a first patch.
 
 ## What carries over from Android
 
-| Area | 3DS Studio |
+| Area | 3DS v0.6.0 |
 |---|---|
 | MY SYNTHS | The earlier 3DS build hid the final sound tile. The synth player, song data and library were already shared. The new MINE tile and main-menu shortcut open a native stylus editor. |
 | Patch editing | Same 11 starting patches, 12 creatures including speaker and pad, 24 wires, two echoes, flavours, macros, sync and step values. Tap or drag between sockets. Use the numbered WIRES list for overlapping cables. |
@@ -16,16 +15,14 @@ for a first patch.
 | Patterns | Existing roll tools, swing, quantize, riffs and SHOTS lanes gain half-bar zoom. L and R target the current synth and drums for dice and clear. Tap the bar counter to advance through halves. Android has a touch overview for direct seeking. |
 | Arranging | Each row retains its mute mask and pattern when moved. With a SONG row selected, the Circle Pad moves it left/right and adjusts its length up/down in single bars. |
 | Visuals | L + R + SELECT toggles the top-screen visualiser. Recording and editor status take precedence. Android rotation, keep-awake settings and touch gestures on the stage belong to the phone layout. |
-| Audio and files | Both have the sampler, radio, time stretch, shots, mixer, FX and four tape tracks for bounce-down. 3DS radio decodes MP3. Android also uses its platform AAC decoder. 3DS mixes at 32,728 Hz to the SD card. Android mixes at 48 kHz and can export to Music. |
+| Audio and files | Both have the sampler, radio, time stretch, shots, mixer, FX and four tape tracks for bounce-down. 3DS radio decodes MP3. Android also uses its platform AAC decoder. 3DS mixes at 24,546 Hz to the SD card. Android mixes at 48 kHz and can export to Music. |
 
-## Studio 7 performance trial
+## Audio on the original 3DS
 
-MY SYNTHS remains available during playback. On a normal 3DS build the custom instrument
-runs internally at 16,364 Hz, then a half-band filter interpolates it for
-the 32,728 Hz mixer. High notes and bright patches may sound softer.
-The bank instruments, drums and mixer keep their usual rates. An eligible
-final echo is shared across the notes of a part. Modulated and intermediate
-delays keep their individual state.
+MY SYNTHS stays available during playback. A half-band filter brings each
+custom part up to the mixer rate. An eligible final echo is shared across
+the notes of a part. Modulated and intermediate delays keep their individual
+state.
 
 Under sustained load the 3DS fades extra FAT oscillators and may shorten
 an older released note while a key is down. This changes playback without
@@ -43,13 +40,13 @@ results and Studio 5 emulator comparison](../tests/baselines/2026-12-31-3ds-stud
 
 [Studio 5 hardware results](../tests/baselines/2026-12-31-3ds-studio5/README.md)
 showed overload with both repeated single notes and sustained chords.
-The Studio 6 trial (`STUDIO_LIVE=1`) runs the mixer and WAV capture at
+The audio configuration introduced in Studio 6 runs the mixer and WAV capture at
 24,546 Hz and custom voices at 12,273 Hz. The DSP resamples the output.
 The high end may sound softer across the mix. Each buffer covers the same
 duration. When measured load exceeds 78% and more than three custom voices
 overlap, the engine can fade the oldest released note every two blocks
 while a key is down. This leaves held notes and shared echoes intact.
-Normal 3DS builds and Android retain their existing rates.
+Android retains its 48 kHz rate.
 
 In the [Studio 6 hardware test](../tests/baselines/2026-12-31-3ds-studio6/README.md)
 the DSP queue stayed supplied through all three screens. Sustained BEND
@@ -65,9 +62,9 @@ wiring board averaged 19.3 FPS, SYNTH 27.0 and the large XY pad 33.1.
 The board also had more overlapping releases than SYNTH. The result
 supports keeping the editor available during playback.
 
-For a clean build with the hardware-tested settings and no logging, use
-`make STUDIO_LIVE=1`. The default release workflow still uses the
-32,728 Hz profile. The two builds need separate verification.
+A clean `make` uses the Studio 7 audio settings without diagnostic logging.
+For a comparison with the older 32,728 Hz profile, use `make STUDIO_LIVE=0`.
+Run `make clean` before switching profiles.
 
 ## Verification
 
@@ -90,7 +87,7 @@ For a clean build with the hardware-tested settings and no logging, use
   the DSP queue goes from ready to empty. Slow blocks and passes that fill
   all four buffers are tracked separately.
 
-## Original 3DS check before release
+## Repeating the Studio 7 hardware test
 
 1. Start **Vibe Machine Studio 7**. Its saves and logs go to
    `sdmc:/3ds/vibe-machine-studio-7/`. Keep a named copy of the original
