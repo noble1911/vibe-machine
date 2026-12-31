@@ -18,11 +18,13 @@ typedef struct {
     uint64_t crew_ticks;
     uint64_t wall_ticks;
     unsigned frames, longest_frame_us, reduced;
+    unsigned live_budget, queued_only, dropped;
 } GapRow;
 
 static GapRow gap_rows[GAP_ROWS], gap_current;
 static unsigned gap_used, gap_take, gap_quiet, gap_min = NUM_WAVEBUFS;
 static unsigned gap_callbacks, gap_dry, gap_previous;
+static unsigned gap_queued_only;
 static bool gap_playing;
 static Crew gap_patches[GAP_PATCHES];
 static unsigned gap_patch_count, gap_voices, gap_held;
@@ -58,7 +60,10 @@ void gap_note_crew(int part, const Crew *c, unsigned revision, unsigned voices, 
     gap_held += held;
 }
 
-void gap_crew_time(uint32_t ticks) { gap_current.crew_ticks += ticks; }
+void gap_crew_time(uint32_t ticks, bool live_budget) {
+    gap_current.crew_ticks += ticks;
+    gap_current.live_budget += live_budget;
+}
 void gap_crew_reduced(void) { gap_current.reduced++; }
 
 static void gap_callback(bool dry) {
@@ -68,6 +73,13 @@ static void gap_callback(bool dry) {
     if (!primed) return;
     __atomic_fetch_add(&gap_callbacks, 1, __ATOMIC_RELAXED);
     if (dry) __atomic_fetch_add(&gap_dry, 1, __ATOMIC_RELAXED);
+    else {
+        // A buffer may still be queued for submission while the channel
+        // has no buffer marked playing. Track this separately from empty.
+        for (int i = 0; i < NUM_WAVEBUFS; i++)
+            if (s_wavebufs[i].status == NDSP_WBUF_PLAYING) return;
+        __atomic_fetch_add(&gap_queued_only, 1, __ATOMIC_RELAXED);
+    }
 }
 
 static void gap_ready(unsigned n) {
@@ -89,6 +101,8 @@ static void gap_finish(void) {
     r->perf = engine_perf();
     r->callbacks = __atomic_load_n(&gap_callbacks, __ATOMIC_RELAXED) - r->callbacks;
     r->dry = __atomic_load_n(&gap_dry, __ATOMIC_RELAXED) - r->dry;
+    r->queued_only = __atomic_load_n(&gap_queued_only, __ATOMIC_RELAXED) - r->queued_only;
+    r->dropped = ndspGetDroppedFrames() - r->dropped;
     r->gaps_total = audio_queue_gaps(&s_queue_meter);
     r->edges = r->gaps_total - gap_previous;
     gap_previous = r->gaps_total;
@@ -113,6 +127,8 @@ static void gap_begin(const SeqClock *clock) {
             .take = gap_take, .step = clock->step, .bpm = clock->bpm, .min_ready = gap_min,
             .callbacks = __atomic_load_n(&gap_callbacks, __ATOMIC_RELAXED),
             .dry = __atomic_load_n(&gap_dry, __ATOMIC_RELAXED),
+            .queued_only = __atomic_load_n(&gap_queued_only, __ATOMIC_RELAXED),
+            .dropped = ndspGetDroppedFrames(),
         };
     }
 }
@@ -149,7 +165,7 @@ static void gap_save(void) {
                "mix_pct,max_wait_pct,max_park_pct,max_lock_pct,stalls_total,callbacks,dry_callbacks,"
                "dry_edges,min_ready,empty_refills,peak,silent_blocks,longest_silent_run,legacy_refills,gaps_total,"
                "playing,crew_pct,voices,held,pad_moves,patch1,patch2,patch3,mixed_patches,"
-               "wall_ms,frames,fps,max_frame_ms,reduced_blocks\n");
+               "wall_ms,frames,fps,max_frame_ms,reduced_blocks,live_budget_blocks,queued_only,dsp_dropped\n");
     for (unsigned i = gap_used > GAP_ROWS ? gap_used - GAP_ROWS : 0; i < gap_used; ++i) {
         const GapRow *r = &gap_rows[i % GAP_ROWS];
         const EnginePerf *p = &r->perf;
@@ -162,9 +178,10 @@ static void gap_save(void) {
                 r->peak, r->silent, r->longest_silence, r->legacy, r->gaps_total);
         const double budget = (double)r->blocks * engine_block_frames() * SYSCLOCK_ARM11 / engine_sample_rate();
         const double wall = (double)r->wall_ticks / SYSCLOCK_ARM11;
-        fprintf(f, "%u,%.2f,%u,%u,%u,%u,%u,%u,%u,%.2f,%u,%.2f,%.2f,%u\n", r->playing, r->crew_ticks * 100.0 / budget,
+        fprintf(f, "%u,%.2f,%u,%u,%u,%u,%u,%u,%u,%.2f,%u,%.2f,%.2f,%u,%u,%u,%u\n", r->playing, r->crew_ticks * 100.0 / budget,
                 r->voices, r->held, r->moves, r->patch[0], r->patch[1], r->patch[2], r->mixed,
-                wall * 1000.0, r->frames, wall > 0 ? r->frames / wall : 0.0, r->longest_frame_us / 1000.0, r->reduced);
+                wall * 1000.0, r->frames, wall > 0 ? r->frames / wall : 0.0, r->longest_frame_us / 1000.0, r->reduced,
+                r->live_budget, r->queued_only, r->dropped);
     }
     fclose(f);
     if (!gap_patch_count || !(f = fopen(patches, "w"))) return;

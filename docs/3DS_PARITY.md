@@ -18,7 +18,7 @@ for a first patch.
 | Visuals | L + R + SELECT toggles the top-screen visualiser. Recording and editor status take precedence. Android rotation, keep-awake settings and touch gestures on the stage belong to the phone layout. |
 | Audio and files | Both have the sampler, radio, time stretch, shots, mixer, FX and four tape tracks for bounce-down. 3DS radio decodes MP3. Android also uses its platform AAC decoder. 3DS mixes at 32,728 Hz to the SD card. Android mixes at 48 kHz and can export to Music. |
 
-## Studio 3 performance trial
+## Studio 4 performance trial
 
 MY SYNTHS remains available during playback. On 3DS the custom instrument
 runs internally at 16,364 Hz, then a half-band filter interpolates it for
@@ -31,7 +31,12 @@ Under sustained load the 3DS fades extra FAT oscillators and may shorten
 an older released note while a key is down. This changes playback without
 editing the patch. The top screen uses a simpler background and scope
 while editing or playing a custom sound under load. Stage mode keeps its
-full scene. See the [hardware results and emulator comparison](../tests/baselines/2026-12-31-3ds-studio2/README.md).
+full scene.
+
+Studio 4 lets the second core take more bank voices when a custom synth
+is active. It keeps the same system CPU allowance and backs off after a
+slow handoff under load. See the [Studio 3 hardware results and Studio 4
+emulator comparison](../tests/baselines/2026-12-31-3ds-studio3/README.md).
 
 ## Verification
 
@@ -56,8 +61,8 @@ full scene. See the [hardware results and emulator comparison](../tests/baseline
 
 ## Original 3DS check before release
 
-1. Start **Vibe Machine Studio 3**. Its saves and logs go to
-   `sdmc:/3ds/vibe-machine-studio-3/`. Keep a named copy of the original
+1. Start **Vibe Machine Studio 4**. Its saves and logs go to
+   `sdmc:/3ds/vibe-machine-studio-4/`. Keep a named copy of the original
    song for comparison.
 2. Choose **CONTINUE** and run the saved JUNO / DX7 / 808 loop for a minute.
    Listen for breaks in the drums. Check the top-screen counter.

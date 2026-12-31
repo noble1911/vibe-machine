@@ -192,6 +192,9 @@ static void release_paths(void) {
     crewplay_off(0, 60);
     render(0.86f);
     CHECK(rms(0.20f, 0.50f) == 0 && rms(0.70f, 0.74f) > 0.01f, "a delayed repeat survives a closed envelope");
+#ifdef VM_CREW_HANDHELD
+    CHECK(!crewplay_voiced(), "a shared echo alone releases the worker budget");
+#endif
 
     // The same oscillator also reaches a slower envelope directly.
     const int other = crew_add(&c, CR_PUFF, 0, 0);
@@ -203,6 +206,9 @@ static void release_paths(void) {
     crewplay_off(0, 60);
     render(0.3f);
     CHECK(rms(0.12f, 0.25f) > 0.01f, "a closed envelope leaves a parallel release audible");
+#ifdef VM_CREW_HANDHELD
+    CHECK(crewplay_voiced(), "parallel releases keep the worker budget");
+#endif
 }
 
 #ifdef VM_CREW_HANDHELD
@@ -210,7 +216,11 @@ static void pressure(void) {
     Crew c;
     crew_blank(&c);
     c.one[2].knob[WAVE_FAT] = 1;
-    play(&c, 69, 0.1f);
+    use(&c);
+    CHECK(!crewplay_voiced(), "choosing a patch leaves the original bank budget alone");
+    crewplay_on(0, 69, 1, 1);
+    CHECK(crewplay_voiced(), "the worker budget responds on key-down before rendering");
+    render(0.1f);
     crewplay_on(0, 57, 1, 0);
     bool ramp = true;
     for (int b = 1; b <= 8; b++) {

@@ -1,20 +1,21 @@
 # 3DS playback and performance tests
 
-## Studio 3 playable test
+## Studio 4 playable test
 
-The [Studio 2 hardware run and Studio 3 preflight](baselines/2026-12-31-3ds-studio2/README.md)
+The [Studio 3 hardware run and Studio 4 preflight](baselines/2026-12-31-3ds-studio3/README.md)
 cover playing MY SYNTHS over a song. In a clean checkout with the pinned AMY and drums ready,
 build the interactive diagnostic with its own save folder.
 
 ```sh
-echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-studio-3"' > test-dir.h
-make -j8 APP_TITLE="Vibe Machine Studio 3" EXTRA="-DVM_GAP_LOG -include ../test-dir.h"
+echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-studio-4"' > test-dir.h
+make -j8 APP_TITLE="Vibe Machine Studio 4" EXTRA="-DVM_GAP_LOG -include ../test-dir.h"
 ```
 
-1. Start **Vibe Machine Studio 3**, continue the copied song and select
+1. Start **Vibe Machine Studio 4**, continue the copied song and select
    part 3 on SYNTH. With the sequencer stopped, play single notes and chords
    on the hardware keys. Move both axes of the pad while holding notes.
-2. Try the same patch with the song playing. Listen for crackling and
+2. With playback running, hold one, two and then three keys for several
+   seconds each. Repeat while sweeping the pad. Listen for crackling and
    check FPS, even if the gap count stays at zero. Repeat with a second
    patch. Hold START to exit normally.
 3. Compare **playing** 0 and 1 in `gaps-NNN.csv`. Up to 2,048 windows
@@ -35,6 +36,14 @@ make -j8 APP_TITLE="Vibe Machine Studio 3" EXTRA="-DVM_GAP_LOG -include ../test-
    uses the last window of at least 250 ms. **reduced_blocks** counts
    blocks with an active custom voice and the overload safeguard engaged,
    even if a particular patch has no extra detuned layers to remove.
+6. **live_budget_blocks** counts dispatched blocks where the worker could
+   take more bank voices. A higher ceiling only changes the split if work
+   would otherwise exceed the old ceiling. Check **core1_pct** and
+   **max_wait_pct**. **queued_only** counts callbacks with a queued buffer
+   but none seen playing. **dsp_dropped** is the change in libctru's
+   dropped sound frame counter. Compare elapsed wall time with the audio
+   duration across each complete take. Report any audible distortion
+   even if every queue counter stays at zero.
 
 Use `make -C tests build/crew_handheld_load` and run
 `tests/build/crew_handheld_load - path/to/patches-001.csv` to exercise captured

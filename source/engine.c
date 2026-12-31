@@ -69,6 +69,7 @@ static uint32_t s_fill_ticks, s_engine_ticks;  // the last block's mixdown, and 
 static EnginePerf s_perf;
 #ifdef VM_CREW_HANDHELD
 static float s_live_load;       // shorter window than the performance display
+static int s_worker_cooldown;
 #endif
 static struct {
     uint32_t blocks, over;
@@ -874,10 +875,8 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
         }
         balance_cores(s_r0_ticks, s_oscs0, s_core1_ticks, s_oscs1);
     }
-    {
-        const float w = (float)(svcGetSystemTick() - t_wait);
-        if (w > s_perf.wait_max) s_perf.wait_max = w;
-    }
+    const float wait_ticks = (float)(svcGetSystemTick() - t_wait);
+    if (wait_ticks > s_perf.wait_max) s_perf.wait_max = wait_ticks;
 #ifdef VM_PERF2
     const uint64_t merged_start = svcGetSystemTick();
 #endif
@@ -935,11 +934,22 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
     const bool worker = s_worker && s_core1_limit > 0 && (s_worker_rest == 0 || --s_worker_rest == 0);
     const int weight = amy_split_total();
     float share = s_core1_share;
+    const float block_ticks = (float)AMY_BLOCK_SIZE / AMY_SAMPLE_RATE * SYSCLOCK_ARM11;
+    float allowance = CORE1_BUDGET;
+#ifdef VM_CREW_HANDHELD
+    // Live voices and the UI both run on core 0. While playing a custom
+    // instrument let the worker take more bank voices within the existing
+    // APT limit. Back off for half a second after a slow handoff under load.
+    if (s_worker_cooldown) --s_worker_cooldown;
+    if (s_in_flight && s_live_load > 0.70f && wait_ticks > 0.12f * block_ticks)
+        s_worker_cooldown = 128;
+    if (s_worker_core1 && worker && weight && !s_worker_cooldown && crewplay_voiced())
+        allowance = 0.86f;
+#endif
     {   // Never hand core 1 more than fits its allowance (with room to
         // spare): a thread that overruns it is held up by the system, and
         // the whole block waits. By this block's own load, at once.
-        const float block_ticks = (float)AMY_BLOCK_SIZE / AMY_SAMPLE_RATE * SYSCLOCK_ARM11;
-        const float budget = CORE1_BUDGET * (float)s_core1_limit / 100.0f * block_ticks;
+        const float budget = allowance * (float)s_core1_limit / 100.0f * block_ticks;
         const float cost = s_cost1 > 0.0f ? s_cost1 : block_ticks * 0.04f;  // (until it's measured: a cautious guess)
         if (weight > 0 && share * weight * cost > budget) share = budget / (weight * cost);
     }
@@ -968,7 +978,7 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
 #endif
     for (int k = 0; k < PARTS; k++) crewplay_mix(k, fbl[0][k], AMY_BLOCK_SIZE, AMY_NCHANS, AMY_SAMPLE_RATE);  // (ahead of their strips' TONE)
 #ifdef VM_GAP_LOG
-    gap_crew_time((uint32_t)(svcGetSystemTick() - tf));
+    gap_crew_time((uint32_t)(svcGetSystemTick() - tf), s_in_flight && allowance > CORE1_BUDGET);
 #endif
     const int16_t *block = amy_fill_buffer();
     s_fill_ticks = (uint32_t)(svcGetSystemTick() - tf);

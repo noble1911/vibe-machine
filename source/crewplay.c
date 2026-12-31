@@ -87,7 +87,7 @@ typedef struct {
 #ifdef VM_CREW_HANDHELD
     int32_t history[8];
     bool flush;
-    int send, tap;
+    int send, tap, direct;
     float send_gain, return_gain, speaker_level, width;
     Node delay;
     int tail;
@@ -121,6 +121,16 @@ static volatile bool s_playing[CREW_PARTS];
 
 #ifdef VM_CREW_HANDHELD
 static float s_width = 1, s_previous_width = 1;
+
+bool crewplay_voiced(void) {
+    for (int k = 0; k < CREW_PARTS; k++) {
+        const Part *p = &s_part[k];
+        if (!p->has || !p->active) continue;
+        for (int i = 0; i < VOICES; i++)
+            if (p->v[i].on && !p->v[i].cut) return true;
+    }
+    return false;
+}
 
 // Leave time for the UI before the DSP queue runs out. Fade extra FAT
 // layers first, with hysteresis so the load saving doesn't undo itself.
@@ -201,11 +211,14 @@ static float wave(int f, float p, float d) {
     if (f == 1) return (p < 0.5f ? 1.0f : -1.0f) + blep(p, d) - blep(forward(p + 0.5f), d);
     return 1.4f * sine(p);
 }
+static inline float bend_wave(float p, float c) {
+    return 1.3f * sine(p < c ? 0.5f * p / c : 0.5f + 0.5f * (p - c) / (1.0f - c));
+}
 static float shape(int f, float p, float s) {
     s = clampf(s, 0, 1);
     if (f == 0) {  // BEND: the sine's middle pulled over to one side
         const float c = 0.5f * (1.0f - s * 0.95f);
-        return 1.3f * sine(p < c ? 0.5f * p / c : 0.5f + 0.5f * (p - c) / (1.0f - c));
+        return bend_wave(p, c);
     }
     if (f == 1) return sine(wrap(0.25f * (1.0f + s * 6.0f) * sine(p) + 1.0f));  // FOLD: turned up, and folded back at the top
     const float r = p * (1.0f + s * 7.0f), e = p * p;                          // SYNC: a faster saw, started over each time
@@ -310,6 +323,18 @@ static void plan(Part *p) {
     p->holds = holds;
 #ifdef VM_CREW_HANDHELD
     p->send = output_echo(p);
+    // A single dry feed (possibly in parallel with a shared echo)
+    // needs no modulation ramp, summing buffer or feedback processing.
+    p->direct = -1;
+    for (int w = p->first[CREW_SPEAKER]; w < p->first[CREW_SPEAKER + 1]; w++) {
+        const Wire *x = &p->wire[w];
+        if (x->from == p->send) continue;
+        if (p->direct >= 0 || !x->sound || x->back) {
+            p->direct = -1;
+            break;
+        }
+        p->direct = w;
+    }
 #endif
 }
 
@@ -376,6 +401,10 @@ static void echo_process(Node *n, int16_t *m, const float *in, float *out, float
     }
 }
 
+#ifdef VM_CREW_HANDHELD
+// Keep the oscillator switch out of the voice-mixing loop on ARM11.
+__attribute__((noinline))
+#endif
 static void run(Part *p, Voice *v, int vi, int slot, float rate) {
     const CrewOne *o = &p->c.one[slot];
     Node *n = &v->n[slot];
@@ -396,6 +425,14 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
     }
     const bool refresh = !n->valid;
     n->valid = true;
+#ifdef VM_CREW_HANDHELD
+    if (slot == CREW_SPEAKER && p->direct >= 0 && n->mod == 0) {
+        const Wire *x = &p->wire[p->direct];
+        const float *src = v->n[x->from].out;
+        for (int i = 0; i < SUB; i++) n->out[i] = src[i] * x->gain * n->knob[SPEAKER_LOUD];
+        return;
+    }
+#endif
 
     // What comes in: the sounds, sample by sample, and the movements.
     float in[SUB] = {0}, mod = 0;
@@ -480,6 +517,19 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
                         ph = forward(ph + d0 * det);
                         out[i] += morph_sample(pair[fixed ? 0 : i], ph) * vol;
                     }
+#ifdef VM_CREW_HANDHELD
+                } else if (o->flavour == 0) {
+                    // BEND uses one pivot for both oversamples, even when
+                    // the XY pad or a second oscillator sweeps it at audio rate.
+                    for (int i = 0; i < SUB; i++) {
+                        d0 += dd;
+                        const float d = d0 * det, s = n->knob[SHAPER_SHAPE] + mod0 + dmod * i + in[i];
+                        const float c = 0.5f * (1.0f - clampf(s, 0, 1) * 0.95f);
+                        const float a = bend_wave(forward(ph + d * 0.5f), c);
+                        ph = forward(ph + d);
+                        out[i] += 0.5f * (a + bend_wave(ph, c)) * vol;
+                    }
+#endif
                 } else {  // (twice a sample: the sharper shapes whistle less)
                     for (int i = 0; i < SUB; i++) {
                         d0 += dd;
@@ -887,6 +937,16 @@ static bool mix_nodes(int part, int32_t *bus, int len, int channels, int rate) {
             }
             const float *out = v->n[CREW_SPEAKER].out;
             float peak = 0;
+#ifdef VM_CREW_HANDHELD
+            // Only releases need a silence check. A held note has no fade.
+            if (v->held && !v->cut) {
+                for (int k = 0; k < SUB; k++) sum[k] += out[k] * v->vel;
+                if (send >= 0) {
+                    const float *tap = v->n[p->tap].out;
+                    for (int k = 0; k < SUB; k++) input[k] += tap[k] * p->send_gain * v->vel;
+                }
+            } else
+#endif
             for (int k = 0; k < SUB; k++) {
                 if (v->cut) v->fade = fmaxf(0, v->fade - 1.0f / CUT_FRAMES);
                 sum[k] += out[k] * v->vel * v->fade;

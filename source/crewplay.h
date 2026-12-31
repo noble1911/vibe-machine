@@ -22,6 +22,8 @@
 // Once per audio block under the engine lock. Returns the gain of the
 // extra detuned oscillators (1 at normal load).
 float crewplay_budget(float load);
+// Called under the same lock. A shared echo on its own needs no extra help.
+bool crewplay_voiced(void);
 #endif
 
 // The echoes' memory, for crewplay_set(). Not under the lock: it allocates.
@@ -55,6 +57,6 @@ void crewplay_watch(int part, CrewWatch *w);
 // The playable diagnostic records the actual running patch, even for
 // dice rolls that never reach the song's autosave. Audio thread only.
 void gap_note_crew(int part, const Crew *c, unsigned revision, unsigned voices, unsigned held, const float pad[2]);
-void gap_crew_time(uint32_t ticks);
+void gap_crew_time(uint32_t ticks, bool live_budget);
 void gap_crew_reduced(void);
 #endif
