@@ -64,7 +64,12 @@ build/shots_probe: shots_probe.c ../source/shots.c
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
-build/crew_probe: crew_probe.c ../source/crew.c ../source/crewstock.c ../source/crewplay.c ../source/crewmorph.c ../source/storage.c ../source/shots.c ../source/sampler.c ../source/music.c ../source/synthedit.c ../source/drums.c
+CREW_TEST_SRC := ../source/crew.c ../source/crewstock.c ../source/crewplay.c ../source/crewmorph.c ../source/storage.c ../source/shots.c ../source/sampler.c ../source/music.c ../source/synthedit.c ../source/drums.c
+build/crew_probe: crew_probe.c $(CREW_TEST_SRC)
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
+
+build/crew_load: crew_load.c $(CREW_TEST_SRC)
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 

@@ -335,7 +335,7 @@ static void audio_thread(void *arg) {
 #if defined(__ANDROID__) || defined(VM_GAP_LOG)
         if (filled == NUM_WAVEBUFS && s_stats.blocks > NUM_WAVEBUFS * BLOCKS_PER_WAVEBUF) {
 #ifdef VM_GAP_LOG
-            if (gap_playing) ++gap_current.legacy;
+            ++gap_current.legacy;
 #else
             LightLock_Lock(&s_stats_lock);
             s_stats.late++;

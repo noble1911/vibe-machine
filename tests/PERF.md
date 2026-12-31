@@ -1,5 +1,41 @@
 # 3DS playback and performance tests
 
+## Studio 2 playable test
+
+The [Studio 1 hardware run and Studio 2 preflight](baselines/2026-12-31-3ds-studio/README.md)
+cover MY SYNTHS. In a clean checkout with the pinned AMY and drums ready,
+build the interactive diagnostic with its own save folder.
+
+```sh
+echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-studio-2"' > test-dir.h
+make -j8 APP_TITLE="Vibe Machine Studio 2" EXTRA="-DVM_GAP_LOG -include ../test-dir.h"
+```
+
+1. Start **Vibe Machine Studio 2**, continue the copied song and select
+   part 3 on SYNTH. With the sequencer stopped, play single notes and chords
+   on the hardware keys. Move both axes of the pad while holding notes.
+2. Tap the die a few times and repeat. Then run the song with START and
+   try the same actions. Hold START to exit normally.
+3. Compare **playing** 0 and 1 in `gaps-NNN.csv`. Up to 2,048 windows
+   are retained, skipping silent idle windows. **crew_pct** is the time
+   inside the custom synth as a percentage of a whole audio block. It
+   is included in **mix_pct**. **voices** includes releases. **held** counts
+   notes still down. Both are window maxima. **pad_moves** counts blocks
+   with a changed pad target on a sounding custom part.
+4. **patch1** through **patch3** identify the most recent graph heard on
+   each custom part in that window. **mixed_patches** flags a transition.
+   Check adjacent windows before assigning a spike. The matching
+   `patches-NNN.csv` holds the last 128 graphs without names, including
+   unsaved rolls. Both files are written only on exit. The playable build
+   has no automatic performance script.
+
+Use `make -C tests build/crew_load` and run
+`tests/build/crew_load - path/to/patches-001.csv` to exercise captured
+graphs. Replace the dash with a filename to dump raw mono 8.23 bus
+samples for comparisons. An autosave with a custom part selected also
+works in place of the CSV. This plays a standard chord and XY sweep,
+independent of the tester's actual notes.
+
 ## V8 playable test (2026-12-21)
 
 A V7 user reported whole-mix dropouts during sequencer playback. The affected

@@ -162,6 +162,37 @@ static void slow_echo(void) {
     crewplay_tempo(120);
 }
 
+static void release_paths(void) {
+    Crew c;
+    crew_blank(&c);
+    crew_cut(&c, 0);
+    const int env = crew_add(&c, CR_PUFF, 0, 0);
+    const int echo = crew_add(&c, CR_ECHO, 0, 0);
+    c.one[env].knob[PUFF_ATTACK] = c.one[env].knob[PUFF_RELEASE] = 0;
+    c.one[env].knob[PUFF_SUSTAIN] = 1;
+    c.one[echo].lock = 1;
+    c.one[echo].knob[ECHO_TIME] = c.one[echo].knob[ECHO_MIX] = 1;
+    crew_connect(&c, 2, 0, env, 0.7f);
+    crew_connect(&c, env, 0, echo, 0.7f);
+    crew_connect(&c, echo, 0, CREW_SPEAKER, 0.7f);
+    crewplay_tempo(120);
+    play(&c, 60, 0.08f);
+    crewplay_off(0, 60);
+    render(0.86f);
+    CHECK(rms(0.20f, 0.50f) == 0 && rms(0.70f, 0.74f) > 0.01f, "a delayed repeat survives a closed envelope");
+
+    // The same oscillator also reaches a slower envelope directly.
+    const int other = crew_add(&c, CR_PUFF, 0, 0);
+    c.one[other].knob[PUFF_ATTACK] = 0;
+    c.one[other].knob[PUFF_SUSTAIN] = c.one[other].knob[PUFF_RELEASE] = 1;
+    crew_connect(&c, 2, 0, other, 0.7f);
+    crew_connect(&c, other, 0, CREW_SPEAKER, 0.7f);
+    play(&c, 60, 0.08f);
+    crewplay_off(0, 60);
+    render(0.3f);
+    CHECK(rms(0.12f, 0.25f) > 0.01f, "a closed envelope leaves a parallel release audible");
+}
+
 static void the_notes(void) {
     Crew c;
     for (int f = 0; f < 3; f++) {
@@ -492,6 +523,7 @@ int main(void) {
     the_notes();
     watch_filter();
     slow_echo();
+    release_paths();
     in_time();
     everything_works();
     morph();

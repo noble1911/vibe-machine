@@ -42,6 +42,15 @@ typedef struct {
     float echo_peak;  // delayed return only, for the picture
     float lag;                   // ...and how far back it reads
     float was;                   // PUFF: what's setting it off, last step
+    // Reuse coefficients while their inputs are unchanged. In particular,
+    // the XY pad can sweep a filter without recalculating the envelope.
+    bool valid, moving;
+    float input;
+    union {
+        struct { float attack, decay, release; } puff;
+        struct { float cut, k, nose, a1, a2, a3; } filter;
+        float speed;
+    } cache;
 } Node;
 
 typedef struct {
@@ -51,13 +60,15 @@ typedef struct {
     float fade;                  // the cut
     int quiet, age, let_go;      // frames: silent for, going for, since the key came up
     float loud;
+    uint16_t needed, closed;
+    bool retrace;
     Node n[CREW_MAX];
 } Voice;
 
 typedef struct {
     uint8_t from, port, to;
     bool sound, back;            // back: closes a loop
-    float amount;
+    float gain;
 } Wire;
 
 typedef struct {
@@ -66,10 +77,15 @@ typedef struct {
     uint16_t fed, holds;         // holds: a sound that stays on after the key, as it goes to a PUFF
     uint8_t order[CREW_MAX];
     int count, echoes;
+    uint16_t sources[CREW_MAX];  // direct inputs, including control wires
     Wire wire[CREW_WIRES];       // in order of `to`
     uint8_t first[CREW_MAX + 1];
     int8_t echo[CREW_MAX];       // which echo memory
-    float pad[2], pad_now[2];
+    float pad[2], pad_now[2];    // pad is published by the UI, pad_now belongs to the audio thread
+    float rate, bpm;
+#ifdef VM_GAP_LOG
+    unsigned revision;
+#endif
     float last, from;
     int ramp;  // smooth abrupt wiring changes on held notes
     Voice v[VOICES];
@@ -91,7 +107,14 @@ static float soft(float x) { return x / (1.0f + fabsf(x)); }
 
 // ------------------------------------------------------------------- waves
 
-static float wrap(float p) { return p - floorf(p); }
+static float wrap(float p) {
+    if (p >= 0 && p < 2) return p < 1 ? p : p - 1;
+    if (p < 0 && p >= -1) return p + 1;
+    return p - floorf(p);
+}
+// Forward oscillators advance by less than one turn. Audio-rate pitch
+// modulation can cross several turns in either direction and still uses wrap.
+static inline float forward(float p) { return p >= 1.0f ? p - 1.0f : p; }
 // sin(2 pi p), p 0..1: a polynomial, within 0.0002.
 static float sine(float p) {
     float x = p < 0.25f ? p : p < 0.75f ? 0.5f - p : p - 1.0f;
@@ -116,7 +139,7 @@ static float wave(int f, float p, float d) {
     d = fabsf(d);
     if (d > 0.45f) d = 0.45f;
     if (f == 0) return 2.0f * p - 1.0f - blep(p, d);
-    if (f == 1) return (p < 0.5f ? 1.0f : -1.0f) + blep(p, d) - blep(wrap(p + 0.5f), d);
+    if (f == 1) return (p < 0.5f ? 1.0f : -1.0f) + blep(p, d) - blep(forward(p + 0.5f), d);
     return 1.4f * sine(p);
 }
 static float shape(int f, float p, float s) {
@@ -127,7 +150,7 @@ static float shape(int f, float p, float s) {
     }
     if (f == 1) return sine(wrap(0.25f * (1.0f + s * 6.0f) * sine(p) + 1.0f));  // FOLD: turned up, and folded back at the top
     const float r = p * (1.0f + s * 7.0f), e = p * p;                          // SYNC: a faster saw, started over each time
-    return (1.0f - 2.0f * (r - floorf(r))) * (1.0f - e * e);
+    return (1.0f - 2.0f * (r - (int)r)) * (1.0f - e * e);
 }
 
 static float noise(uint32_t *r) {
@@ -172,9 +195,22 @@ static void plan(Part *p) {
     for (int i = 0; i < p->count; i++) place[p->order[i]] = i;
     for (int to = 0; to < CREW_MAX; to++) {
         p->first[to] = (uint8_t)n;
+        p->sources[to] = 0;
         for (int w = 0; w < c->wires; w++) {
             const CrewWire *x = &c->wire[w];
-            if (x->to == to) p->wire[n++] = (Wire){x->from, x->port, x->to, crew_carries_sound(c, p->fed, x->from), place[x->from] >= place[to], x->amount};
+            if (x->to != to) continue;
+            p->sources[to] |= (uint16_t)(1u << x->from);
+            const bool sound = crew_carries_sound(c, p->fed, x->from);
+            const int kind = c->one[to].kind, fk = c->one[x->from].kind;
+            const float a = x->amount;
+            float gain = a;
+            if (sound)
+                gain = kind == CR_WAVE ? a * a * 8.0f : crew_job(kind) == CREW_MAKES ? a * 2.0f : a * 1.5f;
+            else if (kind == CR_WAVE)
+                gain = a * a * 2.0f * (fk == CR_PUFF ? 2.0f : 1.0f);
+            else if (kind == CR_FILTER)
+                gain = a * 3.6f * (fk == CR_WOBBLE || fk == CR_PAD ? 1.0f : 1.5f);
+            p->wire[n++] = (Wire){x->from, x->port, x->to, sound, place[x->from] >= place[to], gain};
         }
     }
     p->first[CREW_MAX] = (uint8_t)n;
@@ -191,6 +227,23 @@ static void plan(Part *p) {
     p->holds = holds;
 }
 
+// Once a released PUFF has reached zero, its input cannot reach the
+// speaker through it again. Walk backwards, keeping parallel dry paths,
+// controls, feedback and delays AFTER the envelope alive. A new patch or
+// a wiring edit always rebuilds this mask.
+static void trace_release(const Part *p, Voice *v) {
+    uint16_t todo = 1u << CREW_SPEAKER, seen = 0;
+    while (todo) {
+        const int i = __builtin_ctz((unsigned)todo);
+        const uint16_t bit = (uint16_t)(1u << i);
+        seen |= bit;
+        todo &= ~bit;
+        if (!(v->closed & bit)) todo |= p->sources[i] & ~seen;
+    }
+    v->needed = seen;
+    v->retrace = false;
+}
+
 // ---------------------------------------------------------- one of them
 
 static void begin(Node *n, const CrewOne *o, uint32_t seed) {
@@ -205,24 +258,36 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
     const CrewOne *o = &p->c.one[slot];
     Node *n = &v->n[slot];
     const int kind = o->kind, job = (int)crew_job(kind);
-    for (int k = 0; k < CREW_KNOBS; k++) n->knob[k] += (o->knob[k] - n->knob[k]) * 0.12f;
+    if (v->closed & (1u << slot)) {
+        memset(n->out, 0, sizeof(n->out));
+        n->ctl = 0;
+        return;
+    }
+    if (n->moving) {
+        n->moving = false;
+        for (int k = 0; k < CREW_KNOBS; k++) {
+            const float before = n->knob[k];
+            n->knob[k] += (o->knob[k] - before) * 0.12f;
+            if (n->knob[k] != before) n->moving = true;
+        }
+        if (n->moving) n->valid = false;
+    }
+    const bool refresh = !n->valid;
+    n->valid = true;
 
     // What comes in: the sounds, sample by sample, and the movements.
     float in[SUB] = {0}, mod = 0;
     bool any = false;
     for (int w = p->first[slot]; w < p->first[slot + 1]; w++) {
         const Wire *x = &p->wire[w];
-        const float a = x->amount;
         if (!x->sound) {
-            const int fk = p->c.one[x->from].kind;
             const float val = x->from == CREW_PAD ? p->pad_now[x->port] : v->n[x->from].ctl;
-            const float far = fk == CR_PUFF ? 2.0f : 1.0f;
-            mod += kind == CR_WAVE ? a * a * 2.0f * far * val : kind == CR_FILTER ? a * 3.6f * (fk == CR_WOBBLE || fk == CR_PAD ? 1.0f : 1.5f) * val : a * val;
+            mod += x->gain * val;
             continue;
         }
         any = true;
         const float *src = v->n[x->from].out;
-        const float g = kind == CR_WAVE ? a * a * 8.0f : job == CREW_MAKES ? a * 2.0f : a * 1.5f;
+        const float g = x->gain;
         if (x->back) for (int i = 0; i < SUB; i++) in[i] += soft(src[i] * 1.5f) * g;
         else for (int i = 0; i < SUB; i++) in[i] += src[i] * g;
     }
@@ -247,32 +312,47 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
             const float fat = n->knob[sh ? SHAPER_FAT : WAVE_FAT];
             const float semis = v->pitch + s_bend + crew_pitch_steps(o->knob[sh ? SHAPER_PITCH : WAVE_PITCH]) + (n->knob[sh ? SHAPER_TUNE : WAVE_TUNE] - 0.5f) * 2.0f +
                                 (sh ? 0 : mod * 12.0f);
-            const float dt = clampf(440.0f * exp2f((semis - 69.0f) / 12.0f) / rate, 0, 0.45f);
+            const float dt = !refresh && semis == n->input ? n->dt :
+                             clampf(440.0f * exp2f((semis - 69.0f) / 12.0f) / rate, 0, 0.45f);
+            n->input = semis;
             if (n->dt == 0) n->dt = dt;
             const float dd = (dt - n->dt) / SUB;
             const int copies = fat < 0.02f ? 1 : fat < 0.5f || sh ? 3 : FAT_MAX;
             static const float kSpread[3][FAT_MAX] = {{0}, {0, -1, 1}, {0, -1, 1, -0.47f, 0.52f}};
             const float *sp = kSpread[copies >> 1], vol = 0.36f * gate / sqrtf((float)copies);
-            const int16_t *pages = kind == CR_MORPH ? morph_level(o->flavour, fmaxf(dt, n->dt) * 1.02f) : NULL;
+            const int16_t *pages = kind == CR_MORPH ? morph_level(o->flavour, (dt > n->dt ? dt : n->dt) * 1.02f) : NULL;
             memset(out, 0, sizeof(n->out));
             if (kind == CR_MORPH) n->ctl = mod;  // (how far it's swept, for its picture)
             if (kind == CR_MORPH && !pages) break;
+            // A single set of sweep positions serves all unison copies.
+            MorphPair pair[SUB];
+            const bool fixed = !any && dmod == 0;
+            if (pages) {
+                for (int i = 0; i < (fixed ? 1 : SUB); i++)
+                    pair[i] = morph_pair(pages, n->knob[MORPH_SWEEP] + mod0 + dmod * i + in[i]);
+            }
             for (int k = 0; k < copies; k++) {
                 const float det = 1.0f + sp[k] * (0.1f + fat) * 0.02f;
                 float ph = n->phase[k], d0 = n->dt;
-                for (int i = 0; i < SUB; i++) {
-                    d0 += dd;
-                    if (!sh) {
+                if (!sh) {
+                    for (int i = 0; i < SUB; i++) {
+                        d0 += dd;
                         const float d = d0 * det * (1.0f + in[i]);
-                        ph = wrap(ph + d);
+                        ph = any ? wrap(ph + d) : forward(ph + d);
                         out[i] += wave(o->flavour, ph, d) * vol;
-                    } else if (pages) {
-                        ph = wrap(ph + d0 * det);
-                        out[i] += morph_at(pages, ph, n->knob[MORPH_SWEEP] + mod0 + dmod * i + in[i]) * vol;
-                    } else {  // (twice a sample: the sharper shapes whistle less)
+                    }
+                } else if (pages) {
+                    for (int i = 0; i < SUB; i++) {
+                        d0 += dd;
+                        ph = forward(ph + d0 * det);
+                        out[i] += morph_sample(pair[fixed ? 0 : i], ph) * vol;
+                    }
+                } else {  // (twice a sample: the sharper shapes whistle less)
+                    for (int i = 0; i < SUB; i++) {
+                        d0 += dd;
                         const float d = d0 * det, s = n->knob[SHAPER_SHAPE] + mod0 + dmod * i + in[i];
-                        const float a = shape(o->flavour, wrap(ph + d * 0.5f), s);
-                        ph = wrap(ph + d);
+                        const float a = shape(o->flavour, forward(ph + d * 0.5f), s);
+                        ph = forward(ph + d);
                         out[i] += 0.5f * (a + shape(o->flavour, ph, s)) * vol;
                     }
                 }
@@ -290,9 +370,21 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
             break;
         case CR_FILTER: {
             const float oct = mod + n->knob[FILTER_FOLLOW] * (v->pitch - 60.0f) / 12.0f;
-            const float fc = clampf(crew_cut_hz(n->knob[FILTER_CUT]) * exp2f(clampf(oct, -8, 8)), 20, rate * 0.42f);
-            const float q = 0.6f * powf(30.0f, n->knob[FILTER_SHARP]), k = 1.0f / q, g = tanf(3.14159265f * fc / rate);
-            const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2, nose = 2.3f * sqrtf(k);
+            if (refresh) {
+                n->cache.filter.cut = crew_cut_hz(n->knob[FILTER_CUT]);
+                n->cache.filter.k = 1.0f / (0.6f * powf(30.0f, n->knob[FILTER_SHARP]));
+                n->cache.filter.nose = 2.3f * sqrtf(n->cache.filter.k);
+            }
+            const float k = n->cache.filter.k, nose = n->cache.filter.nose;
+            if (refresh || oct != n->input) {
+                n->input = oct;
+                const float fc = clampf(n->cache.filter.cut * exp2f(clampf(oct, -8, 8)), 20, rate * 0.42f);
+                const float g = tanf(3.14159265f * fc / rate);
+                n->cache.filter.a1 = 1.0f / (1.0f + g * (g + k));
+                n->cache.filter.a2 = g * n->cache.filter.a1;
+                n->cache.filter.a3 = g * n->cache.filter.a2;
+            }
+            const float a1 = n->cache.filter.a1, a2 = n->cache.filter.a2, a3 = n->cache.filter.a3;
             float y = n->y, z = n->z;
             for (int i = 0; i < SUB; i++) {
                 const float x = in[i] + 1e-12f, v3 = x - z, v1 = a1 * y + a2 * v3, v2 = z + a2 * y + a3 * v3;
@@ -326,8 +418,9 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
         }
         case CR_ECHO: {
             int16_t *m = p->echo[slot] >= 0 ? s_echo[p - s_part][p->echo[slot]][vi] : NULL;
-            float t = o->lock ? crew_lock_beats(CR_ECHO, o->knob[ECHO_TIME], NULL) * 60.0f / s_bpm : crew_echo_secs(n->knob[ECHO_TIME]);
-            t = (t + mod * 0.02f) * rate;
+            if (refresh) n->cache.speed = o->lock ? crew_lock_beats(CR_ECHO, o->knob[ECHO_TIME], NULL) * 60.0f / s_bpm :
+                                                    crew_echo_secs(n->knob[ECHO_TIME]);
+            float t = (n->cache.speed + mod * 0.02f) * rate;
             n->echo_peak = 0;
             if (!m) {
                 memcpy(out, in, sizeof(in));  // unity bypass on allocation failure
@@ -342,8 +435,10 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
                 if (n->lag + 2 < n->written) {
                     float r = (float)n->pos - n->lag;
                     if (r < 0) r += DELAY;
-                    const int a = (int)r % DELAY, b = a + 1 < DELAY ? a + 1 : 0;
-                    e = (m[a] + (m[b] - m[a]) * (r - floorf(r))) / ECHO_SCALE;
+                    // The ring position is nonnegative. Rounding can put it
+                    // exactly at DELAY, so wrap the index after interpolation's floor.
+                    const int base = (int)r, a = base < DELAY ? base : 0, b = a + 1 < DELAY ? a + 1 : 0;
+                    e = (m[a] + (m[b] - m[a]) * (r - base)) / ECHO_SCALE;
                 }
                 n->y += (e - n->y) * 0.5f;  // each one duller than the last
                 m[n->pos] = (int16_t)(clampf(in[i] + n->y * fb, -3, 3) * ECHO_SCALE);
@@ -355,10 +450,11 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
             break;
         }
         case CR_WOBBLE: {
-            float hz = o->lock ? s_bpm / 60.0f / crew_lock_beats(CR_WOBBLE, o->knob[0], NULL) : crew_wobble_hz(n->knob[0]);
-            hz = clampf(hz * exp2f(clampf(mod * 3.0f, -5, 5)), 0.01f, 200);
+            if (refresh) n->cache.speed = o->lock ? s_bpm / 60.0f / crew_lock_beats(CR_WOBBLE, o->knob[0], NULL) :
+                                                    crew_wobble_hz(n->knob[0]);
+            if (refresh || mod != mod0) n->dt = clampf(n->cache.speed * exp2f(clampf(mod * 3.0f, -5, 5)), 0.01f, 200) / rate;
             const float fade = n->knob[WOBBLE_FADE] < 0.02f ? 1.0f : fminf(1.0f, (float)v->age / rate / (3.0f * n->knob[WOBBLE_FADE] * n->knob[WOBBLE_FADE] + 0.01f));
-            const float d = hz / rate;
+            const float d = n->dt;
             for (int i = 0; i < SUB; i++) {
                 float ph = n->phase[0] + d;
                 if (ph >= 1) ph -= 1, n->held = noise(&n->rng);
@@ -374,8 +470,13 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
             if (mod > 0.3f && n->was <= 0.3f && v->age > 0) n->stage = 0;  // set off (again)
             n->was = mod;
             if (!v->held && n->stage < 2) n->stage = 2;
-            const float up = 1.0f / (crew_puff_secs(n->knob[PUFF_ATTACK]) * rate), sus = n->knob[PUFF_SUSTAIN];
-            const float down = 1.0f - expf(-4.0f / (crew_puff_secs(n->knob[PUFF_DECAY]) * rate)), gone = 1.0f - expf(-4.0f / (crew_puff_secs(n->knob[PUFF_RELEASE]) * rate));
+            if (refresh) {
+                n->cache.puff.attack = 1.0f / (crew_puff_secs(n->knob[PUFF_ATTACK]) * rate);
+                n->cache.puff.decay = 1.0f - expf(-4.0f / (crew_puff_secs(n->knob[PUFF_DECAY]) * rate));
+                n->cache.puff.release = 1.0f - expf(-4.0f / (crew_puff_secs(n->knob[PUFF_RELEASE]) * rate));
+            }
+            const float up = n->cache.puff.attack, sus = n->knob[PUFF_SUSTAIN];
+            const float down = n->cache.puff.decay, gone = n->cache.puff.release;
             for (int i = 0; i < SUB; i++) {
                 if (n->stage == 0) {
                     n->level += up;
@@ -389,16 +490,21 @@ static void run(Part *p, Voice *v, int vi, int slot, float rate) {
                 out[i] = has ? in[i] * n->level : n->level;
             }
             n->ctl = n->level;
+            if (!v->held && n->stage == 3) {
+                v->closed |= (uint16_t)(1u << slot);
+                v->retrace = true;
+            }
             break;
         }
         case CR_STEPPER: {
-            float hz = o->lock ? s_bpm / 60.0f / crew_lock_beats(CR_STEPPER, o->knob[0], NULL) : crew_step_hz(n->knob[0]);
-            hz = clampf(hz * exp2f(clampf(mod * 3.0f, -5, 5)), 0.01f, 300);
-            const float d = hz / rate;
+            if (refresh) n->cache.speed = o->lock ? s_bpm / 60.0f / crew_lock_beats(CR_STEPPER, o->knob[0], NULL) :
+                                                    crew_step_hz(n->knob[0]);
+            if (refresh || mod != mod0) n->dt = clampf(n->cache.speed * exp2f(clampf(mod * 3.0f, -5, 5)), 0.01f, 300) / rate;
+            const float d = n->dt;
             for (int i = 0; i < SUB; i++) {
                 const int s = (int)n->phase[0] % CREW_STEPS;
                 float x = o->step[s] / 255.0f;
-                if (o->flavour) x += (o->step[(s + 1) % CREW_STEPS] / 255.0f - x) * (n->phase[0] - floorf(n->phase[0]));
+                if (o->flavour) x += (o->step[(s + 1) % CREW_STEPS] / 255.0f - x) * (n->phase[0] - s);
                 n->y += (x - n->y) * 0.02f;
                 out[i] = has ? in[i] * n->y : n->y;
                 n->phase[0] += d;
@@ -430,6 +536,9 @@ static void start(Part *p, Voice *v, int note, float vel, int wait) {
     v->fade = 1;
     v->quiet = v->age = v->let_go = 0;
     v->loud = 0;
+    v->needed = UINT16_MAX;
+    v->closed = 0;
+    v->retrace = false;
     for (int i = 0; i < CREW_MAX; i++) begin(&v->n[i], &p->c.one[i], (uint32_t)(v->born * 31 + i));
     p->last_pitch = v->target;
 }
@@ -542,9 +651,23 @@ void crewplay_set(int part, const Crew *c) {
         p->ramp = 96;
     }
     p->c = *c;
+#ifdef VM_GAP_LOG
+    ++p->revision;
+#endif
     plan(p);
     p->has = true;
     if (one != was_one) p->nkeys = 0;
+    for (int j = 0; j < VOICES; j++) {
+        Voice *v = &p->v[j];
+        if (!v->on) continue;
+        v->needed = UINT16_MAX;
+        v->closed = 0;
+        v->retrace = false;
+        for (int i = 0; i < CREW_MAX; i++) {
+            v->n[i].valid = false;
+            v->n[i].moving = true;
+        }
+    }
     for (int i = 0; i < CREW_MAX; i++) {  // whoever's new in a slot starts afresh, in the notes going on too
         if (kind[i] == c->one[i].kind && echo[i] == p->echo[i]) continue;
         for (int v = 0; v < VOICES; v++)
@@ -555,7 +678,9 @@ void crewplay_set(int part, const Crew *c) {
 bool crewplay_has(int part) { return ok(part) && s_part[part].has; }
 
 void crewplay_pad(int part, int way, float v) {
-    if (ok(part) && (way == 0 || way == 1)) s_part[part].pad[way] = clampf(v, 0, 1) * 2.0f - 1.0f;
+    if (!ok(part) || (way != 0 && way != 1)) return;
+    float value = clampf(v, 0, 1) * 2.0f - 1.0f;
+    __atomic_store(&s_part[part].pad[way], &value, __ATOMIC_RELAXED);
 }
 void crewplay_bend(float semitones) { s_bend = semitones; }
 void crewplay_tempo(float bpm) { s_bpm = clampf(bpm, 20, 400); }
@@ -563,33 +688,59 @@ void crewplay_tempo(float bpm) { s_bpm = clampf(bpm, 20, 400); }
 bool crewplay_mix(int part, int32_t *bus, int len, int channels, int rate) {
     if (!ok(part)) return false;
     Part *p = &s_part[part];
+    // The pad has independent, smoothed axes. Sample their latest targets
+    // once per block without parking the audio thread for every stylus move.
+    float pad[2];
+    for (int i = 0; i < 2; ++i) __atomic_load(&p->pad[i], &pad[i], __ATOMIC_RELAXED);
     if (!p->active) {
         p->ramp = 0;
-        memcpy(p->pad_now, p->pad, sizeof(p->pad));
+        memcpy(p->pad_now, pad, sizeof(pad));
         return false;
     }
     const float sr = (float)rate, g = BUS_GAIN * CREW_LOUD * 8388608.0f;
+    if (p->rate != sr || p->bpm != s_bpm) {
+        p->rate = sr;
+        p->bpm = s_bpm;
+        for (int j = 0; j < VOICES; j++)
+            for (int k = 0; k < CREW_MAX; k++) p->v[j].n[k].valid = false;
+    }
     const float glide = p->c.one[CREW_SPEAKER].knob[SPEAKER_GLIDE];
     const float slide = glide < 0.02f ? 1.0f : 1.0f - expf(-(float)SUB / (sr * (0.004f + 0.25f * glide * glide)));
     const bool echo = p->echoes > 0;
     float sum[SUB], loud[CREW_MAX] = {0}, returns[CREW_MAX] = {0};
     const Voice *newest = NULL;
     bool any = false;
+#ifdef VM_GAP_LOG
+    unsigned voices = 0, held = 0;
+#endif
     for (int i = 0; i < VOICES; i++) {
         Voice *v = &p->v[i];
         if (v->on && v->wait > 0) continue;
+#ifdef VM_GAP_LOG
+        if (v->on) {
+            ++voices;
+            if (v->held && !v->cut) ++held;
+        }
+#endif
         if (v->on && !v->cut && (!newest || v->born > newest->born)) newest = v;
     }
+#ifdef VM_GAP_LOG
+    if (voices) gap_note_crew(part, &p->c, p->revision, voices, held, pad);
+#endif
     for (int at = 0; at + SUB <= len; at += SUB) {
         bool here = false;
         memset(sum, 0, sizeof(sum));
-        for (int w = 0; w < 2; w++) p->pad_now[w] += (p->pad[w] - p->pad_now[w]) * 0.03f;
+        for (int w = 0; w < 2; w++) p->pad_now[w] += (pad[w] - p->pad_now[w]) * 0.03f;
         for (int i = 0; i < VOICES; i++) {
             Voice *v = &p->v[i];
             if (!v->on || v->wait > 0) continue;
             here = true;
             v->pitch += (v->target - v->pitch) * slide;
-            for (int k = 0; k < p->count; k++) run(p, v, i, p->order[k], sr);
+            if (v->retrace) trace_release(p, v);
+            for (int j = 0; j < p->count; j++) {
+                const int k = p->order[j];
+                if (k != CREW_PAD && (v->needed & (1u << k))) run(p, v, i, k, sr);
+            }
             const float *out = v->n[CREW_SPEAKER].out;
             float peak = 0;
             for (int k = 0; k < SUB; k++) {
@@ -606,6 +757,7 @@ bool crewplay_mix(int part, int32_t *bus, int len, int channels, int rate) {
             // Sample each sounding voice, including tails of earlier notes.
             for (int j = 0; j < p->count; j++) {
                 const int k = p->order[j];
+                if (!(v->needed & (1u << k))) continue;
                 const float a = fabsf(v->n[k].out[SUB - 1]) * v->fade;
                 if (a > loud[k]) loud[k] = a;
                 if (v->n[k].echo_peak > returns[k]) returns[k] = v->n[k].echo_peak;

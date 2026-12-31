@@ -773,9 +773,7 @@ void engine_pitch_bend(float semitones) {
 
 void engine_set_macro(int part, int sound, int m, float value) {
     if (sound == sound_crew_index()) {  // its PAD
-        amy_enter();
         crewplay_pad(part, m, value);
-        amy_leave();
         return;
     }
     char msg[128];
@@ -962,6 +960,9 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
     perf_timing.weight1 = oscs1;
 #endif
     for (int k = 0; k < PARTS; k++) crewplay_mix(k, fbl[0][k], AMY_BLOCK_SIZE, AMY_NCHANS, AMY_SAMPLE_RATE);  // (ahead of their strips' TONE)
+#ifdef VM_GAP_LOG
+    gap_crew_time((uint32_t)(svcGetSystemTick() - tf));
+#endif
     const int16_t *block = amy_fill_buffer();
     s_fill_ticks = (uint32_t)(svcGetSystemTick() - tf);
     s_win.hook += (float)mixer_hook_ticks();

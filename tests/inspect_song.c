@@ -19,6 +19,24 @@ int main(int argc, char **argv) {
     for (int k = 0; k < PARTS; k++)
         printf("part %d: sound %d patch %d macros %.2f %.2f\n", k + 1, st.parts[k].sound, st.parts[k].patch,
                st.parts[k].macro[0], st.parts[k].macro[1]);
+    for (int k = 0; k < PARTS; k++) {
+        const Crew *c = &st.crew[k];
+        if (crew_empty(c)) continue;
+        printf("part %d synth %.*s, %d wires\n", k + 1, CREW_NAME, c->name, (int)c->wires);
+        for (int i = 0; i < CREW_MAX; i++) {
+            const CrewOne *o = &c->one[i];
+            if (!o->kind) continue;
+            printf("  %2d %s", i + 1, crew_kind_name(o->kind));
+            if (crew_flavours(o->kind)) printf(" %s", crew_flavour_name(o->kind, o->flavour));
+            if (o->lock) printf(" SYNC");
+            for (int j = 0; j < crew_knobs(o->kind); j++) printf(" %s=%.3f", crew_knob_name(o->kind, j), o->knob[j]);
+            putchar('\n');
+        }
+        for (int i = 0; i < c->wires; i++) {
+            const CrewWire *w = &c->wire[i];
+            printf("  %2d%s -> %2d %.3f\n", w->from + 1, w->from == CREW_PAD ? (w->port ? "Y" : "X") : " ", w->to + 1, w->amount);
+        }
+    }
     for (int i = 0; i < SEQ_SLOTS; i++) {
         const SeqPattern *p = &st.slots[i];
         int hits = 0, fx = 0, punch = 0;

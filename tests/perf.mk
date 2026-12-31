@@ -33,7 +33,7 @@ $(PERF_HOST_OBJS) $(PERF_ARM_OBJS): $(PERF_AMY)/.ready
 $(filter %/audio_out.o,$(PERF_HOST_OBJS) $(PERF_ARM_OBJS)): PERF_EXTRA += -Dengine_block_done=perf_block_done
 # Redirect the call in amy.c only. delay.c keeps the original implementation.
 $(filter %/amy.o,$(PERF_HOST_OBJS) $(PERF_ARM_OBJS)): private PERF_EXTRA += -Dstereo_reverb=perf_stereo_reverb
-$(filter %/mixer.o %/punch.o %/fx.o %/tape.o %/audio_out.o,$(PERF_HOST_OBJS) $(PERF_ARM_OBJS)): PERF_EXTRA += -O3
+$(filter %/mixer.o %/punch.o %/fx.o %/tape.o %/audio_out.o %/crewplay.o %/crewmorph.o,$(PERF_HOST_OBJS) $(PERF_ARM_OBJS)): PERF_EXTRA += -O3
 $(addprefix $(PERF_DIR)/host/,$(notdir $(AMY_OBJ))): $(PERF_DIR)/host/%.o: $(AMY)/%.c perf.mk
 	@mkdir -p $(@D)
 	$(CC) $(PERF_HOST) $(PERF_EXTRA) -O3 -w -c $(PERF_AMY)/$*.c -o $@

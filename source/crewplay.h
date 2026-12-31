@@ -21,6 +21,7 @@ bool crewplay_prepare(int part, const Crew *c);
 // afresh. NULL: none (its notes are cut off).
 void crewplay_set(int part, const Crew *c);
 bool crewplay_has(int part);
+// Thread-safe. Each target is picked up at the next block boundary.
 void crewplay_pad(int part, int way, float v);  // the XY pad, 0..1: across (0), up (1)
 void crewplay_bend(float semitones);            // every part
 void crewplay_tempo(float bpm);                 // for the ones that keep time
@@ -39,3 +40,10 @@ typedef struct {
     float at[CREW_MAX];    // control, step, FILTER dial offset or ECHO return level
 } CrewWatch;
 void crewplay_watch(int part, CrewWatch *w);
+
+#ifdef VM_GAP_LOG
+// The playable diagnostic records the actual running patch, even for
+// dice rolls that never reach the song's autosave. Audio thread only.
+void gap_note_crew(int part, const Crew *c, unsigned revision, unsigned voices, unsigned held, const float pad[2]);
+void gap_crew_time(uint32_t ticks);
+#endif
