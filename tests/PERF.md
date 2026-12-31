@@ -2,9 +2,11 @@
 
 ## Studio 7 playable test
 
-The [Studio 6 hardware run and Studio 7 preflight](baselines/2026-12-31-3ds-studio6/README.md)
-cover playing MY SYNTHS over a song. In a clean checkout with the pinned AMY and drums ready,
-build the interactive diagnostic with its own save folder.
+The [Studio 7 hardware run](baselines/2026-12-31-3ds-studio7/README.md)
+compares all three views solo and over a song. The
+[Studio 6 run and Studio 7 preflight](baselines/2026-12-31-3ds-studio6/README.md)
+cover the earlier clipping problem. In a clean checkout with the pinned
+AMY and drums ready, build the interactive diagnostic with its own save folder.
 
 ```sh
 echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-studio-7"' > test-dir.h

@@ -58,6 +58,17 @@ each custom part before the output soft clipper. It keeps the Studio 6
 render rate and voice budget. The diagnostic counts frame submissions by
 view and measures full-scale samples before the tape stage.
 
+The [Studio 7 hardware run](../tests/baselines/2026-12-31-3ds-studio7/README.md)
+passed the ROLL 05 playback check across all three views. The tester heard
+no distortion and reported no lag. With three keys over the song, the
+wiring board averaged 19.3 FPS, SYNTH 27.0 and the large XY pad 33.1.
+The board also had more overlapping releases than SYNTH. The result
+supports keeping the editor available during playback.
+
+For a clean build with the hardware-tested settings and no logging, use
+`make STUDIO_LIVE=1`. The default release workflow still uses the
+32,728 Hz profile. The two builds need separate verification.
+
 ## Verification
 
 - `make -C tests all` exercises the graph, editing gestures and endpoints,
