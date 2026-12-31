@@ -18,9 +18,9 @@ for a first patch.
 | Visuals | L + R + SELECT toggles the top-screen visualiser. Recording and editor status take precedence. Android rotation, keep-awake settings and touch gestures on the stage belong to the phone layout. |
 | Audio and files | Both have the sampler, radio, time stretch, shots, mixer, FX and four tape tracks for bounce-down. 3DS radio decodes MP3. Android also uses its platform AAC decoder. 3DS mixes at 32,728 Hz to the SD card. Android mixes at 48 kHz and can export to Music. |
 
-## Studio 5 performance trial
+## Studio 6 performance trial
 
-MY SYNTHS remains available during playback. On 3DS the custom instrument
+MY SYNTHS remains available during playback. On a normal 3DS build the custom instrument
 runs internally at 16,364 Hz, then a half-band filter interpolates it for
 the 32,728 Hz mixer. High notes and bright patches may sound softer.
 The bank instruments, drums and mixer keep their usual rates. An eligible
@@ -40,6 +40,16 @@ and reuses the MIX texture for inactive sound tiles during playback on the
 custom XY pad. The background there switches to a plain gradient. The
 selected mascot, keys and pad remain live. See the [Studio 4 hardware
 results and Studio 5 emulator comparison](../tests/baselines/2026-12-31-3ds-studio4/README.md).
+
+[Studio 5 hardware results](../tests/baselines/2026-12-31-3ds-studio5/README.md)
+showed overload with both repeated single notes and sustained chords.
+The Studio 6 trial (`STUDIO_LIVE=1`) runs the mixer and WAV capture at
+24,546 Hz and custom voices at 12,273 Hz. The DSP resamples the output.
+The high end may sound softer across the mix. Each buffer covers the same
+duration. When measured load exceeds 78% and more than three custom voices
+overlap, the engine can fade the oldest released note every two blocks
+while a key is down. This leaves held notes and shared echoes intact.
+Normal 3DS builds and Android retain their existing rates.
 
 ## Verification
 
@@ -64,11 +74,13 @@ results and Studio 5 emulator comparison](../tests/baselines/2026-12-31-3ds-stud
 
 ## Original 3DS check before release
 
-1. Start **Vibe Machine Studio 5**. Its saves and logs go to
-   `sdmc:/3ds/vibe-machine-studio-5/`. Keep a named copy of the original
+1. Start **Vibe Machine Studio 6**. Its saves and logs go to
+   `sdmc:/3ds/vibe-machine-studio-6/`. Keep a named copy of the original
    song for comparison.
 2. Choose **CONTINUE** and run the saved JUNO / DX7 / 808 loop for a minute.
-   Listen for breaks in the drums. Check the top-screen counter.
+   Play rapid single notes followed by sustained chords on the custom
+   part, with and without pad sweeps. Listen for breaks in the drums
+   and changes to the tone. Check FPS and the top-screen counter.
 3. Stop, select part 3 and choose **SYNTH → page 2 → MINE → LIST**. Try
    NEON GROWL and BIG SUNSET. Press START to run the loop again. Hold
    keys and change a filter or wire amount while it plays. Check the

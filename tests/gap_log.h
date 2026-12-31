@@ -9,7 +9,13 @@
 #error "Use one reader of engine_perf at a time"
 #endif
 
-enum { GAP_WINDOW = 128, GAP_ROWS = 2048, GAP_PATCHES = 128 };
+// Keep window durations comparable at both 3DS render rates (~501 ms).
+#ifdef VM_STUDIO_LIVE
+enum { GAP_WINDOW = 96 };
+#else
+enum { GAP_WINDOW = 128 };
+#endif
+enum { GAP_ROWS = 2048, GAP_PATCHES = 128 };
 typedef struct {
     EnginePerf perf;
     unsigned take, step, bpm, blocks, min_ready, empty, callbacks, dry, edges;
@@ -18,7 +24,7 @@ typedef struct {
     uint64_t crew_ticks;
     uint64_t wall_ticks;
     unsigned frames, longest_frame_us, reduced;
-    unsigned live_budget, queued_only, dropped;
+    unsigned live_budget, queued_only, dropped, trimmed;
 } GapRow;
 
 static GapRow gap_rows[GAP_ROWS], gap_current;
@@ -65,6 +71,7 @@ void gap_crew_time(uint32_t ticks, bool live_budget) {
     gap_current.live_budget += live_budget;
 }
 void gap_crew_reduced(void) { gap_current.reduced++; }
+void gap_crew_trimmed(void) { gap_current.trimmed++; }
 
 static void gap_callback(bool dry) {
     // Empty callbacks before the very first buffer are startup, not a gap.
@@ -165,7 +172,8 @@ static void gap_save(void) {
                "mix_pct,max_wait_pct,max_park_pct,max_lock_pct,stalls_total,callbacks,dry_callbacks,"
                "dry_edges,min_ready,empty_refills,peak,silent_blocks,longest_silent_run,legacy_refills,gaps_total,"
                "playing,crew_pct,voices,held,pad_moves,patch1,patch2,patch3,mixed_patches,"
-               "wall_ms,frames,fps,max_frame_ms,reduced_blocks,live_budget_blocks,queued_only,dsp_dropped\n");
+               "wall_ms,frames,fps,max_frame_ms,reduced_blocks,live_budget_blocks,queued_only,dsp_dropped,"
+               "rate_hz,blocks_per_buffer,trimmed_releases\n");
     for (unsigned i = gap_used > GAP_ROWS ? gap_used - GAP_ROWS : 0; i < gap_used; ++i) {
         const GapRow *r = &gap_rows[i % GAP_ROWS];
         const EnginePerf *p = &r->perf;
@@ -178,10 +186,10 @@ static void gap_save(void) {
                 r->peak, r->silent, r->longest_silence, r->legacy, r->gaps_total);
         const double budget = (double)r->blocks * engine_block_frames() * SYSCLOCK_ARM11 / engine_sample_rate();
         const double wall = (double)r->wall_ticks / SYSCLOCK_ARM11;
-        fprintf(f, "%u,%.2f,%u,%u,%u,%u,%u,%u,%u,%.2f,%u,%.2f,%.2f,%u,%u,%u,%u\n", r->playing, r->crew_ticks * 100.0 / budget,
+        fprintf(f, "%u,%.2f,%u,%u,%u,%u,%u,%u,%u,%.2f,%u,%.2f,%.2f,%u,%u,%u,%u,%d,%d,%u\n", r->playing, r->crew_ticks * 100.0 / budget,
                 r->voices, r->held, r->moves, r->patch[0], r->patch[1], r->patch[2], r->mixed,
                 wall * 1000.0, r->frames, wall > 0 ? r->frames / wall : 0.0, r->longest_frame_us / 1000.0, r->reduced,
-                r->live_budget, r->queued_only, r->dropped);
+                r->live_budget, r->queued_only, r->dropped, engine_sample_rate(), BLOCKS_PER_WAVEBUF, r->trimmed);
     }
     fclose(f);
     if (!gap_patch_count || !(f = fopen(patches, "w"))) return;

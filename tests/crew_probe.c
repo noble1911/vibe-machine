@@ -13,10 +13,12 @@
 #include "crewplay.h"
 #include "rng.h"
 
+#ifndef RATE
 #ifdef VM_CREW_HANDHELD
 #define RATE 32728
 #else
 #define RATE 48000
+#endif
 #endif
 #define LEN 128
 
@@ -210,6 +212,50 @@ static void release_paths(void) {
     CHECK(crewplay_voiced(), "parallel releases keep the worker budget");
 #endif
 }
+
+#if defined(VM_STUDIO_LIVE) && defined(VM_GAP_LOG)
+static unsigned voices, held, trimmed;
+void gap_note_crew(int part, const Crew *c, unsigned revision, unsigned n, unsigned down, const float pad[2]) {
+    (void)part; (void)c; (void)revision; (void)pad;
+    voices = n;
+    held = down;
+}
+void gap_crew_reduced(void) {}
+void gap_crew_trimmed(void) { ++trimmed; }
+
+static void overlapping_releases(void) {
+    Crew c;
+    empty(&c);
+    const int wave = crew_add(&c, CR_WAVE, 0, 0), env = crew_add(&c, CR_PUFF, 0, 0);
+    crew_connect(&c, wave, 0, env, 0.6f);
+    crew_connect(&c, env, 0, CREW_SPEAKER, 0.6f);
+    c.one[env].knob[PUFF_SUSTAIN] = c.one[env].knob[PUFF_RELEASE] = 1;
+    use(&c);
+    trimmed = 0;
+    for (int i = 0; i < 6; ++i) {
+        crewplay_on(0, 60 + i, 0.8f, 0);
+        render(0.05f);
+        if (i < 5) crewplay_off(0, 60 + i);
+    }
+    crewplay_budget(0.60f);
+    render(0.01f);
+    CHECK(held == 1 && voices == 6 && !trimmed, "single notes can overlap normally with headroom");
+    bool smooth = true;
+    for (unsigned b = 0; b < 9; ++b) {
+        if (crewplay_budget(0.81f) != 1 || trimmed > 1 + b / 2) smooth = false;
+        render(0.003f);
+    }
+    CHECK(smooth && trimmed == 3 && voices == 3 && held == 1, "staggered fades keep the held key and two tails");
+    for (int i = 0; i < 3; ++i) crewplay_on(0, 70 + i, 0.8f, 0);
+    for (int b = 0; b < 12; ++b) {
+        crewplay_budget(0.81f);
+        render(0.003f);
+    }
+    CHECK(trimmed == 5 && voices == 4 && held == 4, "all four held keys survive pressure");
+    crewplay_set(0, NULL);
+    render(0.05f);
+}
+#endif
 
 #ifdef VM_CREW_HANDHELD
 static void pressure(void) {
@@ -575,6 +621,9 @@ int main(void) {
     release_paths();
 #ifdef VM_CREW_HANDHELD
     pressure();
+#if defined(VM_STUDIO_LIVE) && defined(VM_GAP_LOG)
+    overlapping_releases();
+#endif
 #endif
     in_time();
     everything_works();

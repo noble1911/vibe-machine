@@ -27,7 +27,7 @@
 #include "tape.h"
 
 #define CHANNEL 0
-// The 3DS: 4 buffers of 4 x 128-frame AMY blocks (512 frames). Android
+// The 3DS: 4 buffers of 4 blocks (3 for the lower-rate trial). Android
 // (android/app/CMakeLists.txt) uses many one-block buffers instead, and its
 // ndsp (android/shim/ndsp_aaudio.c) hands back only as many as the phone's
 // audio needs queued: a short queue, so a key sounds soon after the touch.
@@ -377,7 +377,7 @@ bool audio_out_init(void) {
     ndspSetOutputMode(NDSP_OUTPUT_STEREO);
     ndspChnReset(CHANNEL);
     ndspChnSetInterp(CHANNEL, NDSP_INTERP_LINEAR);
-    // AMY renders at 44.1 kHz; the DSP resamples to its native ~32.7 kHz.
+    // The DSP resamples when the engine runs below its native rate.
     ndspChnSetRate(CHANNEL, (float)engine_sample_rate());
     ndspChnSetFormat(CHANNEL, NDSP_FORMAT_STEREO_PCM16);
     float mix[12] = {0};

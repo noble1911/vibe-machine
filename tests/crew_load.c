@@ -8,7 +8,10 @@
 #include "crewplay.h"
 #include "storage.h"
 
-enum { RATE = 32728, N = 128, HELD = 128, TAIL = 384 };
+#ifndef RATE
+#define RATE 32728
+#endif
+enum { N = 128, HELD = 128, TAIL = 384 };
 static FILE *dump;
 static int count, bad;
 static long ticks[2];

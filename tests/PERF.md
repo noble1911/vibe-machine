@@ -1,20 +1,27 @@
 # 3DS playback and performance tests
 
-## Studio 5 playable test
+## Studio 6 playable test
 
-The [Studio 4 hardware run and Studio 5 preflight](baselines/2026-12-31-3ds-studio4/README.md)
+The [Studio 5 hardware run and Studio 6 preflight](baselines/2026-12-31-3ds-studio5/README.md)
 cover playing MY SYNTHS over a song. In a clean checkout with the pinned AMY and drums ready,
 build the interactive diagnostic with its own save folder.
 
 ```sh
-echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-studio-5"' > test-dir.h
-make -j8 APP_TITLE="Vibe Machine Studio 5" EXTRA="-DVM_GAP_LOG -include ../test-dir.h"
+echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-studio-6"' > test-dir.h
+make -j8 STUDIO_LIVE=1 APP_TITLE="Vibe Machine Studio 6" EXTRA="-DVM_GAP_LOG -include ../test-dir.h"
 ```
 
-1. Start **Vibe Machine Studio 5**, continue the copied song and select
+Clean the build before changing profiles. Omitting `STUDIO_LIVE=1` restores
+the normal 32,728 Hz rate and release policy. The trial runs the mixer and
+WAV capture at 24,546 Hz with 384 frames per buffer instead of 512.
+Each of four buffers still covers 15.64 ms. The 128-frame block now covers
+5.215 ms. Timing windows span 96 blocks, about 501 ms as before.
+
+1. Start **Vibe Machine Studio 6**, continue the copied song and select
    part 3 on SYNTH. With the sequencer stopped, play single notes and chords
    on the hardware keys. Move both axes of the pad while holding notes.
-2. With playback running, hold one, two and then three keys for several
+2. With playback running, play a quick series of single notes without
+   moving the pad. Then hold one, two and three keys for several
    seconds each. Repeat while sweeping the pad. Listen for crackling and
    check FPS, even if the gap count stays at zero. Repeat with a second
    chord, letting a few full bars play. Switch to MIX and back to SYNTH
@@ -45,11 +52,16 @@ make -j8 APP_TITLE="Vibe Machine Studio 5" EXTRA="-DVM_GAP_LOG -include ../test-
    dropped sound frame counter. Compare elapsed wall time with the audio
    duration across each complete take. Report any audible distortion
    even if every queue counter stays at zero.
+7. Check **rate_hz** and **blocks_per_buffer** before comparing runs.
+   **trimmed_releases** counts individual notes whose releases were
+   shortened by the load control. Compare both tone and stability with
+   Studio 5, especially bright sounds and long releases.
 
-Use `make -C tests build/crew_handheld_load` and run
-`tests/build/crew_handheld_load - path/to/patches-001.csv` to exercise captured
-graphs at the console's internal rates. Use `build/crew_load` for the
-full-rate reference. These host tests apply no CPU pressure by default.
+Use `make -C tests build/crew_live_load` and run
+`tests/build/crew_live_load - path/to/patches-001.csv` to exercise captured
+graphs at the trial rate. Use `build/crew_handheld_load` for the normal
+3DS rate and `build/crew_load` for the full-rate reference. These host
+tests apply no CPU pressure by default.
 Replace the dash with a filename to dump raw mono 8.23 bus
 samples for comparisons. An autosave with a custom part selected also
 works in place of the CSV. This plays a standard chord and XY sweep,

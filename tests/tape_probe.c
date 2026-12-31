@@ -426,9 +426,10 @@ int main(void) {
         tape_clear(3);
     }
 
-    // At the 3DS's own 32728 Hz (what the app renders at): still at pitch.
-    {
-        const int R2 = 32728;
+    // Record and play through both 3DS render rates.
+    const int rates[] = {32728, 24546};
+    for (int r = 0; r < 2; ++r) {
+        const int R2 = rates[r];
         tape_clear(2);
         for (int m = 0; m < TAPE_TRACKS; m++) tape_mute(m, true);  // just the tone going in
         tape_select(2);
@@ -456,7 +457,7 @@ int main(void) {
                 q += (double)d2[i] * d2[i];
                 zeros += d2[i] == 0;
             }
-            check(len2 > 21000 && len2 < 23500, "a 1-second take at 32728 Hz is 1 second of tape (nothing stray)");
+            check(len2 > 21000 && len2 < 23500, "a 1-second take is 1 second of tape (nothing stray)");
             (void)q;
             (void)zeros;
         }
@@ -477,8 +478,8 @@ int main(void) {
         }
         tape_play(false);
         const double hz = cross / 2.0 / ((n2 - R2 / 10) / (double)R2);
-        printf("  at 32728 Hz: pitch %.0f Hz, rms %.3f\n", hz, sqrt(sq / n2) / 32768.0);
-        check(fabs(hz - 440) < 10 && sqrt(sq / n2) / 32768.0 > 0.2, "recording and playing at 32728 Hz keeps the pitch");
+        printf("  at %d Hz: pitch %.0f Hz, rms %.3f\n", R2, hz, sqrt(sq / n2) / 32768.0);
+        check(fabs(hz - 440) < 10 && sqrt(sq / n2) / 32768.0 > 0.2, "recording and playing keeps the pitch");
         for (int m = 0; m < TAPE_TRACKS; m++) tape_mute(m, false);
     }
 

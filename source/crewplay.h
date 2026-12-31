@@ -59,4 +59,5 @@ void crewplay_watch(int part, CrewWatch *w);
 void gap_note_crew(int part, const Crew *c, unsigned revision, unsigned voices, unsigned held, const float pad[2]);
 void gap_crew_time(uint32_t ticks, bool live_budget);
 void gap_crew_reduced(void);
+void gap_crew_trimmed(void);
 #endif

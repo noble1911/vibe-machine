@@ -133,8 +133,9 @@ bool crewplay_voiced(void) {
 }
 
 // Leave time for the UI before the DSP queue runs out. Fade extra FAT
-// layers first, with hysteresis so the load saving doesn't undo itself.
-// Under sustained pressure, fade at most one released voice per 16 blocks.
+// layers with hysteresis so the load saving doesn't undo itself.
+// The live trial can also trim stacked releases ahead of the usual
+// safeguard (one released voice per 16 blocks under sustained pressure).
 // Held notes and the shared echo return never get stolen here.
 float crewplay_budget(float load) {
     static bool narrow;
@@ -143,25 +144,40 @@ float crewplay_budget(float load) {
     if (cooldown) --cooldown;
     if (load > 0.84f) narrow = true;
     if (load < 0.60f) narrow = false;
-    if (!narrow && s_width == 1) return 1;
+#ifdef VM_STUDIO_LIVE
+    // Fast single notes can stack up as many voices as a chord. Start
+    // clearing those tails before narrowing the sound of the held notes.
+    const bool check_tails = load > 0.78f;
+#else
+    const bool check_tails = false;
+#endif
+    if (!narrow && s_width == 1 && !check_tails) return 1;
     Voice *old = NULL;
-    bool held = false;
+    int held = 0, released = 0;
     for (int k = 0; k < CREW_PARTS; k++) {
         Part *p = &s_part[k];
         if (!p->active || !p->has) continue;
         for (int i = 0; i < VOICES; i++) {
             Voice *v = &p->v[i];
             if (!v->on || v->cut) continue;
-            if (v->held) held = true;
-            else if (!old || v->let_go > old->let_go) old = v;
+            if (v->held) ++held;
+            else {
+                ++released;
+                if (!old || v->let_go > old->let_go) old = v;
+            }
         }
     }
     if (!held && !old && load < 0.78f) narrow = false;
     if (narrow && s_width > 0) s_width = s_width > 0.125f ? s_width - 0.125f : 0;
     else if (!narrow && s_width < 1) s_width += 1.0f / 16;
-    if (load > 0.93f && s_width == 0 && held && old && !cooldown) {
+    const bool stacked = check_tails && held + released > 3;
+    if (held && old && !cooldown && (stacked || (load > 0.93f && s_width == 0))) {
         old->cut = true;
-        cooldown = 16;
+        // One 80-sample fade spans two half-rate blocks. Let it finish.
+        cooldown = stacked ? 2 : 16;
+#ifdef VM_GAP_LOG
+        gap_crew_trimmed();
+#endif
     }
 #ifdef VM_GAP_LOG
     if (s_width < 1 && (held || old)) gap_crew_reduced();
