@@ -1,23 +1,24 @@
 # 3DS playback and performance tests
 
-## Studio 4 playable test
+## Studio 5 playable test
 
-The [Studio 3 hardware run and Studio 4 preflight](baselines/2026-12-31-3ds-studio3/README.md)
+The [Studio 4 hardware run and Studio 5 preflight](baselines/2026-12-31-3ds-studio4/README.md)
 cover playing MY SYNTHS over a song. In a clean checkout with the pinned AMY and drums ready,
 build the interactive diagnostic with its own save folder.
 
 ```sh
-echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-studio-4"' > test-dir.h
-make -j8 APP_TITLE="Vibe Machine Studio 4" EXTRA="-DVM_GAP_LOG -include ../test-dir.h"
+echo '#define STORAGE_DIR "sdmc:/3ds/vibe-machine-studio-5"' > test-dir.h
+make -j8 APP_TITLE="Vibe Machine Studio 5" EXTRA="-DVM_GAP_LOG -include ../test-dir.h"
 ```
 
-1. Start **Vibe Machine Studio 4**, continue the copied song and select
+1. Start **Vibe Machine Studio 5**, continue the copied song and select
    part 3 on SYNTH. With the sequencer stopped, play single notes and chords
    on the hardware keys. Move both axes of the pad while holding notes.
 2. With playback running, hold one, two and then three keys for several
    seconds each. Repeat while sweeping the pad. Listen for crackling and
    check FPS, even if the gap count stays at zero. Repeat with a second
-   patch. Hold START to exit normally.
+   chord, letting a few full bars play. Switch to MIX and back to SYNTH
+   and check both pages of sound tiles. Hold START to exit normally.
 3. Compare **playing** 0 and 1 in `gaps-NNN.csv`. Up to 2,048 windows
    are retained, skipping silent idle windows. **crew_pct** is the time
    inside the custom synth as a percentage of a whole audio block. It

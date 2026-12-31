@@ -35,6 +35,7 @@ void ui_tape_ui_state(bool armed, float speed) {
     s_tape_speed_ui = speed;
 }
 static unsigned s_frame;
+static bool s_live_pad;
 
 static const char *const kButtonHints[MUSIC_KEYS] = {"<", "v", ">", "^", "Y", "B", "A", "X"};
 static const uint8_t kKeyMotif[MUSIC_KEYS] = {MO_TRI,         MO_RING,   MO_BOLT,   MO_SQUIGGLE,
@@ -61,6 +62,11 @@ static int s_trail_len;
 
 void ui_bottom_update(const AppState *app) {
     s_frame = app->frame;
+#ifdef __3DS__
+    s_live_pad = app->page == PAGE_SYNTH && app->sound == SOUND_CREW &&
+                 app->seq.playing && g_studio.page == ST_CLOSED &&
+                 !app->edit_view && !app->kit_view && !app->shots_view;
+#endif
     if (app->page == PAGE_FX && app->pad_touch) {
         for (int i = TRAIL - 1; i > 0; i--) {
             s_trail_x[i] = s_trail_x[i - 1];
@@ -72,7 +78,7 @@ void ui_bottom_update(const AppState *app) {
     } else if (s_trail_len > 0 && (s_frame & 1)) {
         s_trail_len--;  // the trail shrinks away after you lift off
     }
-    for (int i = 0; i < BG_MOTIFS && !app->opt.calm; i++) motif_step(&s_bg[i], BOTTOM_W, BOTTOM_H);
+    for (int i = 0; i < BG_MOTIFS && !app->opt.calm && !s_live_pad; i++) motif_step(&s_bg[i], BOTTOM_W, BOTTOM_H);
 }
 
 uint32_t colourful(const Theme *t, int i) {
@@ -195,7 +201,16 @@ static struct {
     const Theme *theme;
     float value[MIX_STRIPS][MIX_KNOBS];
     bool attempted;
+    bool tiles;
+    int page;
 } s_knobs;
+
+// MIX and SYNTH never draw together. Use the existing texture for the
+// inactive instrument tiles during live custom playing. Keep the selected
+// mascot, keys, XY pad, part tabs and all touch feedback live.
+enum { TILE_OFFSET = SYN_TILE_Y0 - 4 };
+_Static_assert(SYN_EDIT_Y - TILE_OFFSET <= KNOB_TEX && SYN_PAD_X <= KNOB_TEX, "tile cache size");
+static void draw_instruments(const AppState *app, bool cache, bool selected_only);
 
 void ui_mix_cache_exit(void) {
     if (s_knobs.target) {
@@ -208,7 +223,7 @@ void ui_mix_cache_exit(void) {
 // Called after FrameBegin, before either screen. If VRAM is tight the
 // ordinary vector path remains available for the whole session.
 bool ui_mix_prepare(const AppState *app) {
-    if (app->page != PAGE_MIX) return false;
+    if (app->page != PAGE_MIX && !s_live_pad) return false;
     if (!s_knobs.attempted) {
         s_knobs.attempted = true;
         if (!C3D_TexInitVRAM(&s_knobs.texture, KNOB_TEX, KNOB_TEX, GPU_RGBA8)) return false;
@@ -218,7 +233,20 @@ bool ui_mix_prepare(const AppState *app) {
     }
     if (!s_knobs.target) return false;
     const Theme *t = ui_theme();
-    bool dirty = s_knobs.theme != t;
+    if (s_live_pad) {
+        if (s_knobs.tiles && s_knobs.theme == t && s_knobs.page == app->syn_page) return true;
+        C2D_TargetClear(s_knobs.target, 0);
+        C2D_SceneBegin(s_knobs.target);
+        C2D_SceneSize(KNOB_TEX, KNOB_TEX, true);
+        draw_instruments(app, true, false);
+        C2D_Flush();
+        s_knobs.tiles = true;
+        s_knobs.theme = t;
+        s_knobs.page = app->syn_page;
+        return true;
+    }
+    bool dirty = s_knobs.tiles || s_knobs.theme != t;
+    s_knobs.tiles = false;
     for (int k = 0; k < MIX_STRIPS && !dirty; k++)
         for (int i = 0; i < MIX_KNOBS; i++) {
             if (app->mix_strip == k && app->mix_grab == MIX_GRAB_KNOB + i) continue;
@@ -249,7 +277,7 @@ bool ui_mix_prepare(const AppState *app) {
 }
 
 static bool cached_knob(int k, int i, float v, float cx, float cy) {
-    if (s_knobs.theme != ui_theme() || s_knobs.value[k][i] != v) return false;
+    if (s_knobs.tiles || s_knobs.theme != ui_theme() || s_knobs.value[k][i] != v) return false;
     const float step = (float)KNOB_CELL / KNOB_TEX;
     // The tilted target is rotated clockwise. Tex3DS uses a counter-
     // clockwise tile, so flip both axes to recover the original image.
@@ -1152,10 +1180,10 @@ static void draw_seq_page(const AppState *app) {
 // ------------------------------------------------------- SYNTH page ----
 
 // A sound's mascot: its motif with googly eyes, squishing on every note.
-static void draw_mascot(int sound, float x, float y, float size, float look_x, float look_y, uint32_t rgb) {
+static void draw_mascot(int sound, float x, float y, float size, float look_x, float look_y, uint32_t rgb, bool still) {
     const Theme *t = ui_theme();
     const Sound *s = sound_get(sound);
-    float squish = 1.0f + ui_bump() * 0.25f;
+    float squish = still ? 1.0f : 1.0f + ui_bump() * 0.25f;
     Motif m = {0};
     m.kind = s->motif;
     m.x = x;
@@ -1165,26 +1193,40 @@ static void draw_mascot(int sound, float x, float y, float size, float look_x, f
     m.rgb = rgb;
     m.seed = (uint32_t)sound * 31u + 7u;
     motif_draw(&m, 0, 1.0f, 0xFF, t->ink, 2.0f);
-    bool blink = mascot_blink(s_frame, sound);
+    bool blink = !still && mascot_blink(s_frame, sound);
     sh_eyes(x, y - size * 0.05f, size * 0.22f, look_x, look_y, blink, rgba(t->ink, 0xFF));
 }
 
-static void draw_sound_tiles(const AppState *app) {
+static void draw_instruments(const AppState *app, bool cache, bool selected_only) {
     const Theme *t = ui_theme();
     const int page = app->syn_page;
     for (int slot = 0; slot < SOUNDS_PER_PAGE; slot++) {
         const int i = page * SOUNDS_PER_PAGE + slot;
         if (i >= sound_count()) break;
         const bool on = app->sound == i;
+        if ((cache && on) || (selected_only && !on)) continue;
         const float x = SYN_TILE_X0 + (slot % SYN_TILE_COLS) * SYN_TILE_PITCH_X;
-        const float y = SYN_TILE_Y0 + (slot / SYN_TILE_COLS) * SYN_TILE_PITCH_Y;
+        const float y = (cache ? 4 : SYN_TILE_Y0) + (slot / SYN_TILE_COLS) * SYN_TILE_PITCH_Y;
         const uint32_t face = on ? t->pal[i % THEME_PALETTE] : t->card;
         sh_card(x, y, SYN_TILE_W, SYN_TILE_H, rgba(face, 0xFF), rgba(t->ink, 0xFF), on ? 3.0f : 1.5f);
         uint32_t body = on ? t->card : t->pal[i % THEME_PALETTE];
         float bob = on ? sinf(s_frame * 0.15f) * 1.2f : 0.0f;
-        draw_mascot(i, x + 10, y + SYN_TILE_H / 2.0f + bob, on ? 6.5f : 5.5f, 0, 0, body);
+        draw_mascot(i, x + 10, y + SYN_TILE_H / 2.0f + bob, on ? 6.5f : 5.5f, 0, 0, body, cache);
         ui_text(x + 32, y + 1.5f, 0.34f, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter, "%s", sound_get(i)->tag);
     }
+}
+
+static void draw_sound_tiles(const AppState *app) {
+    const Theme *t = ui_theme();
+    const int page = app->syn_page;
+    bool cached = false;
+#ifdef __3DS__
+    if (s_live_pad && s_knobs.tiles && s_knobs.theme == t && s_knobs.page == page) {
+        const Tex3DS_SubTexture tile = {KNOB_TEX, KNOB_TEX, 0, 0, 1, 1};
+        cached = C2D_DrawImageAt((C2D_Image){&s_knobs.texture, &tile}, 0, TILE_OFFSET, 0.5f, NULL, -1, -1);
+    }
+#endif
+    draw_instruments(app, false, cached);
     // The PAGE tile: which page, and an arrow to the next. A dot if the
     // sound playing is on the other page.
     {
@@ -1447,7 +1489,7 @@ static void draw_creature_pad(const AppState *app, const Sound *s) {
     last_y = cy;
     last_frame = s_frame;
     last_sound = app->sound;
-    draw_mascot(app->sound, cx, cy, app->pad_touch ? 17.0f : 15.0f, lx, ly, t->pal[(app->sound + 1) % THEME_PALETTE]);
+    draw_mascot(app->sound, cx, cy, app->pad_touch ? 17.0f : 15.0f, lx, ly, t->pal[(app->sound + 1) % THEME_PALETTE], false);
     (void)ink;
 }
 
@@ -2304,8 +2346,10 @@ void ui_draw_bottom(const AppState *app) {
     const Theme *t = ui_theme();
     C2D_DrawRectangle(0, 0, 0.5f, BOTTOM_W, BOTTOM_H, rgba(t->bg_a, 0xFF), rgba(t->bg_a, 0xFF), rgba(t->bg_b, 0xFF),
                       rgba(t->bg_b, 0xFF));
-    if (t->grid) sh_grid(0, 0, BOTTOM_W, BOTTOM_H, 16, rgba(t->grid_rgb, 0xFF));
-    for (int i = 0; i < BG_MOTIFS; i++) motif_draw(&s_bg[i], 0, 1.0f, 0xE0, t->ink, 1.5f);
+    if (!s_live_pad) {
+        if (t->grid) sh_grid(0, 0, BOTTOM_W, BOTTOM_H, 16, rgba(t->grid_rgb, 0xFF));
+        for (int i = 0; i < BG_MOTIFS; i++) motif_draw(&s_bg[i], 0, 1.0f, 0xE0, t->ink, 1.5f);
+    }
 
     if (app->page == PAGE_HOME) ui_draw_home(app);
     else draw_tabs(app);

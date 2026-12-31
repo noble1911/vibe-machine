@@ -44,7 +44,29 @@ void vm_amy_advance_time(void);/' "$f" > "$DST/.amy.h.new"
             }' "$f" > "$DST/.oscillators.c.new"
         grep -q 'if (cached) return vm_saw_render' "$DST/.oscillators.c.new" ||
             { echo "amy-dualcore.sh: check the saw renderer against upstream AMY" >&2; exit 1; }
+        fm="$(dirname "$0")/amy-fm.h"
+        if ! cmp -s "$fm" "$DST/amy-fm.h"; then cp "$fm" "$DST/amy-fm.h"; fi
+        printf '\n#include "amy-fm.h"\n' >> "$DST/.oscillators.c.new"
         if cmp -s "$DST/.oscillators.c.new" "$DST/$b"; then rm "$DST/.oscillators.c.new"; else mv "$DST/.oscillators.c.new" "$DST/$b"; fi
+    elif [ "$b" = "algorithms.c" ]; then
+        # Without feedback a sine operator can overwrite its input in place.
+        # Leave feedback, missing operators and any other waves to AMY.
+        sed '/^        if (!(algo.ops\[op\] \& OUT_BUS_ADD)) {/i\
+#if defined(VM_3DS_RENDER) \&\& defined(AMY_USE_FIXEDPOINT)\
+        const uint16_t src = synth[osc]->algo_source[op];\
+        if (feedback_level <= 0 \&\& AMY_IS_SET(synth[osc]->algo_source[op]) \&\& synth[src] \&\&\
+            synth[src]->role == SYNTH_IS_ALGO_SOURCE \&\& synth[src]->wave == SINE \&\& in_buf != out_buf) {\
+            extern SAMPLE vm_fm_render(SAMPLE *, const SAMPLE *, uint16_t, uint16_t, SAMPLE, int, int);\
+            hold_and_modify(src);\
+            SAMPLE *dst = out_buf == SCRATCH ? BUS_ONE : out_buf;\
+            SAMPLE peak = vm_fm_render(dst, in_buf, src, osc, mod_amp, algo.ops[op] \& OUT_BUS_ADD, dst == buf);\
+            if (peak > max_value) max_value = peak;\
+            continue;\
+        }\
+#endif' "$f" > "$DST/.algorithms.c.new"
+        grep -q 'peak = vm_fm_render' "$DST/.algorithms.c.new" ||
+            { echo "amy-dualcore.sh: check FM routing against upstream AMY" >&2; exit 1; }
+        if cmp -s "$DST/.algorithms.c.new" "$DST/$b"; then rm "$DST/.algorithms.c.new"; else mv "$DST/.algorithms.c.new" "$DST/$b"; fi
     elif [ "$b" = "amy.c" ]; then
         # The pipeline (engine.c): core 1 renders the NEXT block's
         # oscillators while core 0 mixes this one down. For that, the
@@ -71,6 +93,8 @@ void vm_amy_advance_time(void);/' "$f" > "$DST/.amy.h.new"
         sed -e '/^    algo_init();/a\
 #if defined(AMY_USE_FIXEDPOINT) \&\& defined(VM_3DS_RENDER)\
     extern void vm_saw_init(void);\
+    extern void vm_fm_init(void);\
+    vm_fm_init();\
     vm_saw_init();\
 #endif' \
             -e '/^    float filter_logfreq = combine_controls(ctrl_inputs, synth\[osc\]->filter_logfreq_coefs);/i\
