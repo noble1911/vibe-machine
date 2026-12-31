@@ -40,6 +40,10 @@
 #define AUDIO_STACK_SIZE (128 * 1024)
 
 static ndspWaveBuf s_wavebufs[NUM_WAVEBUFS];
+#ifndef __ANDROID__
+#include "audio_queue.h"
+static AudioQueueMeter s_queue_meter;
+#endif
 #ifdef VM_GAP_LOG
 #include "../tests/gap_log.h"
 #endif
@@ -122,24 +126,15 @@ AudioDiag audio_out_diag(void) {
 }
 
 static void ndsp_callback(void *arg) {
-#if defined(VM_PERF2) || defined(VM_GAP_LOG)
-    // Observe the four statuses together on each DSP callback. This is
-    // separate from the old staggered scan, and calls no ndsp APIs here.
-    static bool was_dry;
-    bool dry = true;
-    for (int i = 0; i < NUM_WAVEBUFS; ++i) {
-        u8 state = s_wavebufs[i].status;
-        if (state == NDSP_WBUF_PLAYING || state == NDSP_WBUF_QUEUED) dry = false;
-    }
+#ifndef __ANDROID__
+    if (!s_quit) {
+        audio_queue_sample(&s_queue_meter, s_wavebufs, NUM_WAVEBUFS);
 #ifdef VM_GAP_LOG
-    gap_callback(dry, dry && !was_dry);
-#else
-    if (dry) {
-        __atomic_fetch_add(&perf_dry_frames, 1, __ATOMIC_RELAXED);
-        if (!was_dry) __atomic_fetch_add(&perf_dry_edges, 1, __ATOMIC_RELAXED);
-    }
+        gap_callback(!s_queue_meter.ready);
+#elif defined(VM_PERF2)
+        if (!s_queue_meter.ready) __atomic_fetch_add(&perf_dry_frames, 1, __ATOMIC_RELAXED);
 #endif
-    was_dry = dry;
+    }
 #endif
     {
         const uint32_t us = us_since(&s_last_cb);
@@ -294,7 +289,7 @@ static void audio_thread(void *arg) {
             s_diag.wakes++;
             if (us > s_diag.wake_gap_us) s_diag.wake_gap_us = us;
         }
-        int queued = 0, filled = 0;
+        int filled = 0;
         const uint64_t tfill = svcGetSystemTick();
 #if defined(VM_PERF2) || defined(VM_GAP_LOG)
         unsigned ready = 0;
@@ -315,8 +310,6 @@ static void audio_thread(void *arg) {
             if (st == NDSP_WBUF_FREE || st == NDSP_WBUF_DONE) {
                 fill_wavebuf(&s_wavebufs[i]);
                 filled++;
-            } else {
-                queued++;
             }
         }
         s_diag.filled[filled < 4 ? filled : 4]++;
@@ -336,13 +329,20 @@ static void audio_thread(void *arg) {
         if (played > (u32)s_frames_per_wavebuf) played = (u32)s_frames_per_wavebuf / 2;
         // (+ a block: the engine renders one ahead of what it hands back)
         seq_set_latency((ahead > played ? (int)(ahead - played) : 0) + engine_block_frames());
-        // If nothing was still queued, the DSP had drained completely: an
-        // audible gap. Count it so the UI can show it.
-        if (queued == 0 && s_stats.blocks > NUM_WAVEBUFS * BLOCKS_PER_WAVEBUF) {
+        // The four refills can span multiple DSP frames. Keep the old
+        // heuristic for comparison only on 3DS. Android uses a different
+        // buffer lifecycle, including held buffers in the AAudio shim.
+#if defined(__ANDROID__) || defined(VM_GAP_LOG)
+        if (filled == NUM_WAVEBUFS && s_stats.blocks > NUM_WAVEBUFS * BLOCKS_PER_WAVEBUF) {
+#ifdef VM_GAP_LOG
+            if (gap_playing) ++gap_current.legacy;
+#else
             LightLock_Lock(&s_stats_lock);
             s_stats.late++;
             LightLock_Unlock(&s_stats_lock);
+#endif
         }
+#endif
         LightEvent_Wait(&s_event);
     }
 #ifdef VM_GAP_LOG
@@ -399,13 +399,16 @@ bool audio_out_init(void) {
         s_wavebufs[i].nsamples = (u32)s_frames_per_wavebuf;
     }
 
+    s_quit = false;
+#ifndef __ANDROID__
+    s_queue_meter = (AudioQueueMeter){0};
+#endif
     ndspSetCallback(ndsp_callback, NULL);
 
     // Audio outranks the UI on the app core (lower number = higher priority),
     // so drawing can never starve the synth.
     s32 prio = 0x30;
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
-    s_quit = false;
     s_thread = threadCreate(audio_thread, NULL, AUDIO_STACK_SIZE, prio - 1, -2, false);
     if (!s_thread) {
         strcpy(s_audio_error, "Audio thread failed to start");
@@ -438,6 +441,9 @@ AudioStats audio_out_stats(void) {
     LightLock_Lock(&s_stats_lock);
     AudioStats s = s_stats;
     LightLock_Unlock(&s_stats_lock);
+#ifndef __ANDROID__
+    s.late = audio_queue_gaps(&s_queue_meter);
+#endif
     return s;
 }
 

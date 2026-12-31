@@ -1,5 +1,5 @@
-// Vibe Perf only. One writer (audio thread) except for the two
-// atomic counters updated by the DSP callback. Never print or allocate here.
+// Vibe Perf only. One writer (audio thread) except for the atomic
+// counter updated by the DSP callback. Never print or allocate here.
 #pragma once
 #include <stdint.h>
 typedef struct {
@@ -10,4 +10,4 @@ typedef struct {
     uint32_t queued;  // AMY delta count before playback, including future events
 } PerfTiming;
 extern PerfTiming perf_timing;
-extern uint32_t perf_dry_edges, perf_dry_frames;
+extern uint32_t perf_dry_frames;

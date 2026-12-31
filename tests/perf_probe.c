@@ -194,10 +194,10 @@ static bool configure(const Case *c) {
 static int remaining;
 PerfTiming perf_timing;
 static PerfTiming timing;
-uint32_t perf_dry_edges, perf_dry_frames;
+uint32_t perf_dry_frames;
 static uint32_t edges, dry_frames;
 static uint64_t measure_start, measure_end;
-static uint32_t ticks[COUNT], stalls, gaps;
+static uint32_t ticks[COUNT], stalls;
 static EnginePerf result;
 static AudioDiag diag;
 static float peak;
@@ -245,14 +245,13 @@ void perf_block_done(uint32_t elapsed) {
     if (!n) { note_flags = starts = 0; pitched = false; return; }
     if (n == COUNT + 1) {
         stalls = engine_perf().stalls;
-        gaps = audio_out_stats().late;
         audio_out_diag();
         peak = 0;
         perf_timing = (PerfTiming){0};
         previous = (PerfTiming){0};
         memset(groups, 0, sizeof(groups));
         memset(attacks, 0, sizeof(attacks));
-        edges = __atomic_load_n(&perf_dry_edges, __ATOMIC_RELAXED);
+        edges = audio_out_stats().late;
         dry_frames = __atomic_load_n(&perf_dry_frames, __ATOMIC_RELAXED);
         measure_start = svcGetSystemTick();
     } else if (n <= COUNT) {
@@ -269,11 +268,10 @@ void perf_block_done(uint32_t elapsed) {
     if (n == 1) {
         measure_end = svcGetSystemTick();
         timing = perf_timing;
-        edges = __atomic_load_n(&perf_dry_edges, __ATOMIC_RELAXED) - edges;
+        edges = audio_out_stats().late - edges;
         dry_frames = __atomic_load_n(&perf_dry_frames, __ATOMIC_RELAXED) - dry_frames;
         result = engine_perf();
         stalls = result.stalls - stalls;
-        gaps = audio_out_stats().late - gaps;
         diag = audio_out_diag();
         // Stop even if a saturated audio thread is starving the display.
         seq_toggle_play();
@@ -364,12 +362,12 @@ static const char *run(FILE *out, const char *path_for_display) {
         double hook = -1;
 #ifdef __3DS__
         hook = p.w_hook * budget;
-        late = (int)gaps;
+        late = (int)diag.filled[4];  // legacy dsp_gaps for the four-buffer benchmark
         cb = (int)diag.callback_gap_us;
         wake = (int)diag.wake_gap_us;
 #endif
         printf("%5.1f%%  %4lu over", p.w_total * 100, (unsigned long)p.w_over);
-        if (late >= 0) printf(" %3d gaps", late);
+        if (late >= 0) printf(" %3u gaps", (unsigned)edges);
         printf("\n");
         fprintf(out, "7,%s,%s,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%lu,%d,%lu,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.5f,%d,%d,",
             PLATFORM, cases[k].name, engine_sample_rate(), engine_block_frames(), engine_core1_limit(),

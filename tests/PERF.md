@@ -26,7 +26,8 @@ In an isolated single-core Azahar replay of 2,200 blocks, V8 reduced mean
 synth rendering time by 10.3% and total measured time by 7.3% relative to V7.
 All 1,126,400 bytes of stereo PCM matched. A separate automated app run
 covered stop, restart and exit during playback. Its 2,815 blocks had no late
-blocks, silent blocks or empty queues. **Hardware playback remains unverified.**
+blocks, silent blocks or empty queues. The [V8 hardware runs](baselines/2026-12-31-3ds-v8/README.md)
+subsequently showed no observed queue starvation even when the old UI count rose.
 The song and captured audio are excluded from the repository.
 
 To reproduce the diagnostic build, start in a fresh checkout of `d22f36b`
@@ -40,6 +41,16 @@ make -j8 APP_TITLE="Vibe Machine V8 Test" EXTRA="-DVM_GAP_LOG -include ../test-d
 
 The deployed 3DSX has SHA-256 `e291de5be4cbf3e8edfac2802e2b2dcfdcb67abce521ff19b5b74ca42298104f`.
 AMY embeds source paths, so different build directories can change the hash.
+
+### Checking the corrected counter
+
+V9 uses the same DSP queue transition for the 3DS display and the playable
+log. Repeat the V8 procedure with the V9 test folder and build title.
+`gaps_total` is the running top-screen count including time outside playback.
+`dry_edges` counts transitions in each playback window. `legacy_refills`
+counts passes that replaced all four buffers while playing. It can rise
+even if the DSP always had audio ready. The standalone V7 benchmark keeps
+that last measurement in its historical `dsp_gaps` column.
 
 ## Vibe Perf V7 benchmark
 

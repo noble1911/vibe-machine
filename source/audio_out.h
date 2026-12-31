@@ -11,7 +11,7 @@ typedef struct {
     float load_peak;  // worst block in the last second
     float level;      // smoothed output peak (0..1)
     uint32_t blocks;  // blocks rendered since start
-    uint32_t late;    // times the DSP ran dry before we refilled it
+    uint32_t late;    // 3DS: transitions to an empty queue seen by the DSP callback
 } AudioStats;
 
 // The app can keep running silently if audio startup fails.
@@ -24,7 +24,7 @@ AudioStats audio_out_stats(void);
 // The audio thread's schedule since the last call (for the perf log):
 // how often the DSP's frame callback came and the longest wait between
 // two; how often the thread woke and the longest wait; how many buffers it
-// found empty each time (filled[4]: all of them, a gap); the longest it
+// refilled per pass (filled[4]: four or more, possibly across DSP frames), the longest it
 // spent refilling, and handing a buffer to the DSP.
 typedef struct {
     uint32_t callbacks, callback_gap_us;
