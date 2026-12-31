@@ -26,16 +26,52 @@ static inline void place(float cx, float cy, float ca, float sa, float px, float
     *oy = cy + px * sa + py * ca;
 }
 
+// The radii and centres move, but each detail level reuses the same
+// directions. Keep the last point at TAU for the original seam rounding.
+typedef struct {
+    int n;
+    bool ready;
+    float x[49], y[49];
+} Directions;
+
+static const Directions *directions(Directions *d) {
+    if (!d->ready) {
+        for (int i = 0; i <= d->n; i++) {
+            float a = i * TAU / d->n;
+            d->x[i] = cosf(a);
+            d->y[i] = sinf(a);
+        }
+        d->ready = true;
+    }
+    return d;
+}
+
 // Always a triangle fan: citro2d's own circle/ellipse primitive does not
 // render in Azahar (seen at both large and small radii), so it is never used.
 void sh_circle(float x, float y, float r, u32 c) {
     if (r <= 0.0f) return;
     const float pr = r * s_detail;
-    int segs = pr < 2.5f ? 6 : pr < 6.0f ? 8 : pr < 12.0f ? 12 : pr < 30.0f ? 20 : pr < 60.0f ? 32 : 48;
+    static Directions levels[] = {{.n=6}, {.n=8}, {.n=12}, {.n=20}, {.n=32}, {.n=48}};
+    const int level = pr < 2.5f ? 0 : pr < 6.0f ? 1 : pr < 12.0f ? 2 : pr < 30.0f ? 3 : pr < 60.0f ? 4 : 5;
+    const Directions *d = directions(&levels[level]);
+#ifdef __3DS__
+    // Use the first rim point for convex dots and caps, saving two
+    // triangles per circle without changing the silhouette.
+    if (level <= 2) {
+        float ax = x + r;
+        float px = x + d->x[1] * r, py = y + d->y[1] * r;
+        for (int i = 2; i < d->n; ++i) {
+            float nx = x + d->x[i] * r, ny = y + d->y[i] * r;
+            C2D_DrawTriangle(ax, y, c, px, py, c, nx, ny, c, Z);
+            px = nx;
+            py = ny;
+        }
+        return;
+    }
+#endif
     float px = x + r, py = y;
-    for (int i = 1; i <= segs; i++) {
-        float a = i * TAU / segs;
-        float nx = x + cosf(a) * r, ny = y + sinf(a) * r;
+    for (int i = 1; i <= d->n; i++) {
+        float nx = x + d->x[i] * r, ny = y + d->y[i] * r;
         C2D_DrawTriangle(x, y, c, px, py, c, nx, ny, c, Z);
         px = nx;
         py = ny;
@@ -44,14 +80,16 @@ void sh_circle(float x, float y, float r, u32 c) {
 
 void sh_ring(float x, float y, float r, float thick, u32 c) {
     const float pr = r * s_detail;
-    const int segs = pr < 12.0f ? 14 : pr < 60.0f ? 24 : 40;
+    static Directions levels[] = {{.n=14}, {.n=24}, {.n=40}};
+    const Directions *d = directions(&levels[pr < 12.0f ? 0 : pr < 60.0f ? 1 : 2]);
     float ri = r - thick;
     if (ri < 0.0f) ri = 0.0f;
-    for (int i = 0; i < segs; i++) {
-        float a0 = i * TAU / segs, a1 = (i + 1) * TAU / segs;
-        float c0 = cosf(a0), s0 = sinf(a0), c1 = cosf(a1), s1 = sinf(a1);
-        sh_quad(x + c0 * r, y + s0 * r, x + c1 * r, y + s1 * r, x + c1 * ri, y + s1 * ri, x + c0 * ri, y + s0 * ri,
-                c);
+    float ox = x + r, oy = y, ix = x + ri, iy = y;
+    for (int i = 1; i <= d->n; i++) {
+        float nx = x + d->x[i] * r, ny = y + d->y[i] * r;
+        float mx = x + d->x[i] * ri, my = y + d->y[i] * ri;
+        sh_quad(ox, oy, nx, ny, mx, my, ix, iy, c);
+        ox = nx; oy = ny; ix = mx; iy = my;
     }
 }
 
@@ -103,11 +141,10 @@ static int tri_span(const float px[3], const float py[3], float y, float *xl, fl
     for (int i = 0; i < 3; i++) {
         int j = (i + 1) % 3;
         float y0 = py[i], y1 = py[j];
-        if (y0 == y1) continue;
-        if (y < fminf(y0, y1) || y > fmaxf(y0, y1)) continue;
+        if (y0 == y1 || (y < y0 && y < y1) || (y > y0 && y > y1)) continue;
         float x = px[i] + (y - y0) / (y1 - y0) * (px[j] - px[i]);
-        lo = fminf(lo, x);
-        hi = fmaxf(hi, x);
+        if (lo > x) lo = x;
+        if (hi < x) hi = x;
         hits++;
     }
     *xl = lo;
@@ -120,29 +157,29 @@ void sh_tri_striped(float x, float y, float r, float angle, float spacing, float
     tri_points(x, y, r, angle, px, py);
     float top = fminf(py[0], fminf(py[1], py[2])), bot = fmaxf(py[0], fmaxf(py[1], py[2]));
     for (float y0 = top + 0.01f; y0 < bot; y0 += spacing) {
-        float y1 = fminf(y0 + stripe, bot - 0.01f);
+        float y1 = y0 + stripe;
+        if (y1 > bot - 0.01f) y1 = bot - 0.01f;
         float l0, r0, l1, r1;
         if (y1 <= y0) break;
         if (tri_span(px, py, y0, &l0, &r0) && tri_span(px, py, y1, &l1, &r1)) sh_quad(l0, y0, r0, y0, r1, y1, l1, y1, c);
     }
 }
 
-static int inside(const float px[3], const float py[3], float x, float y) {
-    float d0 = (px[1] - px[0]) * (y - py[0]) - (py[1] - py[0]) * (x - px[0]);
-    float d1 = (px[2] - px[1]) * (y - py[1]) - (py[2] - py[1]) * (x - px[1]);
-    float d2 = (px[0] - px[2]) * (y - py[2]) - (py[0] - py[2]) * (x - px[2]);
-    int neg = (d0 < 0) || (d1 < 0) || (d2 < 0), pos = (d0 > 0) || (d1 > 0) || (d2 > 0);
-    return !(neg && pos);
-}
-
 void sh_tri_dotted(float x, float y, float r, float angle, float spacing, float dot, u32 c) {
     float px[3], py[3];
     tri_points(x, y, r, angle, px, py);
+    // tri_points always winds in the positive direction. Reuse the
+    // vertical part of each edge test across a whole row of dots.
+    const float dy0 = py[1] - py[0], dy1 = py[2] - py[1], dy2 = py[0] - py[2];
     int row = 0;
     for (float gy = y - r; gy <= y + r; gy += spacing, row++) {
         float off = (row & 1) ? spacing * 0.5f : 0.0f;  // halftone offset rows
+        const float a = (px[1] - px[0]) * (gy - py[0]);
+        const float b = (px[2] - px[1]) * (gy - py[1]);
+        const float d = (px[0] - px[2]) * (gy - py[2]);
         for (float gx = x - r + off; gx <= x + r; gx += spacing)
-            if (inside(px, py, gx, gy)) sh_circle(gx, gy, dot, c);
+            if (a >= dy0 * (gx - px[0]) && b >= dy1 * (gx - px[1]) && d >= dy2 * (gx - px[2]))
+                sh_circle(gx, gy, dot, c);
     }
 }
 
@@ -152,14 +189,37 @@ static void polyline(const float *xs, const float *ys, int n, float thick, u32 c
         for (int i = 0; i < n; i++) sh_circle(xs[i], ys[i], thick * 0.5f, c);
 }
 
-void sh_squiggle(float x, float y, float len, float amp, float angle, float thick, float phase, u32 c) {
-    enum { N = 13 };
-    float xs[N], ys[N], ca = cosf(angle), sa = sinf(angle);
-    for (int i = 0; i < N; i++) {
-        float t = (float)i / (N - 1);
-        place(x, y, ca, sa, (t - 0.5f) * len, sinf(phase + t * TAU * 1.25f) * amp, &xs[i], &ys[i]);
+enum { WAVE_POINTS = 13 };
+
+static const float *squiggle_wave(float phase, float scratch[WAVE_POINTS]) {
+    // Motifs use 64 fixed phases. Reuse the same curve for the face,
+    // shadow and both eyes. UI animations can still use any phase.
+    static float curves[64][WAVE_POINTS];
+    static bool ready[64];
+    float *wave = scratch;
+    if (phase >= 0.0f && phase < 6.4f) {
+        const int index = (int)(phase * 10.0f + 0.5f);
+        if (index < 64 && phase == index * 0.1f) {
+            if (ready[index]) return curves[index];
+            wave = curves[index];
+            ready[index] = true;
+        }
     }
-    polyline(xs, ys, N, thick, c);
+    for (int i = 0; i < WAVE_POINTS; i++) {
+        float t = (float)i / (WAVE_POINTS - 1);
+        wave[i] = sinf(phase + t * TAU * 1.25f);
+    }
+    return wave;
+}
+
+void sh_squiggle(float x, float y, float len, float amp, float angle, float thick, float phase, u32 c) {
+    float xs[WAVE_POINTS], ys[WAVE_POINTS], scratch[WAVE_POINTS], ca = cosf(angle), sa = sinf(angle);
+    const float *wave = squiggle_wave(phase, scratch);
+    for (int i = 0; i < WAVE_POINTS; i++) {
+        float t = (float)i / (WAVE_POINTS - 1);
+        place(x, y, ca, sa, (t - 0.5f) * len, wave[i] * amp, &xs[i], &ys[i]);
+    }
+    polyline(xs, ys, WAVE_POINTS, thick, c);
 }
 
 void sh_zigzag(float x, float y, float len, float amp, float angle, float thick, int teeth, u32 c) {
@@ -187,12 +247,14 @@ void sh_bolt(float x, float y, float size, float angle, u32 c) {
 
 void sh_blob(float x, float y, float r, uint32_t seed, u32 c) {
     enum { N = 9 };
+    static Directions blob = {.n=N};
+    const Directions *d = directions(&blob);
     Rng rng = {seed | 1u};
     float xs[N], ys[N];
     for (int i = 0; i < N; i++) {
-        float a = i * TAU / N, rr = r * rng_range(&rng, 0.7f, 1.15f);
-        xs[i] = x + cosf(a) * rr;
-        ys[i] = y + sinf(a) * rr * 0.8f;
+        float rr = r * rng_range(&rng, 0.7f, 1.15f);
+        xs[i] = x + d->x[i] * rr;
+        ys[i] = y + d->y[i] * rr * 0.8f;
     }
     for (int i = 0; i < N; i++) {
         int j = (i + 1) % N;

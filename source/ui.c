@@ -5,11 +5,22 @@
 #include <stdarg.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "sounds.h"
 #include "ui_style.h"
 
 static C2D_TextBuf s_text;
+#ifdef __3DS__
+// Layout only depends on the string and the system font. Position,
+// alignment, scale and theme colours are still applied at draw time.
+enum { LABEL_SLOTS = 128, LABEL_GLYPHS = 1024 };
+static C2D_TextBuf s_labels;
+static struct {
+    char text[128];
+    C2D_Text layout;
+} s_label[LABEL_SLOTS];
+#endif
 static int s_theme;
 static float s_bump;
 
@@ -24,11 +35,22 @@ void ui_bottom_update(const AppState *app);
 
 void ui_init(void) {
     s_text = C2D_TextBufNew(4096);
+#ifdef __3DS__
+    s_labels = C2D_TextBufNew(LABEL_GLYPHS);
+    memset(s_label, 0, sizeof(s_label));
+#endif
     ui_top_init();
     ui_set_theme(0);
 }
 
-void ui_exit(void) { C2D_TextBufDelete(s_text); }
+void ui_exit(void) {
+#ifdef __3DS__
+    ui_mix_cache_exit();
+    if (s_labels) C2D_TextBufDelete(s_labels);
+    s_labels = NULL;
+#endif
+    C2D_TextBufDelete(s_text);
+}
 
 void ui_set_theme(int index) {
     int n = theme_count();
@@ -71,11 +93,37 @@ uint32_t ink_on(const Theme *t, uint32_t face_rgb) {
     return rgb_luma(t->ink) < 0.45f ? t->ink : 0x111111;
 }
 
-static void draw_string(float x, float y, float scale, u32 color, u32 flags, const char *s) {
-    C2D_Text t;
-    C2D_TextParse(&t, s_text, s);
-    C2D_TextOptimize(&t);
-    C2D_DrawText(&t, C2D_WithColor | flags, x, y, 0.5f, scale, scale, color);
+static C2D_Text *label_layout(C2D_Text *temp, const char *s) {
+#ifdef __3DS__
+    const size_t n = strlen(s);
+    if (s_labels && n && n < sizeof(s_label[0].text)) {
+        unsigned hash = 0;
+        for (size_t i = 0; i < n; ++i) hash = hash * 31u + (unsigned char)s[i];
+        const unsigned slot = hash % LABEL_SLOTS;
+        if (strcmp(s_label[slot].text, s) == 0) return &s_label[slot].layout;
+        // C2D_DrawText has already submitted the previous labels' vertices.
+        // A UTF-8 string uses at most one glyph per byte.
+        if (C2D_TextBufGetNumGlyphs(s_labels) + n > LABEL_GLYPHS) {
+            C2D_TextBufClear(s_labels);
+            for (int i = 0; i < LABEL_SLOTS; ++i) s_label[i].text[0] = 0;
+        }
+        memcpy(s_label[slot].text, s, n + 1);
+        C2D_Text *layout = &s_label[slot].layout;
+        C2D_TextParse(layout, s_labels, s);
+        C2D_TextOptimize(layout);
+        return layout;
+    }
+#endif
+    C2D_TextParse(temp, s_text, s);
+    C2D_TextOptimize(temp);
+    return temp;
+}
+
+static void draw_string(float x, float y, float scale, u32 color, u32 flags, const char *s, const u32 *shadow) {
+    C2D_Text temp;
+    const C2D_Text *t = label_layout(&temp, s);
+    if (shadow) C2D_DrawText(t, C2D_WithColor | flags, x + 1.5f, y + 1.5f, 0.5f, scale, scale, *shadow);
+    C2D_DrawText(t, C2D_WithColor | flags, x, y, 0.5f, scale, scale, color);
 }
 
 void ui_text(float x, float y, float scale, u32 color, u32 flags, const char *fmt, ...) {
@@ -84,7 +132,7 @@ void ui_text(float x, float y, float scale, u32 color, u32 flags, const char *fm
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    draw_string(x, y, scale, color, flags, buf);
+    draw_string(x, y, scale, color, flags, buf, NULL);
 }
 
 void ui_text_fx(float x, float y, float scale, u32 color, u32 shadow, u32 flags, const char *fmt, ...) {
@@ -93,8 +141,7 @@ void ui_text_fx(float x, float y, float scale, u32 color, u32 shadow, u32 flags,
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    draw_string(x + 1.5f, y + 1.5f, scale, shadow, flags, buf);
-    draw_string(x, y, scale, color, flags, buf);
+    draw_string(x, y, scale, color, flags, buf, &shadow);
 }
 
 // ------------------------------------------------------------ hit tests ----
@@ -157,9 +204,9 @@ SeqButton ui_hit_seq_button(int x, int y) {
     return SEQ_BTN_NONE;
 }
 
-bool ui_hit_seq_cell(int x, int y, int cells, int *step, int *row) {
+bool ui_hit_seq_cell(const AppState *app, int x, int y, int cells, int *step, int *row) {
     if (x < SEQ_GRID_X || x >= SEQ_GRID_X + SEQ_STEPS * SEQ_CELL_W) return false;
-    int s = (x - SEQ_GRID_X) / SEQ_CELL_W;
+    int s = (x - SEQ_GRID_X) * visible_cells(app, SEQ_STEPS) / (SEQ_STEPS * SEQ_CELL_W);
     if (y >= SEQ_SYNTH_Y - 2 && y < SEQ_SYNTH_Y + SEQ_SYNTH_H + 1) {
         *step = s;
         *row = 0;
@@ -171,7 +218,7 @@ bool ui_hit_seq_cell(int x, int y, int cells, int *step, int *row) {
         return true;
     }
     if (y >= SEQ_DRUM_Y && y < SEQ_DRUM_Y + SEQ_LANES * SEQ_DRUM_PITCH) {
-        *step = (x - SEQ_GRID_X) * cells / (SEQ_STEPS * SEQ_CELL_W);
+        *step = (x - SEQ_GRID_X) * visible_cells(app, cells) / (SEQ_STEPS * SEQ_CELL_W);
         *row = 1 + (y - SEQ_DRUM_Y) / SEQ_DRUM_PITCH;
         return true;
     }

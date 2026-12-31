@@ -63,9 +63,15 @@ AMY_CFILES	:=	amy.c algorithms.c api.c amy_midi.c custom.c cv_trigger.c \
 			delay.c envelope.c examples.c filters.c instrument.c \
 			interp_partials.c log2_exp2.c midi_mappings.c note_output.c \
 			oscillators.c parse.c patches.c pcm.c sequencer.c transfer.c
-# 32728 Hz: the 3DS DSP's own output rate (rendering 44.1 kHz only for the
-# DSP to resample it down cost a quarter more CPU for nothing you can hear).
-AMY_DEFINES	:=	-DAMY_NO_MINIAUDIO -DAMY_WAVETABLE -DBLOCK_SIZE_BITS=7 -DVM_AMY_DUALCORE -DVM_AMY_SAMPLE_RATE=32728 \
+# The 3DS release renders three blocks in the same playback time as
+# four native-rate blocks. Use STUDIO_LIVE=0 for the old profile.
+STUDIO_LIVE ?= 1
+ifeq ($(STUDIO_LIVE),1)
+RENDER_FLAGS := -DVM_STUDIO_LIVE -DVM_AMY_SAMPLE_RATE=24546 -DBLOCKS_PER_WAVEBUF=3
+else
+RENDER_FLAGS := -DVM_AMY_SAMPLE_RATE=32728
+endif
+AMY_DEFINES	:=	-DAMY_NO_MINIAUDIO -DAMY_WAVETABLE -DBLOCK_SIZE_BITS=7 -DVM_AMY_DUALCORE $(RENDER_FLAGS) \
 		-DGAMMA9001  # all of AMY's drum kits (their samples: romfs/drums.bin, tools/make-drums.sh)
 
 #---------------------------------------------------------------------------------
@@ -270,7 +276,7 @@ $(OFILES_SOURCES) : $(HFILES)
 # quiet (it is vendored code; warnings there are not ours to fix here).
 $(AMY_CFILES:.c=.o) : CFLAGS += -O3 -w
 # The audio thread's own per-sample loops (mixer hook, PUNCH, FX, tape) too.
-mixer.o punch.o fx.o tape.o audio_out.o : CFLAGS += -O3
+mixer.o punch.o fx.o tape.o audio_out.o crewplay.o crewmorph.o : CFLAGS += -O3
 
 $(OUTPUT).elf	:	$(OFILES)
 

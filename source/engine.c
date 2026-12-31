@@ -8,6 +8,9 @@
 #include <3ds.h>
 
 #include "amy.h"
+#if defined(__3DS__) || defined(VM_PERF)
+#include "amy_bank_note.h"
+#endif
 #include "amy_split.h"
 #include "mixer.h"
 #include "shots.h"
@@ -64,6 +67,10 @@ static float s_cost0, s_cost1;  // smoothed ticks per sounding oscillator on eac
 static float s_fixed0;          // smoothed ticks of core 0's other work per block (mixdown + PUNCH / FX / tape)
 static uint32_t s_fill_ticks, s_engine_ticks;  // the last block's mixdown, and all of engine_render_block
 static EnginePerf s_perf;
+#ifdef VM_CREW_HANDHELD
+static float s_live_load;       // shorter window than the performance display
+static int s_worker_cooldown;
+#endif
 static struct {
     uint32_t blocks, over;
     float weight, weight_max, core0, core1, core1_max, total, hook, fill;
@@ -345,6 +352,15 @@ static void drum_hit(int note, float velocity) {
     const int lane = drum_lane_of_note(note);
     if (lane < 0) return;
     amy_enter();
+#if defined(__3DS__) || defined(VM_PERF)
+    if (s_audio_inside) {
+        if (lane == DRUM_LANE_HAT)
+            vm_note_submit(vm_note_begin(DRUM_SYNTH0 + DRUM_LANE_OPEN, AMY_UNSET_FLOAT, 0.0f));
+        vm_note_submit(vm_note_begin(DRUM_SYNTH0 + lane, s_lane_note[lane], velocity * s_lane_gain[lane]));
+        amy_leave();
+        return;
+    }
+#endif
     if (lane == DRUM_LANE_HAT) {  // the closed hat chokes the open one
         amy_event c = amy_default_event();
         c.synth = (uint8_t)(DRUM_SYNTH0 + DRUM_LANE_OPEN);
@@ -466,6 +482,17 @@ static void part_note(int synth, int note, float velocity) {
             break;
         }
     if (action != LEGATO_SKIP) {
+#if defined(__3DS__) || defined(VM_PERF)
+        const int part = synth - part_synth(0);
+        if (s_audio_inside && action == LEGATO_NORMAL && part >= 0 && part < PARTS &&
+            (s_part_sampler[part] || sound_get(s_part_sound[part])->kind == SOUND_BANK)) {
+            amy_event *e = vm_note_begin((uint8_t)synth, note, velocity);
+            if (s_part_sampler[part]) sampler_note(e, synth, note);
+            vm_note_submit(e);
+            amy_leave();
+            return;
+        }
+#endif
         amy_event e = amy_default_event();
         e.synth = (uint8_t)synth;
         sampler_note(&e, synth, note);
@@ -750,9 +777,7 @@ void engine_pitch_bend(float semitones) {
 
 void engine_set_macro(int part, int sound, int m, float value) {
     if (sound == sound_crew_index()) {  // its PAD
-        amy_enter();
         crewplay_pad(part, m, value);
-        amy_leave();
         return;
     }
     char msg[128];
@@ -849,17 +874,15 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
             s_worker_rest_len = WORKER_REST_MIN;
         }
         balance_cores(s_r0_ticks, s_oscs0, s_core1_ticks, s_oscs1);
-    } else {
-        amy_render(AMY_OSCS, AMY_OSCS, 1);  // core 1 rendered nothing: clear its buffers
     }
-    {
-        const float w = (float)(svcGetSystemTick() - t_wait);
-        if (w > s_perf.wait_max) s_perf.wait_max = w;
-    }
+    const float wait_ticks = (float)(svcGetSystemTick() - t_wait);
+    if (wait_ticks > s_perf.wait_max) s_perf.wait_max = wait_ticks;
 #ifdef VM_PERF2
     const uint64_t merged_start = svcGetSystemTick();
 #endif
-    vm_amy_merge_cores();
+    // A worker render clears its buffers on entry. Between jobs leave
+    // them alone, and never mix the previous job's data a second time.
+    if (s_in_flight) vm_amy_merge_cores();
 #ifdef VM_PERF2
     const uint64_t merged = svcGetSystemTick();
     perf_timing.merge += merged - merged_start;
@@ -888,31 +911,51 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
         if (w > s_perf.park_max) s_perf.park_max = w;
     }
     s_audio_inside = true;
+#ifdef VM_PERF2
+    const uint64_t dispatch_start = svcGetSystemTick();
+#endif
     if (safe_point) safe_point();
     dx7_bright_tick();
     s_audio_inside = false;
+#ifdef VM_PERF2
+    perf_timing.queued = amy_global.delta_qsize;
+    const uint64_t apply_start = svcGetSystemTick();
+#endif
     amy_execute_deltas();
 
     // 3. Core 1's share of the next block.
 #ifdef VM_PERF2
     const uint64_t split_start = svcGetSystemTick();
     perf_timing.events += split_start - merged;
+    perf_timing.dispatch += apply_start - dispatch_start;
+    perf_timing.apply += split_start - apply_start;
 #endif
     int oscs0 = 0, oscs1 = 0;
     const bool worker = s_worker && s_core1_limit > 0 && (s_worker_rest == 0 || --s_worker_rest == 0);
-    amy_split_point_n(0.0f, &oscs0, &oscs1);  // (the count: how much there is to render)
+    const int weight = amy_split_total();
     float share = s_core1_share;
+    const float block_ticks = (float)AMY_BLOCK_SIZE / AMY_SAMPLE_RATE * SYSCLOCK_ARM11;
+    float allowance = CORE1_BUDGET;
+#ifdef VM_CREW_HANDHELD
+    // Live voices and the UI both run on core 0. While playing a custom
+    // instrument let the worker take more bank voices within the existing
+    // APT limit. Back off for half a second after a slow handoff under load.
+    if (s_worker_cooldown) --s_worker_cooldown;
+    if (s_in_flight && s_live_load > 0.70f && wait_ticks > 0.12f * block_ticks)
+        s_worker_cooldown = 128;
+    if (s_worker_core1 && worker && weight && !s_worker_cooldown && crewplay_voiced())
+        allowance = 0.86f;
+#endif
     {   // Never hand core 1 more than fits its allowance (with room to
         // spare): a thread that overruns it is held up by the system, and
         // the whole block waits. By this block's own load, at once.
-        const float block_ticks = (float)AMY_BLOCK_SIZE / AMY_SAMPLE_RATE * SYSCLOCK_ARM11;
-        const float budget = CORE1_BUDGET * (float)s_core1_limit / 100.0f * block_ticks;
+        const float budget = allowance * (float)s_core1_limit / 100.0f * block_ticks;
         const float cost = s_cost1 > 0.0f ? s_cost1 : block_ticks * 0.04f;  // (until it's measured: a cautious guess)
-        const int n = oscs0 + oscs1;
-        if (n > 0 && share * n * cost > budget) share = budget / (n * cost);
+        if (weight > 0 && share * weight * cost > budget) share = budget / (weight * cost);
     }
     s_perf.share_used += (share - s_perf.share_used) * PERF_K;
-    const uint16_t split = worker && share > 0.02f ? amy_split_point_n(share, &oscs0, &oscs1) : AMY_OSCS;
+    const uint16_t split = amy_split_with_total(worker && share > 0.02f ? share : 0,
+                                                weight, &oscs0, &oscs1);
     s_in_flight = split < AMY_OSCS;
     if (s_in_flight) {
         s_split = split;
@@ -926,8 +969,17 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
     const uint64_t tf = svcGetSystemTick();
 #ifdef VM_PERF2
     perf_timing.split += tf - split_start;
+    perf_timing.weight0 = oscs0;
+    perf_timing.weight1 = oscs1;
+#endif
+#ifdef VM_CREW_HANDHELD
+    _Static_assert(AMY_BLOCK_SIZE == 128, "Check custom synth scratch space and block timing");
+    crewplay_budget(s_live_load);
 #endif
     for (int k = 0; k < PARTS; k++) crewplay_mix(k, fbl[0][k], AMY_BLOCK_SIZE, AMY_NCHANS, AMY_SAMPLE_RATE);  // (ahead of their strips' TONE)
+#ifdef VM_GAP_LOG
+    gap_crew_time((uint32_t)(svcGetSystemTick() - tf), s_in_flight && allowance > CORE1_BUDGET);
+#endif
     const int16_t *block = amy_fill_buffer();
     s_fill_ticks = (uint32_t)(svcGetSystemTick() - tf);
     s_win.hook += (float)mixer_hook_ticks();
@@ -938,6 +990,7 @@ const int16_t *engine_render_block(void (*safe_point)(void)) {
     amy_render(0, split, 0);
     s_r0_ticks = (uint32_t)(svcGetSystemTick() - t0);
 #ifdef VM_PERF2
+    perf_timing.mixdown += s_fill_ticks;
     perf_timing.render += s_r0_ticks;
 #endif
     s_rendered = true;
@@ -963,6 +1016,12 @@ void engine_block_done(uint32_t total_ticks) {
     s_perf.post += ((float)post - s_perf.post) * PERF_K;
     {   // this block, into the window
         const float block = (float)AMY_BLOCK_SIZE / AMY_SAMPLE_RATE * SYSCLOCK_ARM11;
+#ifdef VM_CREW_HANDHELD
+        // Respond within the four-buffer queue's runway. Ignore single
+        // long pauses (loading a file, suspending the app) after a few blocks.
+        const float load = (float)total_ticks / block;
+        s_live_load += ((load > 2 ? 2 : load) - s_live_load) * (1.0f / 16);
+#endif
         const float w = (float)(s_oscs0 + s_oscs1), c1 = s_in_flight ? (float)s_core1_ticks : 0.0f;
         const float core0 = (float)s_r0_ticks + (float)s_fill_ticks + (float)post;  // its own work (not the waiting)
         s_win.blocks++;

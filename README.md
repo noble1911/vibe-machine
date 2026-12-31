@@ -22,8 +22,12 @@ scratch, octaves, riser, gate, kills, a dub echo) you can hold or sequence,
 and a 4-track tape recorder that turns any part into audio (tail and all), loops it and
 follows the tempo,
 all on an original 3DS, with stereoscopic 3D visuals that dance to what you
-play. On Android there's also **MY SYNTHS**: wire creatures together into a synth of your own,
-from plain waves to MORPH, which sweeps from one sound to another as it plays.
+play.
+
+**New in v0.6.0 on 3DS** — open [MY SYNTHS](docs/TUTORIAL.md#my-synths-on-3ds)
+from the main menu. Wire a wave into a filter, connect the XY pad and play
+chords while the sequencer runs. Start from one of eleven synths or roll
+the dice. The 3DS and Android versions use the same synth files.
 
 ![Vibe Machine: the sequencer, the song browser, the DX7 patch dots and the PLUCK creature pad, in four of its nine themes](docs/images/hero.png)
 
@@ -51,7 +55,8 @@ at a time, from the keys to the mixdown (also the app playing itself, with
 |---|---|
 | ![SOUND page](docs/images/sound.png) | **SOUND**: tone, echo, reverb and volume; the song's **key** (any root, major, minor, modes, pentatonics, blues); the **arpeggiator** (up, down, up-down, random; 1/8 to 1/32; 1–2 octaves; records into patterns); the SONGS browser, and the **main menu**: continue, new or load a song, play back your mixes, and the options (nine colour themes, metronome, count-in). |
 | ![SEQ page](docs/images/seq.png) | **SEQ**: a 16-step sequencer with a synth row, accents and eight drum lanes, plus a **piano roll** for melodies, chords and long notes, and lanes for the SHOTS. Eight pattern slots (A–H) of 1, 2 or 4 bars each, arranged into a song. Swing, live recording with **quantize** (1/4 to 1/32, triplets, or off; the grid and the roll draw at 1/32 and triplets too), a dice that rolls new grooves, and 144 **ready-made patterns** (drums, basslines, keys and synths in 12 genres, from house, grime and breakbeat to synthwave) that fit the song's key. |
-| ![SYNTH creature pad](docs/images/synth-creature.png) | **SYNTH**: 20 sounds on two pages, each with a googly-eyed mascot. Drag the mascot around the pad to play its two macros. **DRAW** lets you draw the wave itself. **EDIT** opens any sound up: draw its envelope, play its filter and LFO on XY pads, make it MONO with GLIDE, stack unison, brighten a DX7, MUTATE it, store A and B and MORPH between them. **PRESET** saves and loads your sounds. |
+| ![SYNTH creature pad](docs/images/synth-creature.png) | **SYNTH** has 20 built-in choices across two pages. Tap **MINE** on page 2 for your own synths. Drag the mascot around the pad to play its two macros. **DRAW** lets you draw the wave itself. On a built-in sound, use **EDIT** to draw its envelope, play its filter and LFO on XY pads, make it MONO with GLIDE, stack unison, brighten a DX7, MUTATE it, store A and B and MORPH between them. **PRESET** saves and loads your sounds. |
+| ![MY SYNTHS on the 3DS](docs/images/3ds-studio.png) | **MY SYNTHS** lets you wire creatures together with the stylus. Play with the buttons while you edit, drag on the large XY pad and save your patch for another song. |
 | ![SYNTH EDIT, drawing the envelope](docs/images/synth-edit.png) | **EDIT**: drag the envelope's handles; FILT and LFO are XY pads (here the LFO's speed and depth, wobbling the filter); VOICE has MONO, GLIDE, UNISON, BRIGHT, MUTATE and A/B MORPH. |
 | ![SYNTH DRAW](docs/images/synth-draw.png) | **DRAW**: draw one cycle of a wave with the stylus and play it on the keys. It changes while the note sounds. |
 | ![The KIT view](docs/images/kit.png) | **KIT**: seven drum kits (TR-808, TR-909, Linn 9000, MR-12, Tokyo Synthetics, Power, Percussion). Build your own: any of the 155 drum samples (or your own) on any lane, tuned and levelled. The closed hat chokes the open one. |
@@ -170,7 +175,7 @@ live stream too. For the separate on-console audio benchmark, see
 - **Autosave:** whatever you're working on is also saved as you go, and is
   there again next time you start.
 - **Mixdowns** (MIX → MIXDOWN) go in `sdmc:/3ds/vibe-machine/mixes/`:
-  the whole song, stereo, at the 3DS's own 32.7 kHz, as you heard it.
+  the whole song in stereo at 24,546 Hz on 3DS. This leaves more CPU time for live synths. Bright sounds can be softer than in v0.5.3.
 - **Options** (theme, metronome, count-in…) are the app's, not a song's:
   `options.cfg`.
 - **Samples** live in `sdmc:/3ds/vibe-machine/samples/`; copy your own WAVs
@@ -179,8 +184,8 @@ live stream too. For the separate on-console audio benchmark, see
   in the song's folder, and the SHOTS pads theirs as `shot1.wav`…`shot8.wav`.
 - **Sounds** you save from SYNTH → PRESET go in
   `sdmc:/3ds/vibe-machine/presets/` as small `.vmp` files.
-- **Your own synths** (MY SYNTHS, on Android) are in `synths/`, as `.vsy`
-  files. A song keeps its own copy of the ones it plays.
+- **Your own synths** on both platforms are in
+  `synths/` as `.vsy` files. A song keeps its own copy of the ones it plays.
 - The WAVs are ordinary files: copy them off the SD card into any audio
   editor.
 - **On Android** the same folders are in the app's own folder,
@@ -279,7 +284,8 @@ probe on each push ([workflow](.github/workflows/build.yml)). Pushing a
 | `source/mic.c`, `sampler.c`, `samples.c` | Microphone capture; take tidying, START/END, CHOP slices, resampling; the sample library |
 | `source/songs.c`, `storage.c`, `wav.c` | Named songs, the save format, WAV files |
 | `source/shots.c` | The SHOTS pads: a little one-shot player outside AMY, mixed into a strip of its own |
-| `source/crew.c`, `crewstock.c`, `crewplay.c`, `crewmorph.c` | MY SYNTHS (Android, for now): a synth as creatures and wires, the ready-made ones, the player that makes their sound outside AMY, and MORPH's waves |
+| `source/crew.c`, `crewstock.c`, `crewplay.c`, `crewmorph.c` | MY SYNTHS graph, ready-made sounds, player and MORPH waves shared by Android and 3DS |
+| `source/studio.c`, `ui_studio.c`, `crewface.c` | Stylus controls and editor for the two-screen layout, with creature drawing shared with Android. See the [3DS comparison and checks](docs/3DS_PARITY.md). |
 | `source/click.c`, `mixes.c` | The metronome and count-in; playing back your mixes |
 | `source/core.c` | The app's state and everything you can do to it, for both the 3DS and the phone |
 | `source/dice.c` | Weighted random grooves |

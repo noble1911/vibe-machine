@@ -13,16 +13,26 @@
 #include "crewplay.h"
 #include "rng.h"
 
+#ifndef RATE
+#ifdef VM_CREW_HANDHELD
+#define RATE 32728
+#else
 #define RATE 48000
+#endif
+#endif
 #define LEN 128
 
 static int s_fail;
 #define CHECK(ok, ...) do { const bool o_ = (ok); printf("%-4s ", o_ ? "ok" : "FAIL"); printf(__VA_ARGS__); printf("\n"); s_fail += !o_; } while (0)
 
 static float s_out[RATE * 24];
+static int rendered;
 static bool s_bad;
 static float render(float secs) {  // into s_out; returns its rms
-    const int blocks = (int)(secs * RATE / LEN);
+    // Windows below read up to secs * RATE. Round up so the last
+    // partial block never contains samples from a previous test.
+    const int blocks = (int)ceilf(secs * RATE / LEN);
+    rendered = blocks * LEN;
     double e = 0;
     for (int b = 0; b < blocks; b++) {
         int32_t bus[2 * LEN] = {0};
@@ -51,10 +61,14 @@ static void swing(float from, float to, float *lo, float *hi) {
     }
 }
 static double pitch(float from, float to) {
-    int c = 0;
+    int c = 0, first = 0, last = 0;
     const int a = (int)(from * RATE), b = (int)(to * RATE);
-    for (int i = a + 1; i < b; i++) c += s_out[i] >= 0 && s_out[i - 1] < 0;
-    return (double)c * RATE / (b - a);
+    for (int i = a + 1; i < b; i++) {
+        if (s_out[i] < 0 || s_out[i - 1] >= 0) continue;
+        if (!c++) first = i;
+        last = i;
+    }
+    return c < 2 ? 0 : (double)(c - 1) * RATE / (last - first);
 }
 static void use(const Crew *c) {
     crewplay_set(0, NULL);
@@ -161,6 +175,138 @@ static void slow_echo(void) {
     }
     crewplay_tempo(120);
 }
+
+static void release_paths(void) {
+    Crew c;
+    crew_blank(&c);
+    crew_cut(&c, 0);
+    const int env = crew_add(&c, CR_PUFF, 0, 0);
+    const int echo = crew_add(&c, CR_ECHO, 0, 0);
+    c.one[env].knob[PUFF_ATTACK] = c.one[env].knob[PUFF_RELEASE] = 0;
+    c.one[env].knob[PUFF_SUSTAIN] = 1;
+    c.one[echo].lock = 1;
+    c.one[echo].knob[ECHO_TIME] = c.one[echo].knob[ECHO_MIX] = 1;
+    crew_connect(&c, 2, 0, env, 0.7f);
+    crew_connect(&c, env, 0, echo, 0.7f);
+    crew_connect(&c, echo, 0, CREW_SPEAKER, 0.7f);
+    crewplay_tempo(120);
+    play(&c, 60, 0.08f);
+    crewplay_off(0, 60);
+    render(0.86f);
+    CHECK(rms(0.20f, 0.50f) == 0 && rms(0.70f, 0.74f) > 0.01f, "a delayed repeat survives a closed envelope");
+#ifdef VM_CREW_HANDHELD
+    CHECK(!crewplay_voiced(), "a shared echo alone releases the worker budget");
+#endif
+
+    // The same oscillator also reaches a slower envelope directly.
+    const int other = crew_add(&c, CR_PUFF, 0, 0);
+    c.one[other].knob[PUFF_ATTACK] = 0;
+    c.one[other].knob[PUFF_SUSTAIN] = c.one[other].knob[PUFF_RELEASE] = 1;
+    crew_connect(&c, 2, 0, other, 0.7f);
+    crew_connect(&c, other, 0, CREW_SPEAKER, 0.7f);
+    play(&c, 60, 0.08f);
+    crewplay_off(0, 60);
+    render(0.3f);
+    CHECK(rms(0.12f, 0.25f) > 0.01f, "a closed envelope leaves a parallel release audible");
+#ifdef VM_CREW_HANDHELD
+    CHECK(crewplay_voiced(), "parallel releases keep the worker budget");
+#endif
+}
+
+#if defined(VM_STUDIO_LIVE) && defined(VM_GAP_LOG)
+static unsigned voices, held, trimmed;
+void gap_note_crew(int part, const Crew *c, unsigned revision, unsigned n, unsigned down, const float pad[2]) {
+    (void)part; (void)c; (void)revision; (void)pad;
+    voices = n;
+    held = down;
+}
+void gap_crew_reduced(void) {}
+void gap_crew_trimmed(void) { ++trimmed; }
+
+static void overlapping_releases(void) {
+    Crew c;
+    empty(&c);
+    const int wave = crew_add(&c, CR_WAVE, 0, 0), env = crew_add(&c, CR_PUFF, 0, 0);
+    crew_connect(&c, wave, 0, env, 0.6f);
+    crew_connect(&c, env, 0, CREW_SPEAKER, 0.6f);
+    c.one[env].knob[PUFF_SUSTAIN] = c.one[env].knob[PUFF_RELEASE] = 1;
+    use(&c);
+    trimmed = 0;
+    for (int i = 0; i < 6; ++i) {
+        crewplay_on(0, 60 + i, 0.8f, 0);
+        render(0.05f);
+        if (i < 5) crewplay_off(0, 60 + i);
+    }
+    crewplay_budget(0.60f);
+    render(0.01f);
+    CHECK(held == 1 && voices == 6 && !trimmed, "single notes can overlap normally with headroom");
+    bool smooth = true;
+    for (unsigned b = 0; b < 9; ++b) {
+        if (crewplay_budget(0.81f) != 1 || trimmed > 1 + b / 2) smooth = false;
+        render(0.003f);
+    }
+    CHECK(smooth && trimmed == 3 && voices == 3 && held == 1, "staggered fades keep the held key and two tails");
+    for (int i = 0; i < 3; ++i) crewplay_on(0, 70 + i, 0.8f, 0);
+    for (int b = 0; b < 12; ++b) {
+        crewplay_budget(0.81f);
+        render(0.003f);
+    }
+    CHECK(trimmed == 5 && voices == 4 && held == 4, "all four held keys survive pressure");
+    crewplay_set(0, NULL);
+    render(0.05f);
+}
+
+static void bend_offset(void) {
+    Crew c;
+    empty(&c);
+    int osc = crew_add(&c, CR_SHAPER, 0, 0);
+    c.one[osc].flavour = 0;
+    c.one[osc].knob[SHAPER_SHAPE] = 0.85f;
+    c.one[osc].knob[SHAPER_FAT] = 0;
+    crew_connect(&c, osc, 0, CREW_SPEAKER, 0.6f);
+    use(&c);
+    crewplay_on(0, 45, 0.8f, 0);
+    render(1.5f);
+    double dc = 0;
+    for (int i = RATE / 2; i < RATE / 2 + RATE; i++) dc += s_out[i];
+    CHECK(fabs(dc / RATE) < 0.001 && rms(0.5f, 1.5f) > 0.05f && fabs(pitch(0.5f, 1.5f) - 110) < 1,
+          "BEND keeps its low fundamental without a sustained DC offset (%.6f)", dc / RATE);
+    crewplay_set(0, NULL);
+    render(0.5f);
+    CHECK(rms(0.3f, 0.5f) == 0, "removing a held BEND patch drains the DC filter to silence");
+}
+#endif
+
+#ifdef VM_CREW_HANDHELD
+static void pressure(void) {
+    Crew c;
+    crew_blank(&c);
+    c.one[2].knob[WAVE_FAT] = 1;
+    use(&c);
+    CHECK(!crewplay_voiced(), "choosing a patch leaves the original bank budget alone");
+    crewplay_on(0, 69, 1, 1);
+    CHECK(crewplay_voiced(), "the worker budget responds on key-down before rendering");
+    render(0.1f);
+    crewplay_on(0, 57, 1, 0);
+    bool ramp = true;
+    for (int b = 1; b <= 8; b++) {
+        if (crewplay_budget(1.1f) != 1 - b / 8.0f) ramp = false;
+        render(0.003f);
+    }
+    CHECK(ramp && crewplay_budget(0.74f) == 0, "extra unison fades out and stays off near the limit");
+    crewplay_off(0, 57);
+    crewplay_budget(1.05f);
+    render(0.3f);
+    CHECK(rms(0.1f, 0.29f) > 0.03f && fabs(pitch(0.1f, 0.29f) - 440) < 2,
+          "under pressure the held key keeps its level and pitch");
+    for (int b = 0; b < 16; b++) {
+        crewplay_budget(0.4f);
+        render(0.003f);
+    }
+    CHECK(crewplay_budget(0.7f) == 1 && render(0.1f) > 0.01f, "unison returns when there is headroom");
+    crewplay_off(0, 69);
+}
+#endif
 
 static void the_notes(void) {
     Crew c;
@@ -327,13 +473,13 @@ static void morph(void) {
         CHECK(lo > 0.03f && hi < lo * 1.5f, "...as loud all the way along (%.3f-%.3f)", lo, hi);
         c.one[m].knob[MORPH_SWEEP] = 0;
         play(&c, 69, 0.1f);
-        last = s_out[(int)(0.1f * RATE / LEN) * LEN - 1];
+        last = s_out[rendered - 1];
         float most = 0;
         for (int i = 0; i <= 200; i++) {
             c.one[m].knob[MORPH_SWEEP] = i / 200.0f;
             crewplay_set(0, &c);
             render(0.0081f);
-            most = fmaxf(most, jump((int)(0.0081f * RATE / LEN) * LEN, &last));
+            most = fmaxf(most, jump(rendered, &last));
         }
         CHECK(most < still * 1.15f, "...and turns without a click (%.3f a sample, %.3f standing still)", most, still);
     }
@@ -492,6 +638,14 @@ int main(void) {
     the_notes();
     watch_filter();
     slow_echo();
+    release_paths();
+#ifdef VM_CREW_HANDHELD
+    pressure();
+#if defined(VM_STUDIO_LIVE) && defined(VM_GAP_LOG)
+    overlapping_releases();
+    bend_offset();
+#endif
+#endif
     in_time();
     everything_works();
     morph();

@@ -545,6 +545,7 @@ typedef enum {
     HOME_HIT_LOAD,
     HOME_HIT_MIXES,
     HOME_HIT_OPTIONS,
+    HOME_HIT_SYNTHS,
     HOME_HIT_ABOUT,
     HOME_HIT_BACK,
     HOME_HIT_UP,
@@ -583,6 +584,10 @@ typedef enum {
 
 void ui_init(void);
 void ui_exit(void);
+#ifdef __3DS__
+bool ui_mix_prepare(const AppState *app);
+void ui_mix_cache_exit(void);
+#endif
 
 // Switch colour theme (wraps around). Rebuilds the patterns.
 void ui_set_theme(int index);
@@ -617,7 +622,7 @@ int ui_hit_tab(int x, int y);  // a Page, or -1
 SeqButton ui_hit_seq_button(int x, int y);
 // row 0 is the synth row, rows 1..8 are drum lanes 0..7, SEQ_ROW_ACCENT accents.
 // cells: how many the bar is drawn with (the synth and accent rows: always the steps)
-bool ui_hit_seq_cell(int x, int y, int cells, int *cell, int *row);
+bool ui_hit_seq_cell(const AppState *app, int x, int y, int cells, int *cell, int *row);
 int ui_hit_seq_slot(int x, int y);  // 0..7, SEQ_HIT_SONG, SEQ_HIT_SWING or -1
 float ui_swing_at(int x);           // swing strip position -> 0..SEQ_SWING_MAX
 bool ui_hit_roll_toggle(int x, int y);

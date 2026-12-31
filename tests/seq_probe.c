@@ -901,6 +901,22 @@ int main(void) {
         seq_set_count_in(false);
     }
 
+    // The same 112 BPM loop should land on the same downbeat at either
+    // 3DS render rate. Check cumulative drift over eight bars.
+    const int rates[] = {32728, 24546};
+    for (int r = 0; r < 2; ++r) {
+        seq_init(record);
+        seq_set_bpm(112);
+        SeqPattern lane = only_lane(2);
+        seq_put_slot(0, &lane);
+        s_nhits = 0;
+        seq_toggle_play();
+        const long downbeat = lround(8 * 240.0 * rates[r] / 112);
+        for (s_clock = 0; s_clock <= downbeat + BLOCK; s_clock += BLOCK) seq_advance(BLOCK, rates[r]);
+        seq_toggle_play();
+        check(s_nhits == 129 && labs(s_hits[128].t - downbeat) <= BLOCK, "112 BPM stays within a block after eight bars");
+    }
+
     printf(fails ? "\n%d sequencer problem(s)\n" : "\nall sequencer OK\n", fails);
     return fails ? 1 : 0;
 }

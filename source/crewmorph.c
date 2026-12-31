@@ -91,13 +91,5 @@ const int16_t *morph_level(int flavour, float dt) {
 }
 
 float morph_at(const int16_t *level, float p, float sweep) {
-    const float at = (sweep > 0 ? sweep < 1 ? sweep : 1 : 0) * (MORPH_PAGES - 1), x = p * MORPH_LEN;
-    int page = (int)at, i = (int)x;
-    if (page > MORPH_PAGES - 2) page = MORPH_PAGES - 2;
-    if (i < 0) i = 0;
-    if (i > MORPH_LEN - 1) i = MORPH_LEN - 1;
-    const float u = at - page, v = x - i;
-    const int16_t *a = level + page * ROW + i, *b = a + ROW;
-    const float y0 = a[0] + (a[1] - a[0]) * v, y1 = b[0] + (b[1] - b[0]) * v;
-    return (y0 + (y1 - y0) * u) * (1.0f / MORPH_ONE);
+    return morph_sample(morph_pair(level, sweep), p);
 }

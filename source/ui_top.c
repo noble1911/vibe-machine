@@ -19,8 +19,12 @@
 #include "patch_names.h"
 #include "shapes.h"
 #include "sounds.h"
+#include "studio.h"
 #include "ui.h"
 #include "ui_style.h"
+#ifdef VM_PERF2
+#include "perf_ui.h"
+#endif
 
 #define MAX_SHIFT 7.0f
 #define DEPTH_FAR 1.0f
@@ -48,6 +52,7 @@ static Motif s_burst[MAX_BURST];
 static Rng s_rng = {0xBEEFu};
 static float s_level;
 static unsigned s_frame;
+static bool s_light_scene;
 static float s_anim;      // scene clock: runs at tape speed, stops while stuttering
 static float s_time_acc;  // whole motion steps owed at the current speed
 static int s_toast;
@@ -128,6 +133,12 @@ void ui_seq_struck(int key, bool drum) {
 
 void ui_top_update(const AppState *app, const AudioStats *stats) {
     s_frame = app->frame;
+#ifdef __3DS__
+    // Keep both eyes in sync. Give the controls priority over decoration
+    // while working on a custom patch, with hysteresis near the threshold.
+    s_light_scene = app->sound == SOUND_CREW && app->page != PAGE_HOME && !app->stage &&
+                    (g_studio.page != ST_CLOSED || app->seq.playing || stats->load > (s_light_scene ? 0.42f : 0.65f));
+#endif
     s_level = s_level * 0.8f + stats->level * 0.2f;
     if (s_toast > 0) s_toast--;
 
@@ -291,7 +302,7 @@ static void draw_scope(const int16_t *scope, float eye) {
     const Theme *t = ui_theme();
     uint32_t line = t->on_bg, shade = t->pal[0] == line ? t->pal[1] : t->pal[0];
     const float y0 = 96.0f, amp = 36.0f, dx = shift(eye, DEPTH_SCOPE);
-    const int step = 2;
+    const int step = s_light_scene ? 8 : 2;
     const float sx = (float)TOP_W / (SCOPE_POINTS - step);
     for (int pass = 0; pass < 2; pass++) {
         float off = pass == 0 ? 2.5f : 0.0f;
@@ -310,6 +321,10 @@ static void draw_bursts(float eye) {
     for (int i = 0; i < MAX_BURST; i++) {
         const Motif *m = &s_burst[i];
         if (m->life <= 0) continue;
+        // All burst shapes, including their end caps and shadow, fit
+        // well inside this radius. Keep advancing them in motif_step.
+        const float bound = 2.0f * m->size + 4.0f;
+        if (m->y < -bound || m->x + dx < -bound || m->x + dx > TOP_W + bound) continue;
         int age = m->max_life - m->life;
         float scale = age < 8 ? 0.4f + 0.6f * age / 8.0f : 1.0f;  // pop in
         float fade = m->life < 20 ? m->life / 20.0f : 1.0f;      // fade out
@@ -322,17 +337,21 @@ static void draw_title(void) {
     const Theme *t = ui_theme();
     static const char title[] = "VIBE MACHINE";
     static const int8_t jitter[] = {1, 3, 0, 2, 0, 3, 1, 0, 2, 3, 0, 1};
-    float x = 6;
-    for (int i = 0; title[i]; i++) {
-        if (title[i] == ' ') {
-            x += 6;
-            continue;
+    // No letter crosses into another sticker. Draw the cards together
+    // so the GPU only switches to the font once for the whole title.
+    for (int pass = 0; pass < 2; pass++) {
+        float x = 6;
+        for (int i = 0; title[i]; i++) {
+            if (title[i] == ' ') {
+                x += 6;
+                continue;
+            }
+            uint32_t face = t->pal[i % THEME_PALETTE];
+            float y = 3 + jitter[i];
+            if (!pass) sh_card(x, y, 13, 16, rgba(face, 0xFF), rgba(t->ink, 0xFF), 2);
+            else ui_text(x + 6.5f, y + 0.5f, 0.42f, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter, "%c", title[i]);
+            x += 14;
         }
-        uint32_t face = t->pal[i % THEME_PALETTE];
-        float y = 3 + jitter[i];
-        sh_card(x, y, 13, 16, rgba(face, 0xFF), rgba(t->ink, 0xFF), 2);
-        ui_text(x + 6.5f, y + 0.5f, 0.42f, rgba(ink_on(t, face), 0xFF), C2D_AlignCenter, "%c", title[i]);
-        x += 14;
     }
 }
 
@@ -488,6 +507,9 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
         uint8_t a = i < lit ? 0xFF : (i == peak - 1 ? 0xB0 : 0x30);
         sh_rect(322 + i * 7, 7, 5, 9, rgba(c, a));
     }
+#ifdef VM_GAP_LOG
+    ui_text(289, 22, 0.33f, rgba(t->on_bg, 0xFF), 0, "%u FPS", stats->fps);
+#endif
     if (stats->late) ui_text(392, 22, 0.36f, rgba(t->on_bg, 0xFF), C2D_AlignRight, "gaps %lu",
                              (unsigned long)stats->late);
 
@@ -509,7 +531,12 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
     }
     const Sound *snd = sound_get(app->sound);
     const uint32_t bar = ink_on(t, t->pal[0]), text = ink_on(t, t->card);
-    if (snd->kind == SOUND_BANK) {
+    if (app->sound == SOUND_CREW) {
+        const Crew *crew = &app->crew[app->part];
+        ui_text(wx + 6, wy + 1, 0.4f, rgba(bar, 0xFF), 0, "PART %d  MY SYNTHS", app->part + 1);
+        ui_text(wx + 8, wy + 16, 0.53f, rgba(text, 0xFF), 0, "%s", crew->name);
+        ui_text(wx + ww - 46, wy + 18, 0.36f, rgba(text, 0xFF), C2D_AlignRight, "%d WIRES", (int)crew->wires);
+    } else if (snd->kind == SOUND_BANK) {
         ui_text(wx + 6, wy + 1, 0.4f, rgba(bar, 0xFF), 0, "PART %d  %s_%03d.PAT", app->part + 1, snd->name,
                 app->patch - snd->bank_first);
         ui_text(wx + 8, wy + 16, 0.58f, rgba(text, 0xFF), 0, "%s", patch_names[app->patch - PATCH_FIRST]);
@@ -518,8 +545,16 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
         ui_text(wx + 8, wy + 16, 0.58f, rgba(text, 0xFF), 0, "%s  %s %d  %s %d", snd->name, snd->macro_name[0],
                 (int)(app->macro[0] * 100 + 0.5f), snd->macro_name[1], (int)(app->macro[1] * 100 + 0.5f));
     }
-    ui_text(wx + 8, wy + 33, 0.36f, rgba(text, 0xB0), 0,
-            "L chord  R drums  PAD sound/oct  SELECT next sound  START play  hold START quit");
+    const char *hint = "L chord  R drums  PAD sound/oct  SELECT next sound  START play  hold START quit";
+    if (g_studio.page == ST_GRAPH) hint = "Drag OUT to IN or B     Tap a creature to edit     D-pad + buttons play";
+    else if (g_studio.page == ST_LIST) hint = "Tap a synth to load it     Play with the D-pad or buttons     EDIT to wire";
+    else if (g_studio.page == ST_WIRES) hint = "Tap a wire, then adjust its amount or cut it     UNDO on the board";
+    else if (g_studio.page != ST_CLOSED) hint = "D-pad + buttons play     L chords     Circle pad up/down for octave";
+    else if (app->page == PAGE_SEQ && app->arr_view)
+        hint = "Pick a row    Circle pad left/right moves it    Up/down changes repeats";
+    else if (app->page == PAGE_SEQ)
+        hint = "L + bar zooms    Dice / clear with L for this part or R for drums";
+    ui_text(wx + 8, wy + 33, 0.36f, rgba(text, 0xB0), 0, "%s", hint);
     // The sound's mascot rides on the card and squishes on every note.
     Motif mascot = {0};
     mascot.kind = snd->motif;
@@ -688,12 +723,30 @@ static void draw_notice(const AppState *app) {
 }
 
 void ui_draw_scene(const AppState *app, const int16_t *scope, float eye) {
-    if (ui_theme()->sunset)
+#ifdef VM_PERF2
+    uint64_t start = svcGetSystemTick();
+#endif
+    if (s_light_scene) {
+        const Theme *t = ui_theme();
+        const u32 top = rgba(t->sky_a, 0xFF), bottom = rgba(t->sky_b, 0xFF);
+        C2D_DrawRectangle(0, 0, 0.5f, TOP_W, TOP_H, top, top, bottom, bottom);
+    } else if (ui_theme()->sunset)
         draw_sunset(eye);
     else
         draw_prism(eye);
+#ifdef VM_PERF2
+    uint64_t backdrop = svcGetSystemTick();
+#endif
     draw_scope(scope, eye);
-    draw_bursts(eye);
+#ifdef VM_PERF2
+    uint64_t wave = svcGetSystemTick();
+#endif
+    if (!s_light_scene) draw_bursts(eye);
+#ifdef VM_PERF2
+    perf_layers.backdrop += backdrop - start;
+    perf_layers.scope += wave - backdrop;
+    perf_layers.bursts += svcGetSystemTick() - wave;
+#endif
     draw_fx_overlay(app);
     draw_punch_overlay(app, eye);
 }
@@ -701,7 +754,9 @@ void ui_draw_scene(const AppState *app, const int16_t *scope, float eye) {
 void ui_draw_top(const AppState *app, const AudioStats *stats, const int16_t *scope, float eye) {
     ui_draw_scene(app, scope, eye);
     if (app->page == PAGE_HOME) ui_title(TOP_W / 2.0f + shift(eye, -0.5f), 22, 32, false);
-    else draw_hud(app, stats);
+    else if (!app->stage || app->busy || app->mic_rec || app->mixdown || app->seq.recording ||
+             app->tape_armed || g_studio.page != ST_CLOSED)
+        draw_hud(app, stats);
     draw_cards(app);
     draw_caption(app);
     draw_notice(app);

@@ -27,7 +27,7 @@
 #include "tape.h"
 
 #define CHANNEL 0
-// The 3DS: 4 buffers of 4 x 128-frame AMY blocks (512 frames). Android
+// The 3DS: 4 buffers of 3 blocks (4 at the native DSP rate). Android
 // (android/app/CMakeLists.txt) uses many one-block buffers instead, and its
 // ndsp (android/shim/ndsp_aaudio.c) hands back only as many as the phone's
 // audio needs queued: a short queue, so a key sounds soon after the touch.
@@ -40,6 +40,13 @@
 #define AUDIO_STACK_SIZE (128 * 1024)
 
 static ndspWaveBuf s_wavebufs[NUM_WAVEBUFS];
+#ifndef __ANDROID__
+#include "audio_queue.h"
+static AudioQueueMeter s_queue_meter;
+#endif
+#ifdef VM_GAP_LOG
+#include "../tests/gap_log.h"
+#endif
 static int16_t *s_audio_mem;
 static int s_frames_per_wavebuf;
 
@@ -119,20 +126,15 @@ AudioDiag audio_out_diag(void) {
 }
 
 static void ndsp_callback(void *arg) {
-#ifdef VM_PERF2
-    // Observe the four statuses together on each DSP callback. This is
-    // separate from the old staggered scan, and calls no ndsp APIs here.
-    static bool was_dry;
-    bool dry = true;
-    for (int i = 0; i < NUM_WAVEBUFS; ++i) {
-        u8 state = s_wavebufs[i].status;
-        if (state == NDSP_WBUF_PLAYING || state == NDSP_WBUF_QUEUED) dry = false;
+#ifndef __ANDROID__
+    if (!s_quit) {
+        audio_queue_sample(&s_queue_meter, s_wavebufs, NUM_WAVEBUFS);
+#ifdef VM_GAP_LOG
+        gap_callback(!s_queue_meter.ready);
+#elif defined(VM_PERF2)
+        if (!s_queue_meter.ready) __atomic_fetch_add(&perf_dry_frames, 1, __ATOMIC_RELAXED);
+#endif
     }
-    if (dry) {
-        __atomic_fetch_add(&perf_dry_frames, 1, __ATOMIC_RELAXED);
-        if (!was_dry) __atomic_fetch_add(&perf_dry_edges, 1, __ATOMIC_RELAXED);
-    }
-    was_dry = dry;
 #endif
     {
         const uint32_t us = us_since(&s_last_cb);
@@ -173,6 +175,9 @@ static void record_block(const int16_t *block, int frames, uint64_t ticks) {
         s_scope[SCOPE_POINTS - n + i] = (int16_t)((f[0] + f[1]) / 2);
     }
     LightLock_Unlock(&s_stats_lock);
+#ifdef VM_GAP_LOG
+    gap_block(peak);
+#endif
 }
 
 // The sequencer's clock, on the sample clock: steps that fall due send
@@ -189,10 +194,16 @@ static void render_studio(int16_t *dst) {
     const int frames = engine_block_frames();
     for (int b = 0; b < BLOCKS_PER_WAVEBUF; b++) {
         // The CPU meter times all of the block's work, not just the synth.
+#ifdef VM_GAP_LOG
+        gap_begin(&s_clk);
+#endif
         const uint64_t t0 = svcGetSystemTick();
         // The sequencer's clock runs inside the engine's block, at its safe
         // point (block_safe_point, below).
         const int16_t *block = engine_render_block(block_safe_point);
+#ifdef VM_GAP_LOG
+        gap_master(block, frames);
+#endif
 #ifdef VM_PERF2
         uint64_t stage = svcGetSystemTick();
 #endif
@@ -281,25 +292,27 @@ static void audio_thread(void *arg) {
             s_diag.wakes++;
             if (us > s_diag.wake_gap_us) s_diag.wake_gap_us = us;
         }
-        int queued = 0, filled = 0;
+        int filled = 0;
         const uint64_t tfill = svcGetSystemTick();
-#ifdef VM_PERF2
+#if defined(VM_PERF2) || defined(VM_GAP_LOG)
         unsigned ready = 0;
         for (int i = 0; i < NUM_WAVEBUFS; ++i) {
             u8 st = s_wavebufs[i].status;
             ready += st == NDSP_WBUF_PLAYING || st == NDSP_WBUF_QUEUED;
         }
+#ifdef VM_GAP_LOG
+        gap_ready(ready);
+#else
         if (!perf_timing.pre_checks || ready < perf_timing.pre_min) perf_timing.pre_min = ready;
         ++perf_timing.pre_checks;
         if (!ready) ++perf_timing.pre_empty;
+#endif
 #endif
         for (int i = 0; i < NUM_WAVEBUFS; i++) {
             u8 st = s_wavebufs[i].status;
             if (st == NDSP_WBUF_FREE || st == NDSP_WBUF_DONE) {
                 fill_wavebuf(&s_wavebufs[i]);
                 filled++;
-            } else {
-                queued++;
             }
         }
         s_diag.filled[filled < 4 ? filled : 4]++;
@@ -319,15 +332,25 @@ static void audio_thread(void *arg) {
         if (played > (u32)s_frames_per_wavebuf) played = (u32)s_frames_per_wavebuf / 2;
         // (+ a block: the engine renders one ahead of what it hands back)
         seq_set_latency((ahead > played ? (int)(ahead - played) : 0) + engine_block_frames());
-        // If nothing was still queued, the DSP had drained completely: an
-        // audible gap. Count it so the UI can show it.
-        if (queued == 0 && s_stats.blocks > NUM_WAVEBUFS * BLOCKS_PER_WAVEBUF) {
+        // The four refills can span multiple DSP frames. Keep the old
+        // heuristic for comparison only on 3DS. Android uses a different
+        // buffer lifecycle, including held buffers in the AAudio shim.
+#if defined(__ANDROID__) || defined(VM_GAP_LOG)
+        if (filled == NUM_WAVEBUFS && s_stats.blocks > NUM_WAVEBUFS * BLOCKS_PER_WAVEBUF) {
+#ifdef VM_GAP_LOG
+            ++gap_current.legacy;
+#else
             LightLock_Lock(&s_stats_lock);
             s_stats.late++;
             LightLock_Unlock(&s_stats_lock);
+#endif
         }
+#endif
         LightEvent_Wait(&s_event);
     }
+#ifdef VM_GAP_LOG
+    gap_finish();  // Take the last snapshot before ndspChnReset empties the queue.
+#endif
 }
 
 static char s_audio_error[48];
@@ -357,7 +380,7 @@ bool audio_out_init(void) {
     ndspSetOutputMode(NDSP_OUTPUT_STEREO);
     ndspChnReset(CHANNEL);
     ndspChnSetInterp(CHANNEL, NDSP_INTERP_LINEAR);
-    // AMY renders at 44.1 kHz; the DSP resamples to its native ~32.7 kHz.
+    // The DSP resamples when the engine runs below its native rate.
     ndspChnSetRate(CHANNEL, (float)engine_sample_rate());
     ndspChnSetFormat(CHANNEL, NDSP_FORMAT_STEREO_PCM16);
     float mix[12] = {0};
@@ -379,13 +402,16 @@ bool audio_out_init(void) {
         s_wavebufs[i].nsamples = (u32)s_frames_per_wavebuf;
     }
 
+    s_quit = false;
+#ifndef __ANDROID__
+    s_queue_meter = (AudioQueueMeter){0};
+#endif
     ndspSetCallback(ndsp_callback, NULL);
 
     // Audio outranks the UI on the app core (lower number = higher priority),
     // so drawing can never starve the synth.
     s32 prio = 0x30;
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
-    s_quit = false;
     s_thread = threadCreate(audio_thread, NULL, AUDIO_STACK_SIZE, prio - 1, -2, false);
     if (!s_thread) {
         strcpy(s_audio_error, "Audio thread failed to start");
@@ -406,6 +432,9 @@ void audio_out_exit(void) {
     threadFree(s_thread);
     ndspChnReset(CHANNEL);
     ndspExit();
+#ifdef VM_GAP_LOG
+    gap_save();
+#endif
     linearFree(s_audio_mem);
     s_audio_mem = NULL;
     s_running = false;
@@ -415,6 +444,12 @@ AudioStats audio_out_stats(void) {
     LightLock_Lock(&s_stats_lock);
     AudioStats s = s_stats;
     LightLock_Unlock(&s_stats_lock);
+#ifndef __ANDROID__
+    s.late = audio_queue_gaps(&s_queue_meter);
+#ifdef VM_GAP_LOG
+    s.fps = __atomic_load_n(&gap_fps, __ATOMIC_RELAXED);
+#endif
+#endif
     return s;
 }
 

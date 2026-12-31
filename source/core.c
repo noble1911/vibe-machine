@@ -308,6 +308,7 @@ void select_sound(int index) {
         m->pe = *part_edit();
     }
     g_app.sound = index;
+    if (index == SOUND_CREW) g_app.edit_view = false;
     g_app.syn_page = index / SOUNDS_PER_PAGE;  // the tiles show the page it's on
     const SoundMemory *m = index < SOUND_MEMORY ? &s_sound_mem[g_app.part][index] : NULL;
     if (m && m->kept) {  // back to a sound this part has had: as it was left
@@ -354,6 +355,7 @@ void switch_part(int part) {
     g_app.part = part;
     const PartState *ps = &g_app.parts[part];
     g_app.sound = ps->sound;
+    if (ps->sound == SOUND_CREW) g_app.edit_view = false;
     g_app.syn_page = ps->sound / SOUNDS_PER_PAGE;
     g_app.patch = ps->patch;
     memcpy(g_app.macro, ps->macro, sizeof(g_app.macro));
@@ -1705,7 +1707,7 @@ void arr_hit(int hit) {
         if (i < a.count) {
             if (i == sel) {  // tap the picked row again: x1 -> x2 -> x4 -> x8
                 uint8_t *r = &a.rows[i].reps;
-                *r = *r >= SEQ_ARR_REPS_MAX ? 1 : *r * 2;
+                *r = *r >= SEQ_ARR_REPS_MAX ? 1 : *r > SEQ_ARR_REPS_MAX / 2 ? SEQ_ARR_REPS_MAX : *r * 2;
             } else {
                 g_app.arr_sel = i;
                 return;
@@ -3882,7 +3884,10 @@ void core_frame_begin(void) {
     seq_get_arrangement(&g_app.arr);
     {   // the bar on screen: within the pattern; following the playhead while recording live
         const int bars = seq_bars(&g_app.pattern);
-        if (g_app.seq.playing && g_app.seq.recording) g_app.bar_page = g_app.seq.step / SEQ_STEPS;
+        if (g_app.seq.playing && g_app.seq.recording) {
+            g_app.bar_page = g_app.seq.step / SEQ_STEPS;
+            if (g_app.seq_zoom) g_app.seq_second = g_app.seq.step % SEQ_STEPS >= SEQ_STEPS / 2;
+        }
         if (g_app.bar_page >= bars) g_app.bar_page = bars - 1;
         if (g_app.bar_page < 0) g_app.bar_page = 0;
     }

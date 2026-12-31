@@ -69,12 +69,7 @@ void shots_overview(R i);
 void shots_sound(R r);
 
 // MY SYNTHS. The creatures (crewdraw.c):
-uint32_t crew_rgb(int kind);
-uint32_t crew_hue(int i);   // hue(), but never one that's lost in the dark
-uint32_t crew_floor(void);
-const CrewWatch *crew_live(void);  // the current part's, as they play
-enum { CREW_AWAKE, CREW_ASLEEP, CREW_PALE };  // (pale: not one of those you could wire this to)
-void crew_one(const CrewOne *o, float x, float y, float r, float loud, float at, int look);
+#include "crewface.h"
 void crew_place(R f, float r, float x, float y, float *px, float *py);  // where in f the one at x, y (0..1) stands
 float wire_activity(const CrewWatch *w, int from);
 void crew_picture(const Crew *c, R f, bool live);

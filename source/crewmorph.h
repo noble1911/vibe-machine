@@ -22,3 +22,26 @@ const int16_t *morph_level(int flavour, float dt);
 float morph_at(const int16_t *level, float p, float sweep);
 
 #define MORPH_ONE 8192.0f  // 1.0, in them
+
+// All detuned copies use the same two pages. Locate them once when the
+// sweep is steady, and keep interpolation in the oscillator's inner loop.
+typedef struct {
+    const int16_t *a;
+    float blend;
+} MorphPair;
+static inline MorphPair morph_pair(const int16_t *level, float sweep) {
+    const float at = (sweep > 0 ? sweep < 1 ? sweep : 1 : 0) * (MORPH_PAGES - 1);
+    int page = (int)at;
+    if (page > MORPH_PAGES - 2) page = MORPH_PAGES - 2;
+    return (MorphPair){level + page * (MORPH_LEN + 1), at - page};
+}
+static inline float morph_sample(MorphPair pair, float p) {
+    const float x = p * MORPH_LEN;
+    int i = (int)x;
+    if (i < 0) i = 0;
+    if (i > MORPH_LEN - 1) i = MORPH_LEN - 1;
+    const float v = x - i;
+    const int16_t *a = pair.a + i, *b = a + MORPH_LEN + 1;
+    const float y0 = a[0] + (a[1] - a[0]) * v, y1 = b[0] + (b[1] - b[0]) * v;
+    return (y0 + (y1 - y0) * pair.blend) * (1.0f / MORPH_ONE);
+}

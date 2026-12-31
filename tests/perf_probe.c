@@ -71,9 +71,38 @@ static const Case cases[] = {
 };
 enum { CASES = sizeof(cases) / sizeof(*cases) };
 
+// Group blocks by what the sequencer actually dispatched. Pipeline waits
+// can land one block after the note, so keep that group separate too.
+enum { ATTACK, RELEASE, FOLLOW, STEADY, GROUPS };
+static const char *const group_names[GROUPS] = {"attack", "release", "follow", "steady"};
+static unsigned note_flags;
+static bool last_note;
+typedef struct {
+    uint32_t n, late, max;
+    uint64_t total, wait, events, split, render, mixdown, dispatch, apply;
+    uint64_t late_dispatch, late_apply, late_render;
+    uint32_t weight0, weight1, late_weight0, late_weight1;
+} Group;
+static Group groups[GROUPS];
+static uint32_t deadline;
+
+// Separate the chord steps in a mixed pattern from drum/shot starts.
+// Keep the original attack group for comparisons with earlier suites.
+typedef struct {
+    uint32_t n, late, starts, queued;
+    uint64_t total, dispatch, apply, render;
+} Attack;
+static Attack attacks[2];
+static uint32_t starts;
+static bool pitched;
+
 static void play_note(int synth, int note, float velocity) {
-    if (velocity > 0) engine_note_on(synth, note, velocity);
-    else engine_note_off(synth, note);
+    note_flags |= velocity > 0 ? 1u : 2u;
+    if (velocity > 0) {
+        ++starts;
+        if (synth != SYNTH_DRUMS && synth != SYNTH_SHOTS) pitched = true;
+        engine_note_on(synth, note, velocity);
+    } else engine_note_off(synth, note);
 }
 
 // Shared samples avoid reading the user's library. A one-bar triangle on
@@ -165,41 +194,84 @@ static bool configure(const Case *c) {
 static int remaining;
 PerfTiming perf_timing;
 static PerfTiming timing;
-uint32_t perf_dry_edges, perf_dry_frames;
+uint32_t perf_dry_frames;
 static uint32_t edges, dry_frames;
 static uint64_t measure_start, measure_end;
-static uint32_t ticks[COUNT], stalls, gaps;
+static uint32_t ticks[COUNT], stalls;
 static EnginePerf result;
 static AudioDiag diag;
 static float peak;
+static PerfTiming previous;
+
+static void count_group(uint32_t elapsed) {
+    Group *g = &groups[note_flags & 1 ? ATTACK : note_flags ? RELEASE : last_note ? FOLLOW : STEADY];
+    g->n++;
+    g->late += elapsed > deadline;
+    if (elapsed > g->max) g->max = elapsed;
+    g->total += elapsed;
+    g->wait += perf_timing.wait - previous.wait;
+    g->events += perf_timing.events - previous.events;
+    g->dispatch += perf_timing.dispatch - previous.dispatch;
+    g->apply += perf_timing.apply - previous.apply;
+    g->weight0 += perf_timing.weight0;
+    g->weight1 += perf_timing.weight1;
+    if (elapsed > deadline) {
+        g->late_weight0 += perf_timing.weight0;
+        g->late_weight1 += perf_timing.weight1;
+        g->late_dispatch += perf_timing.dispatch - previous.dispatch;
+        g->late_apply += perf_timing.apply - previous.apply;
+        g->late_render += perf_timing.render - previous.render;
+    }
+    g->split += perf_timing.split - previous.split;
+    g->render += perf_timing.render - previous.render;
+    g->mixdown += perf_timing.mixdown - previous.mixdown;
+    if (starts) {
+        Attack *a = &attacks[pitched];
+        a->n++;
+        a->late += elapsed > deadline;
+        a->starts += starts;
+        a->queued += perf_timing.queued;
+        a->total += elapsed;
+        a->dispatch += perf_timing.dispatch - previous.dispatch;
+        a->apply += perf_timing.apply - previous.apply;
+        a->render += perf_timing.render - previous.render;
+    }
+    previous = perf_timing;
+}
+
 void perf_block_done(uint32_t elapsed) {
     engine_block_done(elapsed);
     int n = __atomic_load_n(&remaining, __ATOMIC_ACQUIRE);
-    if (!n) return;
+    if (!n) { note_flags = starts = 0; pitched = false; return; }
     if (n == COUNT + 1) {
         stalls = engine_perf().stalls;
-        gaps = audio_out_stats().late;
         audio_out_diag();
         peak = 0;
         perf_timing = (PerfTiming){0};
-        edges = __atomic_load_n(&perf_dry_edges, __ATOMIC_RELAXED);
+        previous = (PerfTiming){0};
+        memset(groups, 0, sizeof(groups));
+        memset(attacks, 0, sizeof(attacks));
+        edges = audio_out_stats().late;
         dry_frames = __atomic_load_n(&perf_dry_frames, __ATOMIC_RELAXED);
         measure_start = svcGetSystemTick();
     } else if (n <= COUNT) {
         ticks[COUNT - n] = elapsed;
+        count_group(elapsed);
         if (!(n % 64)) {
             float level = audio_out_stats().level;
             if (level > peak) peak = level;
         }
     }
+    last_note = note_flags != 0;
+    note_flags = starts = 0;
+    pitched = false;
     if (n == 1) {
         measure_end = svcGetSystemTick();
         timing = perf_timing;
-        edges = __atomic_load_n(&perf_dry_edges, __ATOMIC_RELAXED) - edges;
+        edges = audio_out_stats().late - edges;
         dry_frames = __atomic_load_n(&perf_dry_frames, __ATOMIC_RELAXED) - dry_frames;
         result = engine_perf();
         stalls = result.stalls - stalls;
-        gaps = audio_out_stats().late - gaps;
         diag = audio_out_diag();
         // Stop even if a saturated audio thread is starving the display.
         seq_toggle_play();
@@ -228,7 +300,23 @@ static bool poll(void) {
 static const char *run(FILE *out, const char *path_for_display) {
     const double us = 1e6 / SYSCLOCK_ARM11;
     const double budget = 1e6 * engine_block_frames() / engine_sample_rate();
-    fprintf(out, "suite,platform,scenario,rate,frames,requested_cpu_pct,core1_worker,blocks,deadline_us,mean_us,p50_us,p95_us,p99_us,max_us,over_budget,dsp_gaps,worker_stalls,core0_us,core1_us,mixdown_us,mixer_hook_us,wait_max_us,weight_mean,share_end_pct,level,cb_gap_max_us,wake_gap_max_us,wait_us,merge_us,events_us,split_us,render0_us,transport_tape_us,punch_us,fx_us,tail_us,stats_us,flush_us,handoff_us,submit_us,submit_max_us,refill_max_us,pre_checks,pre_empty,min_ready,dry_edges,dry_callbacks,callbacks,elapsed_ms,ui_frames,ui_fps,core_report\n");
+    deadline = (uint32_t)((float)engine_block_frames() / engine_sample_rate() * SYSCLOCK_ARM11);
+    fprintf(out, "suite,platform,scenario,rate,frames,requested_cpu_pct,core1_worker,blocks,deadline_us,mean_us,p50_us,p95_us,p99_us,max_us,over_budget,dsp_gaps,worker_stalls,core0_us,core1_us,mixdown_us,mixer_hook_us,wait_max_us,weight_mean,share_end_pct,level,cb_gap_max_us,wake_gap_max_us,wait_us,merge_us,events_us,split_us,render0_us,transport_tape_us,punch_us,fx_us,tail_us,stats_us,flush_us,handoff_us,submit_us,submit_max_us,refill_max_us,pre_checks,pre_empty,min_ready,dry_edges,dry_callbacks,callbacks,elapsed_ms,ui_frames,ui_fps,");
+    for (int i = 0; i < GROUPS; i++) {
+        const char *g = group_names[i];
+        fprintf(out, "%s_blocks,%s_late,%s_mean_us,%s_max_us,%s_wait_us,%s_events_us,%s_split_us,%s_render0_us,%s_mixdown_us,",
+                g, g, g, g, g, g, g, g, g);
+        fprintf(out, "%s_dispatch_us,%s_apply_us,%s_late_dispatch_us,%s_late_apply_us,%s_late_render0_us,",
+                g, g, g, g, g);
+        fprintf(out, "%s_weight0,%s_weight1,%s_late_weight0,%s_late_weight1,", g, g, g, g);
+    }
+    for (int i = 0; i < 2; ++i) {
+        const char *g = i ? "pitched" : "rhythm";
+        fprintf(out, "%s_blocks,%s_late,%s_starts,%s_queued,%s_mean_us,%s_dispatch_us,%s_apply_us,%s_render0_us,",
+                g, g, g, g, g, g, g, g);
+    }
+    fprintf(out, "ui_update_ms,ui_sync_ms,ui_left_ms,ui_right_ms,ui_bottom_ms,ui_submit_ms,ui_cache_frames,"
+                 "ui_backdrop_ms,ui_scope_ms,ui_bursts_ms,ui_overlay_ms,reverb_us,core_report\n");
     for (int k = 0; k < CASES; ++k) {
 #ifdef __3DS__
         perf_ui_begin(k + 1, CASES, cases[k].name, cases[k].extra & VISUAL, cases[k].extra & STEREO, path_for_display);
@@ -242,11 +330,27 @@ static const char *run(FILE *out, const char *path_for_display) {
         if (!ok) return "Sample allocation failed";
         u64 start = svcGetSystemTick();
         int ui_frames = 0;
+#ifdef __3DS__
+        PerfFrame ui = {0};
+#endif
         while (__atomic_load_n(&remaining, __ATOMIC_ACQUIRE)) {
             if (!poll()) return "Stopped by user";
 #ifdef __3DS__
             int left = __atomic_load_n(&remaining, __ATOMIC_ACQUIRE);
-            if ((cases[k].extra & VISUAL) && left && left <= COUNT) ++ui_frames;
+            if ((cases[k].extra & VISUAL) && left && left <= COUNT) {
+                ++ui_frames;
+                PerfFrame f = perf_ui_last_frame();
+                ui.update += f.update;
+                ui.sync += f.sync;
+                ui.left += f.left;
+                ui.right += f.right;
+                ui.bottom += f.bottom;
+                ui.submit += f.submit;
+                ui.cached += f.cached;
+                ui.layers.backdrop += f.layers.backdrop;
+                ui.layers.scope += f.layers.scope;
+                ui.layers.bursts += f.layers.bursts;
+            }
 #endif
             if (svcGetSystemTick() - start > 60ULL * SYSCLOCK_ARM11) return "Audio timeout";
         }
@@ -258,14 +362,14 @@ static const char *run(FILE *out, const char *path_for_display) {
         double hook = -1;
 #ifdef __3DS__
         hook = p.w_hook * budget;
-        late = (int)gaps;
+        late = (int)diag.filled[4];  // legacy dsp_gaps for the four-buffer benchmark
         cb = (int)diag.callback_gap_us;
         wake = (int)diag.wake_gap_us;
 #endif
         printf("%5.1f%%  %4lu over", p.w_total * 100, (unsigned long)p.w_over);
-        if (late >= 0) printf(" %3d gaps", late);
+        if (late >= 0) printf(" %3u gaps", (unsigned)edges);
         printf("\n");
-        fprintf(out, "3,%s,%s,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%lu,%d,%lu,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.5f,%d,%d,",
+        fprintf(out, "7,%s,%s,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%lu,%d,%lu,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.5f,%d,%d,",
             PLATFORM, cases[k].name, engine_sample_rate(), engine_block_frames(), engine_core1_limit(),
             engine_two_cores(), COUNT, budget, p.w_total * budget, us * ticks[COUNT / 2],
             us * ticks[COUNT * 95 / 100], us * ticks[COUNT * 99 / 100], us * ticks[COUNT - 1],
@@ -288,8 +392,39 @@ static const char *run(FILE *out, const char *path_for_display) {
 #else
         fprintf(out, "-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,");
 #endif
-        fprintf(out, "%.2f,%d,%.2f,\"%s\"\n", elapsed, ui_frames,
-                elapsed > 0 ? ui_frames * 1000.0 / elapsed : 0, engine_core_report());
+        fprintf(out, "%.2f,%d,%.2f,", elapsed, ui_frames, elapsed > 0 ? ui_frames * 1000.0 / elapsed : 0);
+        for (int i = 0; i < GROUPS; i++) {
+            const Group *g = &groups[i];
+            double u = g->n ? us / g->n : 0;
+            fprintf(out, "%u,%u,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,",
+                    (unsigned)g->n, (unsigned)g->late, g->total * u, g->max * us, g->wait * u,
+                    g->events * u, g->split * u, g->render * u, g->mixdown * u);
+            const double ul = g->late ? us / g->late : 0;
+            fprintf(out, "%.2f,%.2f,%.2f,%.2f,%.2f,", g->dispatch * u, g->apply * u,
+                    g->late_dispatch * ul, g->late_apply * ul, g->late_render * ul);
+            // Exact sums allow comparisons against just the on-time blocks.
+            fprintf(out, "%lu,%lu,%lu,%lu,", (unsigned long)g->weight0, (unsigned long)g->weight1,
+                    (unsigned long)g->late_weight0, (unsigned long)g->late_weight1);
+        }
+        for (int i = 0; i < 2; ++i) {
+            const Attack *a = &attacks[i];
+            const double u = a->n ? us / a->n : 0;
+            fprintf(out, "%lu,%lu,%lu,%lu,%.2f,%.2f,%.2f,%.2f,", (unsigned long)a->n,
+                    (unsigned long)a->late, (unsigned long)a->starts, (unsigned long)a->queued,
+                    a->total * u, a->dispatch * u, a->apply * u, a->render * u);
+        }
+#ifdef __3DS__
+        if (ui_frames) {
+            double ms = us / (1000 * ui_frames);
+            fprintf(out, "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%u,", ui.update * ms, ui.sync * ms,
+                    ui.left * ms, ui.right * ms, ui.bottom * ms, ui.submit * ms, ui.cached);
+            const uint64_t overlay = ui.left + ui.right - ui.layers.backdrop - ui.layers.scope - ui.layers.bursts;
+            fprintf(out, "%.3f,%.3f,%.3f,%.3f,", ui.layers.backdrop * ms, ui.layers.scope * ms,
+                    ui.layers.bursts * ms, overlay * ms);
+        } else
+#endif
+            fprintf(out, "-1,-1,-1,-1,-1,-1,0,-1,-1,-1,-1,");
+        fprintf(out, "%.2f,\"%s\"\n", timing.reverb * scale, engine_core_report());
         if (fflush(out) || ferror(out)) return "CSV write failed";
     }
     return "Finished";
@@ -305,7 +440,7 @@ int main(void) {
     char path[64];
     FILE *out = NULL;
     for (int i = 1; i < 1000; ++i) {
-        snprintf(path, sizeof(path), "sdmc:/3ds/vibe-perf/v3-%03d.csv", i);
+        snprintf(path, sizeof(path), "sdmc:/3ds/vibe-perf/v7-%03d.csv", i);
         struct stat st;
         if (stat(path, &st) == 0) continue;
         out = fopen(path, "w");
