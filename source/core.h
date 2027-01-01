@@ -39,6 +39,14 @@ void theme_step(int dir);
 // ------------------------------------------------------------------- HOME
 // VM_VERSION comes from the build: a release's tag ("v0.3.1-beta").
 const char *app_version(void);  // "VERSION 0.3.1-BETA", or "DEV BUILD"
+typedef struct {
+    const char *version, *title, *notes[4];
+} Release;
+bool release_unread(void);
+int release_count(void);
+const Release *release_current(void);
+const char *release_label(void);
+void release_step(int delta);  // +1 older, -1 newer
 #define APP_WEBSITE "github.com/noble1911/vibe-machine"
 void home_open(HomeView view);
 void home_new_song(void);       // start another (whatever isn't saved is lost: ask first)
@@ -208,8 +216,11 @@ void clear_pattern(void);                     // the roll: this part's notes; th
 void dice_pattern(void);
 void clear_track(int track);  // a part's notes, or (PARTS) the drums and accents, or (PARTS + 1) the shots
 void dice_track(int track);   // ...new ones
-int groove_here(int target);  // the ready-made pattern (genre * GROOVES + i) that a part (or PARTS: the drums) has in this pattern, or -1
-void groove_pick(int genre, int i);  // a ready-made pattern (grooves.h): the drums, or this part's notes
+int groove_here(int target);  // preset id, personal riff id, or -1 if edited (PARTS = drums)
+int groove_at(int slot, const SeqPattern *p, int target);
+void groove_saved(int slot, const SeqPattern *snapshot, int track, int id);
+bool place_riff(const SeqPattern *riff, int target, int id);  // PARTS for drums, otherwise the destination part
+bool groove_pick(int genre, int i);  // a ready-made pattern (grooves.h): the drums, or this part's notes
 void groove_tempo(int genre);        // ...and that genre's usual tempo and swing
 void record_toggle(void);
 const char *quantize_name(int q);  // a SeqQuantize: "1/16"

@@ -2140,7 +2140,7 @@ static void stop_transports(void) {
 }
 
 bool save_song(const char *name) {
-    char clean[SONG_NAME_MAX + 1], path[160];
+    char clean[SONG_NAME_MAX + 1] = {0}, path[160];
     song_clean_name(name, clean);
     SaveState st;
     capture(&st);
@@ -2788,9 +2788,17 @@ static void audition_tick(void) {
 // changed nothing gives its level back. Hold ✕ to undo, again and again;
 // hold L too to redo.
 #define UNDO_LEVELS 8
+// Remember the source of a track only while its note or drum data matches.
+// Undo and pattern copies carry these labels along with their notes.
+typedef struct {
+    int id;
+    uint32_t sum;
+} GrooveMark;
+static GrooveMark s_groove[SEQ_SLOTS][PARTS + 1];
 typedef struct {
     int slot;
     SeqPattern p;
+    GrooveMark marks[PARTS + 1];
 } UndoLevel;
 static UndoLevel s_undo[UNDO_LEVELS], s_redo[UNDO_LEVELS];  // [n - 1] is the newest
 static int s_undo_n, s_redo_n;
@@ -2820,6 +2828,7 @@ static void push_level(UndoLevel *stack, int *n, int slot) {
     }
     stack[*n].slot = slot;
     seq_get_slot(slot, &stack[*n].p);
+    memcpy(stack[*n].marks, s_groove[slot], sizeof(stack[*n].marks));
     (*n)++;
 }
 
@@ -2830,6 +2839,7 @@ static int undo_save(int slot) {
 }
 
 static void undo_forget(void) {
+    memset(s_groove, 0, sizeof(s_groove));
     s_undo_n = s_redo_n = 0;
     s_touch_level = -1;
 }
@@ -2875,6 +2885,7 @@ void undo_step(bool redo) {
     const UndoLevel *u = &from[--*nf];
     push_level(to, nt, u->slot);  // as it is now, to go back to
     seq_put_slot(u->slot, &u->p);
+    memcpy(s_groove[u->slot], u->marks, sizeof(u->marks));
     char msg[sizeof(g_app.notice)];
     if (redo)
         snprintf(msg, sizeof(msg), "REDONE: PATTERN %c", 'A' + u->slot);
@@ -3150,33 +3161,33 @@ void dice_track(int track) {
     seq_set_pattern(&p);
 }
 
-// The ready-made pattern each part of each slot was given, and what it looked
-// like then: any change to it, and it isn't that one any more.
-static struct {
-    int id;
-    uint32_t sum;
-} s_groove[SEQ_SLOTS][PARTS + 1];
-
 static uint32_t sum_add(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 static uint32_t part_sum(const SeqPattern *p, int target) {
     const int len = seq_len(p);
     uint32_t h = sum_add(2166136261u, (uint32_t)len);
     if (target == PARTS) {
         for (int s = 0; s < len; s++) h = sum_add(sum_add(sum_add(sum_add(h, p->ghost[s]), p->drums[s]), p->late[s]), p->again[s]);
-        return h;
+        return sum_add(sum_add(h, (uint32_t)p->accents), (uint32_t)(p->accents >> 32));
     }
     uint32_t all = 0;  // (the notes' order may change)
     for (int i = 0; i < p->count; i++) {
         const SeqRollNote *n = &p->notes[i];
         if (n->part == target && n->step < len)
-            all += sum_add(sum_add(sum_add(sum_add(2166136261u, n->step), n->pitch), n->len), n->flags);
+            all += sum_add(sum_add(sum_add(sum_add(sum_add(2166136261u, n->step), n->pitch), n->len), n->flags), n->vel);
     }
     return all ? sum_add(h, all) : 0;
 }
-int groove_here(int target) {
-    const int slot = g_app.seq.slot;
+int groove_at(int slot, const SeqPattern *p, int target) {
     if (target < 0 || target > PARTS || !s_groove[slot][target].sum) return -1;
-    return part_sum(&g_app.pattern, target) == s_groove[slot][target].sum ? s_groove[slot][target].id : -1;
+    return part_sum(p, target) == s_groove[slot][target].sum ? s_groove[slot][target].id : -1;
+}
+int groove_here(int target) { return groove_at(g_app.seq.slot, &g_app.pattern, target); }
+
+void groove_saved(int slot, const SeqPattern *snapshot, int track, int id) {
+    SeqPattern current;
+    seq_get_slot(slot, &current);
+    const uint32_t sum = part_sum(snapshot, track);
+    if (sum == part_sum(&current, track)) s_groove[slot][track] = (GrooveMark){id, sum};
 }
 
 // The pattern's length changes: what repeats into the new bars is still that one.
@@ -3191,82 +3202,93 @@ static void groove_set_bars(int bars) {
         if (had[t] >= 0) s_groove[g_app.seq.slot][t].sum = part_sum(&g_app.pattern, t);
 }
 
-// A ready-made pattern, in the song's key, in place of the drums or of this
-// part's notes. One longer than the pattern makes it longer (what's there
-// repeats); a shorter one repeats.
-void groove_pick(int genre, int i) {
-    SeqPattern g, p;
-    const int kind = groove_kind(i);
-    groove_make(genre, i, &g);
-    g_app.groove_genre = genre;
-    undo_before_edit();
-    seq_snapshot(&p);
-    if (seq_len(&p) < g.len) {
-        groove_set_bars(seq_bars(&g));
-        seq_snapshot(&p);
+// Prepare the entire change off the audio thread. A longer riff extends the
+// other tracks, a shorter riff repeats. No partial load if it won't all fit.
+bool place_riff(const SeqPattern *riff, int target, int id) {
+    if (target < 0 || target > PARTS || (target == PARTS) != (riff->count == 0)) return false;
+    if (riff->len != 16 && riff->len != 32 && riff->len != 64) return false;
+    const int slot = seq_status().slot;
+    SeqPattern p;
+    seq_get_slot(slot, &p);
+    const int old = seq_len(&p), span = seq_len(riff), len = old > span ? old : span;
+    int had[PARTS + 1];
+    for (int t = 0; t <= PARTS; t++)
+        had[t] = s_groove[slot][t].sum && s_groove[slot][t].sum == part_sum(&p, t);
+
+    int kept = 0;
+    for (int k = 0; k < p.count; k++) {
+        const SeqRollNote n = p.notes[k];
+        if (n.part != target && (old == len || n.step < old)) p.notes[kept++] = n;
     }
-    const int len = seq_len(&p);
-    bool full = false;
-    if (kind == GROOVE_DRUMS) {
+    if (kept * (len / old) + riff->count * (len / span) > SEQ_NOTES) {
+        notice("RIFF WON'T FIT. PATTERN UNCHANGED");
+        return false;
+    }
+    p.count = (uint8_t)kept;
+    if (old < len) seq_pattern_bars(&p, seq_bars(riff));
+    if (target == PARTS) {
         p.accents = 0;
         for (int s = 0; s < len; s++) {
-            p.drums[s] = g.drums[s % g.len];
-            p.late[s] = g.late[s % g.len];
-            p.again[s] = g.again[s % g.len];
-            p.ghost[s] = g.ghost[s % g.len];
-            if ((g.accents >> (s % g.len)) & 1ull) p.accents |= 1ull << s;
+            const int k = s % span;
+            p.drums[s] = riff->drums[k];
+            p.late[s] = riff->late[k];
+            p.again[s] = riff->again[k];
+            p.ghost[s] = riff->ghost[k];
+            if ((riff->accents >> k) & 1ull) p.accents |= 1ull << s;
         }
-        seq_set_pattern(&p);
-        if (g_app.groove_sounds && !g_app.kit.edited && g_app.kit.kit != groove_kit(genre)) {  // (a kit you've made stays)
+    } else {
+        int lo = ROLL_HIGH, hi = ROLL_LOW;
+        for (int start = 0; start < len; start += span)
+            for (int k = 0; k < riff->count; k++) {
+                SeqRollNote n = riff->notes[k];
+                n.step += start;
+                n.part = (uint8_t)target;
+                p.notes[p.count++] = n;
+                if (n.pitch < lo) lo = n.pitch;
+                if (n.pitch > hi) hi = n.pitch;
+            }
+        roll_scroll_by(music_roll_row((lo + hi) / 2, g_app.roll_chromatic) - g_app.roll_rows / 2 - g_app.roll_scroll);
+    }
+    undo_save(slot);
+    undo_commit();
+    seq_put_slot(slot, &p);
+    for (int t = 0; t <= PARTS; t++)
+        if (t == target || had[t]) s_groove[slot][t].sum = part_sum(&p, t);
+    s_groove[slot][target].id = id;
+    for (int k = 0; k < MUSIC_KEYS; k += 2) ui_seq_struck(k, target == PARTS);
+    return true;
+}
+
+bool groove_pick(int genre, int i) {
+    SeqPattern g;
+    const int kind = groove_kind(i);
+    groove_make(genre, i, &g);
+    if (!place_riff(&g, kind == GROOVE_DRUMS ? PARTS : g_app.part, genre * GROOVES + i)) return false;
+    if (!g_app.groove_sounds) return true;
+    if (kind == GROOVE_DRUMS) {
+        if (!g_app.kit.edited && g_app.kit.kit != groove_kit(genre)) {
             drum_kit_stock(&g_app.kit, groove_kit(genre));
             apply_kit();
         }
     } else {
-        int others = 0;
-        for (int k = 0; k < p.count; k++) others += p.notes[k].part != g_app.part;
-        p.count = 0;
-        for (int start = 0; start < len; start += g.len)
-            for (int k = 0; k < g.count; k++) {
-                if (others + p.count >= SEQ_NOTES) {
-                    full = true;
-                    break;
-                }
-                p.notes[p.count] = g.notes[k];
-                p.notes[p.count++].step = (uint8_t)(g.notes[k].step + start);
+        for (int k = 0; k < sound_count(); k++)
+            if (!strcmp(sound_get(k)->name, groove_sound(genre, i))) {
+                const bool recalled = k < SOUND_MEMORY && s_sound_mem[g_app.part][k].kept;
+                if (k != g_app.sound) select_sound(k);
+                // Only supply articulation on a pristine factory sound.
+                PartEdit *pe = part_edit();
+                if (!recalled && !pe->snaps && !pe->cur.set && !pe->cur.mono && pe->cur.unison == 1)
+                    for (int j = 0; j < g.count; j++)
+                        if (g.notes[j].flags & SEQ_NOTE_SLIDE) {
+                            pe->cur.mono = 1;
+                            edit_set(&pe->cur, ED_GLIDE, edit_norm(ED_GLIDE, kind == GROOVE_BASS ? 55 : 32));
+                            apply_edit();
+                            break;
+                        }
+                break;
             }
-        seq_set_part_pattern(g_app.part, &p);
-        int lo = ROLL_HIGH, hi = ROLL_LOW;  // bring its notes into the roll's view
-        for (int k = 0; k < g.count; k++) {
-            if (g.notes[k].pitch < lo) lo = g.notes[k].pitch;
-            if (g.notes[k].pitch > hi) hi = g.notes[k].pitch;
-        }
-        roll_scroll_by(music_roll_row((lo + hi) / 2, g_app.roll_chromatic) - g_app.roll_rows / 2 - g_app.roll_scroll);
-        if (g_app.groove_sounds)
-            for (int k = 0; k < sound_count(); k++)
-                if (!strcmp(sound_get(k)->name, groove_sound(genre, i))) {
-                    const bool recalled = k < SOUND_MEMORY && s_sound_mem[g_app.part][k].kept;
-                    if (k != g_app.sound) select_sound(k);
-                    // Only supply articulation on a pristine factory sound.
-                    PartEdit *pe = part_edit();
-                    if (!recalled && !pe->snaps && !pe->cur.set && !pe->cur.mono && pe->cur.unison == 1)
-                        for (int j = 0; j < g.count; j++)
-                            if (g.notes[j].flags & SEQ_NOTE_SLIDE) {
-                                pe->cur.mono = 1;
-                                edit_set(&pe->cur, ED_GLIDE, edit_norm(ED_GLIDE, kind == GROOVE_BASS ? 55 : 32));
-                                apply_edit();
-                                break;
-                            }
-                    break;
-                }
     }
-    {   // remember what this is, for as long as it stays like this
-        const int target = kind == GROOVE_DRUMS ? PARTS : g_app.part, slot = seq_status().slot;
-        seq_snapshot(&p);
-        s_groove[slot][target].id = genre * GROOVES + i;
-        s_groove[slot][target].sum = part_sum(&p, target);
-    }
-    if (full) notice("PATTERN FULL: SOME NOTES LEFT OUT");
-    for (int k = 0; k < MUSIC_KEYS; k += 2) ui_seq_struck(k, kind == GROOVE_DRUMS);
+    return true;
 }
 
 // A genre's usual tempo and swing.
@@ -3310,9 +3332,11 @@ void pattern_length_next(void) {
 }
 
 void pattern_copy_to(int slot) {
+    const int from = seq_status().slot;
     undo_save(slot);
     undo_commit();
     seq_copy_to_slot(slot);  // a variation, ready to edit
+    if (from != slot) memcpy(s_groove[slot], s_groove[from], sizeof(s_groove[slot]));
     ui_key_struck(slot, PLAY_CHORD);
 }
 
@@ -3631,6 +3655,7 @@ void kit_lane_from_sampler(void) {
 
 #define OPTIONS_PATH STORAGE_DIR "/options.cfg"
 static bool s_options_changed;
+static char s_seen_version[40];
 #ifdef __3DS__
 void controls_changed(void) { s_options_changed = true; }
 #endif
@@ -3650,6 +3675,7 @@ static void options_save(void) {
     if (!f) return;
     fprintf(f, "theme=%d\nclick=%d\ncount=%d\ncalm=%d\nskip_home=%d\n", s_theme, g_app.opt.click, g_app.opt.count_in, g_app.opt.calm,
             g_app.opt.skip_home);
+    if (s_seen_version[0]) fprintf(f, "seen_version=%s\n", s_seen_version);
 #ifdef __3DS__
     char buttons[CTL_COUNT + 1];
     controls_encode(buttons);
@@ -3661,11 +3687,17 @@ static void options_save(void) {
 // False: there's no theme in it (then it's the one the last build kept with the song).
 static bool options_load(void) {
     bool theme = false;
+    s_seen_version[0] = 0;
 #if !defined(VM_DEMO) && !defined(VM_STORY)
     FILE *f = fopen(OPTIONS_PATH, "r");
     char line[64], name[32];
     int v;
     while (f && fgets(line, sizeof(line), f)) {
+        if (!strncmp(line, "seen_version=", 13)) {
+            line[strcspn(line, "\r\n")] = 0;
+            snprintf(s_seen_version, sizeof(s_seen_version), "%.39s", line + 13);
+            continue;
+        }
 #ifdef __3DS__
         if (!strncmp(line, "buttons=", 8)) {
             line[strcspn(line, "\r\n")] = 0;
@@ -3725,15 +3757,46 @@ void option_step(int o, int dir) {
 #ifndef VM_VERSION
 #define VM_VERSION ""
 #endif
-const char *app_version(void) {
-    static char v[40];
+static const char *version_id(void) {
     const char *from = VM_VERSION;
     if (*from == 'v') from++;
-    if (*from < '0' || *from > '9' || !strncmp(from, "0.0.0", 5)) return "DEV BUILD";
+    return *from >= '0' && *from <= '9' && strncmp(from, "0.0.0", 5) ? from : "";
+}
+
+const char *app_version(void) {
+    static char v[40];
+    const char *from = version_id();
+    if (!*from) return "DEV BUILD";
     snprintf(v, sizeof(v), "VERSION %.30s", from);
     for (char *c = v; *c; c++)
         if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 'a' + 'A');
     return v;
+}
+
+static const Release releases[] = {
+#include "vm_releases.inc"
+};
+
+// Match previews and betas to their base version, but keep the full build
+// string in options so the stable release gets its own unread badge.
+static int release_start(void) {
+    const char *id = version_id();
+    size_t n = strcspn(id, "-+");
+    for (size_t i = 0; i < sizeof(releases) / sizeof(*releases); i++)
+        if (strlen(releases[i].version) == n && !strncmp(id, releases[i].version, n)) return (int)i;
+    return 0;
+}
+
+bool release_unread(void) { return *version_id() && strcmp(s_seen_version, version_id()); }
+int release_count(void) { return (int)(sizeof(releases) / sizeof(*releases)) - release_start(); }
+const Release *release_current(void) { return &releases[release_start() + g_app.release_page]; }
+const char *release_label(void) {
+    if (!g_app.release_page && *version_id()) return app_version() + sizeof("VERSION ") - 1;
+    return release_current()->version;
+}
+void release_step(int delta) {
+    int next = g_app.release_page + delta;
+    if (next >= 0 && next < release_count()) g_app.release_page = next;
 }
 
 void home_open(HomeView view) {
@@ -3741,6 +3804,13 @@ void home_open(HomeView view) {
     if (g_app.lib_samples) open_library(false);  // (the library borrows the songs' list)
     g_app.page = PAGE_HOME;
     g_app.home = view;
+    if (view == HOME_RELEASES) {
+        g_app.release_page = 0;
+        if (release_unread()) {
+            snprintf(s_seen_version, sizeof(s_seen_version), "%s", version_id());
+            s_options_changed = true;
+        }
+    }
     g_app.confirm_name[0] = '\0';
     if (view == HOME_MIXES) {
         g_app.mix_count = mixes_list(MIXES_ROOT, g_app.mixes, MIXES_MAX);

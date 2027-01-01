@@ -42,6 +42,7 @@ void page_fx(R r);
 void page_mix(R r);
 void page_tape(R r);
 void page_songs(R r);
+void page_online(R r);
 void page_home(R r, float w, float h);  // ...the whole screen: r is its safe part, w x h all of it
 // The sounds' mascots (creature.c). `lively`: the one that's picked.
 void creatures_step(void);  // once a frame

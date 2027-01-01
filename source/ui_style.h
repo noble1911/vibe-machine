@@ -28,5 +28,6 @@ int ui_theme_index(void);
 
 // Text. flags: 0, C2D_AlignCenter or C2D_AlignRight (x is the anchor).
 void ui_text(float x, float y, float scale, u32 color, u32 flags, const char *fmt, ...);
+void ui_fit_label(float x, float cy, float width, float size, u32 color, u32 flags, const char *s);
 // Text with a hard offset shadow.
 void ui_text_fx(float x, float y, float scale, u32 color, u32 shadow, u32 flags, const char *fmt, ...);

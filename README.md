@@ -7,6 +7,10 @@
 [Manual](https://noble1911.github.io/vibe-machine/manual.html) ·
 [Discussions](https://github.com/noble1911/vibe-machine/discussions)
 
+**New in v0.7.0** · [Download and remix Run It Back](docs/TUTORIAL.md#online-songs),
+share an editable song, or [save a riff](docs/TUTORIAL.md#ready-made-patterns)
+for your next track. Both features are on 3DS and Android.
+
 ## Build your own synth
 
 **MY SYNTHS is on 3DS and Android.** Pick one of 11 patches or
@@ -24,7 +28,7 @@ and song files.
 
 Play three instrument parts alongside drums and eight SHOTS pads. Start with
 20 built-in sounds, including the Juno-6 and DX7 banks, or load a synth you
-made. Choose from 144 patterns in 12 styles, draw notes in the piano roll
+made. Browse 192 riffs in 12 styles, save your own beats and melodies, draw notes in the piano roll
 or record live. Build a kit from 155 drum samples or your own recordings.
 
 Grab a loop from the radio, fit it to the tempo and chop it across the keys.
@@ -56,7 +60,7 @@ The [video guide](docs/VIDEOS.md) lists the chapters, versions and recording met
 | | |
 |---|---|
 | ![SOUND page](docs/images/sound.png) | **SOUND**: tone, echo, reverb and volume; the song's **key** (any root, major, minor, modes, pentatonics, blues); the **arpeggiator** (up, down, up-down, random; 1/8 to 1/32; 1–2 octaves; records into patterns); the SONGS browser, and the **main menu**: continue, start or load a song, open MY SYNTHS, play back your mixes and change the options (nine colour themes, metronome, count-in). |
-| ![SEQ page](docs/images/seq.png) | **SEQ**: a 16-step sequencer with a synth row, accents and eight drum lanes, plus a **piano roll** for melodies, chords and long notes, and lanes for the SHOTS. Eight pattern slots (A–H) of 1, 2 or 4 bars each, arranged into a song. Swing, live recording with **quantize** (1/4 to 1/32, triplets, or off; the grid and the roll draw at 1/32 and triplets too), a dice that rolls new grooves, and 144 **ready-made patterns** (drums, basslines, keys and synths in 12 genres, from house, grime and breakbeat to synthwave) that fit the song's key. |
+| ![SEQ page](docs/images/seq.png) | **SEQ**: a 16-step sequencer with a synth row, accents and eight drum lanes, plus a **piano roll** for melodies, chords and long notes, and lanes for the SHOTS. Eight pattern slots (A–H) of 1, 2 or 4 bars each, arranged into a song. Swing, live recording with **quantize** (1/4 to 1/32, triplets, or off; the grid and the roll draw at 1/32 and triplets too), a dice that rolls new grooves, and 192 [**riffs**](docs/TUTORIAL.md#ready-made-patterns) across 12 genres that fit the song’s key. Tap **RIFFS** to choose drums or a part, preview each pattern, filter by genre and save your own riffs. |
 | ![SYNTH creature pad](docs/images/synth-creature.png) | **SYNTH** has 20 built-in choices across two pages. Tap **MINE** on page 2 for your own synths. Drag the mascot around the pad to play its two macros. **DRAW** lets you draw the wave itself. On a built-in sound, use **EDIT** to draw its envelope, play its filter and LFO on XY pads, make it MONO with GLIDE, stack unison, brighten a DX7, MUTATE it, store A and B and MORPH between them. **PRESET** saves and loads your sounds. |
 | ![MY SYNTHS on the 3DS](docs/images/3ds-studio.png) | **MY SYNTHS** lets you wire creatures together with the stylus. Play with the buttons while you edit, drag on the large XY pad and save your patch for another song. |
 | ![SYNTH EDIT, drawing the envelope](docs/images/synth-edit.png) | **EDIT**: drag the envelope's handles; FILT and LFO are XY pads (here the LFO's speed and depth, wobbling the filter); VOICE has MONO, GLIDE, UNISON, BRIGHT, MUTATE and A/B MORPH. |
@@ -113,7 +117,7 @@ The [video guide](docs/VIDEOS.md) lists the chapters, versions and recording met
 
 ## Controls at a glance
 
-**New on 3DS in v0.6.1** — open [MENU → CONTROLS](docs/TUTORIAL.md#remap-3ds-controls)
+On 3DS, open [MENU → CONTROLS](docs/TUTORIAL.md#remap-3ds-controls)
 to check a button, see shortcuts or swap any of the 16 inputs. The guide
 follows your layout. **RESET** brings back the defaults below.
 
@@ -178,6 +182,37 @@ Run `make -C tests radio` for offline buffer checks. Pass
 live stream too. For the separate on-console audio benchmark, see
 [Vibe Perf](tests/PERF.md).
 
+## What's new
+
+Tap the version number on the main menu or open **About → What's New**
+to browse [release highlights](https://noble1911.github.io/vibe-machine/changes.html)
+offline. The **New** badge clears when you open the notes.
+
+## Sharing songs
+
+Open **Main Menu → Your Mixes → Online Songs** on 3DS or Android.
+
+- Choose a track and select **Download**. Open it in **Load Song**. You get
+  an editable project and its recorded audio. A matching local name gets a
+  suffix such as `-2`. Your current project stays open.
+- To share, save first. Choose **Pick a saved song to upload**, select
+  just one song, then **Review Upload → Publish**. You can also select
+  a song in **Songs** and use its **Online Songs** shortcut. Browsing and
+  saving locally never publish anything. Re-save older projects in the
+  current version first.
+- A published save is public. The file checks run automatically. Check
+  private recordings and rights to samples, including unused takes, before
+  publishing. A mixdown WAV is a separate file and stays on your device.
+- To take a song down, select a row marked **Yours** and confirm
+  **Unpublish**. Your device keeps a private removal key outside the song.
+  On 3DS keep `sdmc:/3ds/vibe-machine/.share-keys/` when changing cards.
+  Clearing Android app data or uninstalling can lose the keys. Downloaded
+  copies stay on people's devices. Deleting a local copy leaves the online
+  entry alone.
+
+The [song service notes](sharing/README.md) cover deployment, reporting a
+song by its number, removal and testing.
+
 ## Saving
 
 - **Named songs** go in `sdmc:/3ds/vibe-machine/songs/<NAME>/`: `song.vms`
@@ -218,7 +253,7 @@ Requires [devkitPro](https://devkitpro.org/wiki/Getting_Started) with the
 `romfs/drums.bin` with `tools/make-drums.sh`):
 
 ```sh
-sudo dkp-pacman -S 3ds-dev
+sudo dkp-pacman -S 3ds-dev 3ds-curl
 git clone --recursive https://github.com/noble1911/vibe-machine.git
 cd vibe-machine
 make            # -> vibe-machine.3dsx
@@ -235,7 +270,7 @@ The Android app is the same C code built against a small shim
 drawing, AAudio for sound, Android touch and input for hid. The phone's
 interface is in `android/phone`, on top of the same `source/core.c` as the
 3DS's. It needs JDK 17
-or newer, the Android SDK with NDK 28.2 and CMake 3.22.1, and the drum kits
+or newer, Python 3, the Android SDK with NDK 28.2 and CMake 3.22.1, and the drum kits
 built first:
 
 ```sh
@@ -253,6 +288,16 @@ in Azahar until `sdmc:/3ds/vibe-machine-story/record/done` appears, then run
 `sh tools/make-video.sh <that folder> docs/media`. For the classic controls, add `TOUR=1` and run
 `sh tools/make-video.sh <that folder> docs/media feature-tour`. See the [video guide](docs/VIDEOS.md) for the separate studio capture and chapter files. `tests/build/inspect_song`
 prints what a saved song holds (`make -C tests build/inspect_song`).
+
+### Updating release notes
+
+Edit [docs/_data/releases.json](docs/_data/releases.json) once for the two
+apps and the website. Put the newest numeric version first and set
+`"preview": true` until it ships. Remove the flag for the stable release.
+Use a short title (up to 24 characters) and one to four highlights (up
+to 42 characters each) in printable ASCII to fit the 3DS display.
+The builds use Python 3 to validate and embed the entries. GitHub Pages
+renders the same data in [changes.html](docs/changes.html).
 
 ### Tests
 
@@ -294,12 +339,14 @@ probe on each push ([workflow](.github/workflows/build.yml)). Pushing a
 | `source/fx.c`, `punch.c`, `tape.c` | Performance FX (the XY pad), the PUNCH-in effects, and the 4-track tape |
 | `source/mic.c`, `sampler.c`, `samples.c` | Microphone capture; take tidying, START/END, CHOP slices, resampling; the sample library |
 | `source/songs.c`, `storage.c`, `wav.c` | Named songs, the save format, WAV files |
+| `source/share*.c`, `sharing/` | Online library, HTTPS, song packaging, server and file checks |
 | `source/shots.c` | The SHOTS pads: a little one-shot player outside AMY, mixed into a strip of its own |
 | `source/crew.c`, `crewstock.c`, `crewplay.c`, `crewmorph.c` | MY SYNTHS graph, ready-made sounds, player and MORPH waves shared by Android and 3DS |
 | `source/studio.c`, `ui_studio.c`, `crewface.c` | Stylus controls and editor for the two-screen layout, with creature drawing shared with Android. See the [3DS comparison and checks](docs/3DS_PARITY.md). |
 | `source/click.c`, `mixes.c` | The metronome and count-in; playing back your mixes |
 | `source/core.c` | The app's state and everything you can do to it, for both the 3DS and the phone |
 | `source/dice.c` | Weighted random grooves |
+| `source/riffs.c` | Shared riff browser, filters and local single-track saves |
 | `source/grooves.c` | The ready-made patterns, written as scale steps so they fit any key |
 | `source/ui*.c`, `shapes.c`, `motif.c`, `theme.c` | Both screens, the Memphis drawing kit, the nine themes |
 | `source/main.c` (`VM_STORY`) | The scripted story: fake stylus and buttons through the real handlers |

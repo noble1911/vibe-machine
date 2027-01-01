@@ -20,7 +20,7 @@ jobs:
         with:
           submodules: recursive
       - name: Sound and FX probes
-        run: make -C tests all radio
+        run: make -C tests all radio sharing
 
   build:
     runs-on: ubuntu-latest
@@ -35,6 +35,9 @@ jobs:
         with:
           submodules: recursive
 
+      - name: HTTPS for the song library
+        run: dkp-pacman -S --needed --noconfirm 3ds-curl
+
       - name: Story and demo builds compile
         run: |
           make STORY=1 RECORD=1 -j"$(nproc)" && make clean
@@ -45,7 +48,10 @@ jobs:
         run: make -j"$(nproc)"
 
       - name: Collect licences
-        run: cp third_party/amy/LICENSE LICENSE-AMY.txt
+        run: |
+          cp third_party/amy/LICENSE LICENSE-AMY.txt
+          d="$DEVKITPRO/portlibs/3ds/licenses"
+          cat "$d/3ds-curl/COPYING" "$d/3ds-mbedtls/LICENSE" "$d/3ds-zlib/LICENSE" > LICENSE-NETWORK.txt
 
       - name: Upload build
         uses: actions/upload-artifact@v7
@@ -58,6 +64,7 @@ jobs:
             romfs
             LICENSE
             LICENSE-AMY.txt
+            LICENSE-NETWORK.txt
           if-no-files-found: error
 
   # The CIA installer, packed on a plain Ubuntu runner (makerom's prebuilt
@@ -180,4 +187,5 @@ jobs:
             out/vibe-machine.apk
             LICENSE
             out/LICENSE-AMY.txt
+            out/LICENSE-NETWORK.txt
           generate_release_notes: true

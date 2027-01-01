@@ -83,6 +83,10 @@ bool storage_save(const char *path, const SaveState *st);
 // Returns false (and leaves *st untouched) if the file is missing, from a
 // different version, or damaged.
 bool storage_load(const char *path, SaveState *st);
+// Current, canonical save only. Never follow .bak or .new for network data.
+bool storage_load_shared(const char *path, SaveState *st);
+// data must have room for a maximum-sized VIBE file.
+bool storage_export_shared(const char *path, const char *name, unsigned char *data, size_t n);
 
 // Small files written so that losing power never loses them: the new
 // contents go to <path>.new, the old file becomes <path>.bak, and the new

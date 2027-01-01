@@ -1,0 +1,47 @@
+/* Release notes use the same stickers and type as the homepage. */
+.history { max-width: 840px; padding-block: clamp(28px, 5vw, 64px); }
+.history h1, .history h2, .stamp, .history .btn { font-family: "Fredoka VM", var(--font); }
+.history .intro { margin-bottom: 32px; }
+.history h1 {
+  display: inline-block; margin: 0; font-size: clamp(2.2rem, 6vw, 4.25rem);
+  letter-spacing: -.035em; line-height: 1.1; text-shadow: 3px 3px var(--sky);
+}
+.history .intro p {
+  margin: 14px 0; max-width: 37em; font-size: 1.1rem; font-weight: 600;
+  text-shadow: 1px 1px var(--paper), -1px -1px var(--paper);
+}
+.history article {
+  --accent: var(--yellow);
+  display: grid; grid-template-columns: 165px 1fr;
+  padding: 0; overflow: hidden; margin: 0 0 26px; scroll-margin-top: 84px;
+}
+.history article:nth-of-type(4n+1) { --accent: var(--sky); }
+.history article:nth-of-type(4n+3) { --accent: var(--lime); }
+.history article:nth-of-type(4n+4) { --accent: #ff91cb; }
+.history article:target { box-shadow: 6px 6px 0 var(--purple); }
+.stamp {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 23px 12px; border-right: 3px solid var(--ink); background: var(--accent);
+}
+.stamp a { font-size: 1.6rem; line-height: 1.2; color: var(--ink); text-decoration: none; }
+.stamp a:hover { text-decoration: underline; }
+.stamp span {
+  padding: 2px 9px; border-radius: 6px; background: var(--ink); color: white;
+  font-size: .83rem; text-transform: uppercase; letter-spacing: .04em;
+}
+.highlights { padding: 20px 26px; }
+.history h2 { margin: 0; line-height: 1.2; font-size: 1.75rem; }
+.history ul { margin: 12px 0 0; padding: 0; list-style: none; }
+.history li { padding-left: 22px; position: relative; margin-top: 4px; }
+.history li::before {
+  content: ""; position: absolute; left: 0; top: .43em; width: 8px; height: 8px;
+  border-radius: 50%; background: var(--accent); border: 2px solid var(--ink);
+}
+.highlights > a { display: inline-block; margin-top: 14px; font-weight: 700; font-size: .9rem; }
+@media (max-width: 600px) {
+  .history article { grid-template-columns: 1fr; scroll-margin-top: 120px; }
+  .stamp { flex-direction: row; justify-content: space-between; border: 0; border-bottom: 3px solid var(--ink); padding: 10px 16px; }
+  .stamp a { font-size: 1.25rem; }
+  .highlights { padding: 16px; }
+  .history h2 { font-size: 1.45rem; }
+}

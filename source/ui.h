@@ -73,18 +73,20 @@ typedef enum {
 
 // SEQ page: transport stickers in the tab row, then the step grid
 // (one synth row above eight drum lanes).
-#define SEQ_PLAY_X 134
-#define SEQ_REC_X 162
-#define SEQ_BTN_W 26
-#define SEQ_BPM_DOWN_X 190
-#define SEQ_BPM_VALUE_X 206
-#define SEQ_BPM_VALUE_W 30
-#define SEQ_BPM_UP_X 238
+#define SEQ_RIFF_X 134
+#define SEQ_RIFF_W 35
+#define SEQ_PLAY_X 172
+#define SEQ_REC_X 194
+#define SEQ_BTN_W 19
+#define SEQ_BPM_DOWN_X 216
+#define SEQ_BPM_VALUE_X 232
+#define SEQ_BPM_VALUE_W 24
+#define SEQ_BPM_UP_X 258
 #define SEQ_BPM_BTN_W 14
-#define SEQ_CLEAR_X 256
-#define SEQ_CLEAR_W 28
-#define SEQ_DICE_X 288
-#define SEQ_DICE_W 28
+#define SEQ_CLEAR_X 275
+#define SEQ_CLEAR_W 19
+#define SEQ_DICE_X 297
+#define SEQ_DICE_W 19
 #define SEQ_GRID_X 22
 #define SEQ_CELL_W 18
 #define SEQ_SYNTH_Y 27
@@ -164,28 +166,11 @@ typedef enum {
     ARR_HIT_CELL = ARR_HIT_MUTE + ARR_WHO,  // + row
 } ArrHit;
 
-// SEQ page, the library of ready-made patterns (hold the dice): its tabs,
-// SOUND (takes the sound too) and the close box, then 2 x 6 names.
+#define RIFF_Y 24  // below the transport, including the piano keys
 #define GRV_HEAD_Y 26
 #define GRV_HEAD_H 15
-#define GRV_PREV_X 4      // < GENRE >
-#define GRV_ARROW_W 18
-#define GRV_NAME_X 24
-#define GRV_NAME_W 96
-#define GRV_NEXT_X 122
-#define GRV_BPM_X 146     // that genre's tempo: tap to take it
-#define GRV_BPM_W 58
-#define GRV_SND_X 210
-#define GRV_SND_W 76
 #define GRV_CLOSE_X 292
 #define GRV_CLOSE_W 22
-#define GRV_X0 4
-#define GRV_Y0 46
-#define GRV_W 152
-#define GRV_H 14
-#define GRV_PITCH_X 157
-#define GRV_PITCH_Y 16
-typedef enum { GRV_HIT_NONE = -1, GRV_HIT_CLOSE, GRV_HIT_SOUND, GRV_HIT_PREV, GRV_HIT_NEXT, GRV_HIT_BPM, GRV_HIT_ROW } GrooveHit;
 // The QUANTIZE sheet: a chip for each SeqQuantize, and what's there already
 // moved onto the grid (this part's notes, the drums, the shots).
 #define QNT_X0 4
@@ -543,7 +528,7 @@ typedef enum {
 #define HOME_OPT_Y0 34      // OPTIONS: a row each; the left half steps back, the right half on
 #define HOME_OPT_PITCH 40
 #define HOME_MIX_Y0 34      // YOUR MIXES: the list, and its scroll stickers
-#define HOME_MIX_ROWS 7
+#define HOME_MIX_ROWS 6
 #define HOME_MIX_PITCH 29
 #define HOME_SCROLL_X 282
 #define HOME_DEL_X 232
@@ -562,6 +547,10 @@ typedef enum {
     HOME_HIT_UP,
     HOME_HIT_DOWN,
     HOME_HIT_DELETE,
+    HOME_HIT_ONLINE,
+    HOME_HIT_RELEASES,
+    HOME_HIT_OLDER,
+    HOME_HIT_NEWER,
     HOME_HIT_ROW,  // + the option, or the row of the list
 } HomeHit;
 
@@ -591,6 +580,7 @@ typedef enum {
     SEQ_BTN_BPM_UP,
     SEQ_BTN_CLEAR,
     SEQ_BTN_DICE,
+    SEQ_BTN_RIFFS,
 } SeqButton;
 
 void ui_init(void);
@@ -641,7 +631,7 @@ int ui_hit_roll_part(int x, int y);     // part 0..PARTS-1, or -1
 int ui_hit_part_tab(int x, int y);      // SYNTH page part sticker, or -1
 bool ui_hit_seq_part_chip(int x, int y);  // the grid's synth-row chip
 bool ui_hit_roll_keys(int x, int y);
-int ui_hit_groove(int x, int y);  // the pattern library: a GrooveHit (rows offset by index)
+int ui_hit_groove(int x, int y);  // the pattern library: a RiffAction
 int ui_hit_quant(int x, int y);   // a QuantHit (the grids offset by index)
 int ui_hit_arr(int x, int y);  // SONG sheet: an ArrHit
 // Roll cell under (x, y): step 0..15 and row 0..ROLL_ROWS-1 counted up from

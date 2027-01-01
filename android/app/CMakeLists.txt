@@ -6,6 +6,11 @@ cmake_minimum_required(VERSION 3.22.1)
 project(vibemachine C)
 
 set(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../..)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ${ROOT}/tools/make-releases.py ${ROOT}/docs/_data/releases.json)
+execute_process(COMMAND ${Python3_EXECUTABLE} ${ROOT}/tools/make-releases.py
+    ${CMAKE_CURRENT_BINARY_DIR}/vm_releases.inc COMMAND_ERROR_IS_FATAL ANY)
 set(AMY_SRC ${ROOT}/third_party/amy/src)
 set(AMY_DIR ${CMAKE_CURRENT_BINARY_DIR}/amy-src)
 
@@ -39,10 +44,12 @@ add_library(vibemachine SHARED
     ${GLUE}/android_native_app_glue.c)
 
 target_include_directories(vibemachine PRIVATE
+    ${CMAKE_CURRENT_BINARY_DIR}
     ${SHIM}/include ${SHIM} ${ROOT}/android/phone ${ROOT}/source ${AMY_DIR} ${ROOT}/third_party/stb ${GLUE})
 
 # As the 3DS build (Makefile), at the phones' own rate: 48 kHz.
 target_compile_definitions(vibemachine PRIVATE
+    VM_SHARE
     AMY_NO_MINIAUDIO AMY_WAVETABLE BLOCK_SIZE_BITS=7 VM_AMY_DUALCORE VM_AMY_SAMPLE_RATE=48000 GAMMA9001
     NUM_WAVEBUFS=24 BLOCKS_PER_WAVEBUF=1)  # one-block buffers: the shim keeps the queue short
 set_source_files_properties(${ROOT}/source/core.c PROPERTIES COMPILE_DEFINITIONS "VM_VERSION=\"${VM_VERSION}\"")

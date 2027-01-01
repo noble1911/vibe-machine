@@ -137,17 +137,33 @@ build/dual_probe: dual_probe.c probe_platform.c ../source/amy_split.c ../source/
 # core.c, the app's state and actions, with everything it stands on but the
 # screens, the audio output and the mic. Its <3ds.h> is the Android shim's.
 CORE_SRC := core engine crew crewstock crewplay crewmorph studio amy_split mixer shots sounds tables synthedit sampler music drums drawwave seq fx punch tape dice grooves \
-	storage songs samples presets wav mixes click
+	riffs storage songs samples presets wav mixes click
 SHIM := ../android/shim
-build/core_probe: core_probe.c probe_platform.c $(SHIM)/sys.c $(addprefix ../source/,$(addsuffix .c,$(CORE_SRC))) $(AMY_DUAL_OBJ)
+build/vm_releases.inc: ../tools/make-releases.py ../docs/_data/releases.json
+	@mkdir -p build
+	python3 $< $@
+build/core_probe: core_probe.c probe_platform.c $(SHIM)/sys.c $(addprefix ../source/,$(addsuffix .c,$(CORE_SRC))) $(AMY_DUAL_OBJ) build/vm_releases.inc
 	@mkdir -p build
 	$(CC) $(subst -I$(AMY),-I$(AMY_DUAL),$(CFLAGS)) -D_GNU_SOURCE -DVM_AMY_DUALCORE -DPROBE_NO_DELAY_MS \
-		-DSTORAGE_DIR='"build/core"' -I$(SHIM)/include -Wall $^ $(LIBS) -o $@
+		-DSTORAGE_DIR='"build/core"' -I$(SHIM)/include -Ibuild -Wall $(filter-out %.inc,$^) $(LIBS) -o $@
 
 clean:
 	rm -rf build
 
 include perf.mk
+
+.PHONY: sharing
+SHARE_SRC := ../source/share_pack.c ../source/storage.c ../source/songs.c ../source/crew.c ../source/shots.c ../source/sampler.c ../source/music.c ../source/synthedit.c ../source/drums.c
+sharing: build/share_probe build/vm-check
+	python3 -B ../sharing/test_server.py
+
+build/share_probe: share_probe.c ../source/share.c ../source/wav.c $(SHARE_SRC)
+	@mkdir -p build
+	$(CC) $(CFLAGS) -DVM_SHARE -DSTORAGE_DIR='"."' -I$(SHIM)/include -Wall -Wextra $^ $(LIBS) -o $@
+
+build/vm-check: ../sharing/check.c $(SHARE_SRC)
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
 
 .PHONY: radio
 radio: build/radio_probe

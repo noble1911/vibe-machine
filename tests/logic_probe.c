@@ -350,6 +350,39 @@ int main(void) {
                     slides++;
                 }
             }
+// Test every in-genre stack, including mixed lengths. Calculate
+        // costs after repetition, and verify drums and notes never cross.
+        bool fits = true, isolated = true;
+        int stacks = 0, peak = 0;
+        for (int g = 0; g < GROOVE_GENRES; g++) {
+            int steps[GROOVES], cost[GROOVES];
+            for (int i = 0; i < GROOVES; i++) {
+                SeqPattern p;
+                groove_make(g, i, &p);
+                steps[i] = seq_len(&p);
+                cost[i] = p.count;
+                const bool drums = groove_kind(i) == GROOVE_DRUMS;
+                isolated &= drums == (p.count == 0) && drums == (groove_sound(g, i) == NULL);
+                for (int k = 0; k < steps[i]; k++) isolated &= drums || !p.drums[k];
+            }
+            const int n = GROOVES_PER_KIND;
+            for (int a = 0; a < n; a++)
+                for (int b = n; b < 2*n; b++)
+                    for (int c = 2*n; c < 3*n; c++)
+                        for (int d = 3*n; d < 4*n; d++) {
+                            int len = steps[a];
+                            if (steps[b] > len) len = steps[b];
+                            if (steps[c] > len) len = steps[c];
+                            if (steps[d] > len) len = steps[d];
+                            const int total = cost[b]*(len/steps[b]) + cost[c]*(len/steps[c]) + cost[d]*(len/steps[d]);
+                            if (total > peak) peak = total;
+                            fits &= total <= SEQ_NOTES;
+                            stacks++;
+                        }
+        }
+        printf("Riffs: %d stacks, peak %d notes\n", stacks, peak);
+        check(isolated, "only drum presets contain hits and only part presets supply notes");
+        check(fits, "every drum, bass, keys and synth combination fits in its genre");
         check(hats && rolls >= 3 && ghosts > 0, "exclusive hats, triplet rolls and ghost hits");
         check(connected && slides > 20, "slides connect to a different pitch without a rest");
         check(ok, "every groove in every key");

@@ -215,6 +215,8 @@ void seq_set_pattern(const SeqPattern *p);  // the current slot
 // there into the new bars (ready to vary); shrinking hides the bars past
 // the end (they come back if it grows again).
 void seq_set_bars(int bars);
+// Same repetition on a private snapshot, e.g. to prepare a riff before committing.
+void seq_pattern_bars(SeqPattern *p, int bars);
 
 void seq_set_arp(const SeqArp *a);
 // The notes held for the arpeggiator, for `part` (replaces the last set;

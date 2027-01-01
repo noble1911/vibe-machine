@@ -8,6 +8,7 @@
 
 #include "motif.h"
 #include "phone.h"
+#include "share.h"
 #include "shapes.h"
 #include "ui.h"
 
@@ -58,7 +59,6 @@ static void new_now(void) { song_hold_done(SONG_HIT_NEW); }
 static void delete_now(void) { song_hold_done(SONG_HIT_DELETE); }
 
 static void song_buttons(R r) {
-    const Theme *t = ui_theme();
     const SongInfo *s = picked();
     char q[64];
     const R a = row(r, 2, 0, GAP), b = row(r, 2, 1, GAP);
@@ -86,7 +86,80 @@ static void extras(R r) {
     const R a = row(r, 2, 0, GAP), b = row(r, 2, 1, GAP);
     if (button(ID(0), col(a, 2, 0, GAP), hue(4), ACT, "SAMPLES")) library_open(LIB_SAMPLES);
     if (button(ID(1), col(a, 2, 1, GAP), hue(4), ACT, "SAVED SOUNDS")) library_open(LIB_SOUNDS);
-    if (button(ID(2), b, hue(0), ACT, "MAIN MENU: MIXES, THEMES, OPTIONS")) home_open(HOME_MENU);
+    if (button(ID(2), col(b, 2, 0, GAP), hue(1), ACT, "ONLINE SONGS")) share_open();
+    if (button(ID(3), col(b, 2, 1, GAP), hue(0), ACT, "MAIN MENU")) home_open(HOME_MENU);
+}
+
+static void online_label(R r, const char *s) {
+    const Theme *t = ui_theme();
+    card(r, t->card, false);
+    text(r.x + r.w / 2, r.y + r.h / 2, 15, opaque(ink_on(t, t->card)), CENTER, r.w - 16, s);
+}
+
+void page_online(R r) {
+    ShareView *v = &g_share;
+    char buf[80];
+    if (r.w > 540) { r.x += (r.w - 540) / 2; r.w = 540; }
+    if (r.h > 590) { r.y += (r.h - 590) / 2; r.h = 590; }
+    if (v->removing) {
+        const SharedSong *song = &v->rows[v->selected];
+        snprintf(buf, sizeof(buf), "#%d   %s", song->id, song->title);
+        online_label(row(r, 7, 1, GAP), "REMOVE ONLINE COPY?");
+        online_label(row(r, 7, 2, GAP), buf);
+        online_label(row(r, 7, 3, GAP), "Saved and downloaded copies will stay.");
+        R buttons = row(r, 7, 4, GAP);
+        if (button(ID(0), col(buttons, 2, 0, GAP), hue(2), ACT, "CANCEL")) share_action(SHARE_BACK);
+        if (button(ID(1), col(buttons, 2, 1, GAP), hue(0), ACT, "UNPUBLISH")) share_action(SHARE_UNPUBLISH);
+        return;
+    }
+    if (v->confirm) {
+        const Theme *t = ui_theme();
+        u32 ink = opaque(ink_on(t, t->card));
+        const float h = fminf(192, r.h * 0.61f), cx = r.x + r.w / 2;
+        R panel = {r.x, r.y + (r.h - h - 56) / 2, r.w, h};
+        card(panel, t->card, false);
+        text(cx, panel.y + h * .15f, 16, ink, CENTER, r.w - 22, "PUBLISH SAVED SONG?");
+        text(cx, panel.y + h * .34f, 23, ink, CENTER, r.w - 22, v->local);
+        text(cx, panel.y + h * .57f, 15, ink, CENTER, r.w - 22, "Anyone can download this save,");
+        text(cx, panel.y + h * .69f, 15, ink, CENTER, r.w - 22, "including recordings, samples and tapes.");
+        text(cx, panel.y + h * .87f, 14, ink, CENTER, r.w - 22, "Only share sounds you have permission to use.");
+        R buttons = {r.x, panel.y + h + 10, r.w, 46};
+        if (button(ID(0), col(buttons, 2, 0, GAP), hue(2), ACT, "CANCEL")) share_action(SHARE_BACK);
+        if (button(ID(1), col(buttons, 2, 1, GAP), hue(0), ACT, "PUBLISH")) share_action(SHARE_PUBLISH);
+        return;
+    }
+    R header = row(r, 9, 0, GAP);
+    if (button(ID(0), col(header, 3, 0, GAP), hue(0), v->busy ? OFF : ACT, "BACK")) share_action(SHARE_BACK);
+    if (v->picking) {
+        online_label(col(header, 3, 1, GAP), "YOUR SONGS");
+        for (int i = 0; i < share_pick_count(); i++) {
+            int k = v->pick_offset + i;
+            if (button(ID(i), row(r, 9, 1 + i, GAP), k == v->pick_index ? hue(1) : ui_theme()->card,
+                       ACT, g_app.songs[k].name)) v->pick_index = k;
+        }
+        online_label(row(r, 9, 6, GAP), "Only the selected save can be published.");
+        R buttons = row(r, 9, 7, GAP);
+        if (button(ID(1), col(buttons, 3, 0, GAP), hue(1), ACT, "REVIEW UPLOAD")) share_action(SHARE_SEND);
+        if (button(ID(0), col(buttons, 3, 1, GAP), hue(2), v->pick_offset ? ACT : OFF, "PREV")) share_action(SHARE_PREV);
+        if (button(ID(2), col(buttons, 3, 2, GAP), hue(2), v->pick_offset + SHARE_ROWS < g_app.song_count ? ACT : OFF, "NEXT")) share_action(SHARE_NEXT);
+        return;
+    }
+    online_label(col(header, 3, 1, GAP), "ONLINE SONGS");
+    if (button(ID(1), col(header, 3, 2, GAP), hue(3), v->busy ? OFF : ACT, "REFRESH")) share_action(SHARE_RETRY);
+    for (int i = 0; i < v->count; i++) {
+        share_row_label(i, buf, sizeof(buf));
+        if (button(ID(i), row(r, 9, 1 + i, GAP), i == v->selected ? hue(1) : ui_theme()->card,
+                   v->busy ? OFF : ACT, buf) && !v->busy) v->selected = i;
+    }
+    online_label(row(r, 9, 6, GAP), v->status);
+    R actions = row(r, 9, 7, GAP);
+    int cols = share_mine() ? 4 : 3;
+    if (button(ID(0), col(actions, cols, 0, GAP), hue(2), !v->busy && v->offset ? ACT : OFF, "PREV")) share_action(SHARE_PREV);
+    if (button(ID(1), col(actions, cols, 1, GAP), hue(1), !v->busy && v->selected >= 0 ? ACT : OFF, "DOWNLOAD")) share_action(SHARE_GET);
+    if (cols == 4 && button(ID(3), col(actions, cols, 2, GAP), hue(0), v->busy ? OFF : ACT, "UNPUBLISH")) share_action(SHARE_REMOVE);
+    if (button(ID(2), col(actions, cols, cols - 1, GAP), hue(2), !v->busy && v->more ? ACT : OFF, "NEXT")) share_action(SHARE_NEXT);
+    bool enabled = share_upload_label(buf, sizeof(buf));
+    if (button(ID(0), row(r, 9, 8, GAP), hue(4), !v->busy && enabled ? ACT : OFF, buf)) share_action(SHARE_SEND);
 }
 
 void page_songs(R r) {

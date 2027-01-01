@@ -25,7 +25,7 @@
 typedef enum { PAGE_SOUND, PAGE_SEQ, PAGE_SYNTH, PAGE_MIX, PAGE_FX, PAGE_TAPE, PAGE_COUNT, PAGE_SONGS = PAGE_COUNT, PAGE_HOME } Page;
 
 // What HOME shows.
-typedef enum { HOME_MENU, HOME_MIXES, HOME_OPTIONS, HOME_ABOUT, HOME_CONTROLS } HomeView;
+typedef enum { HOME_MENU, HOME_MIXES, HOME_OPTIONS, HOME_ABOUT, HOME_CONTROLS, HOME_RELEASES } HomeView;
 
 // The app's own settings, whatever the song (options.cfg). The theme is one
 // of them too: core.c's theme_next().
@@ -88,8 +88,7 @@ typedef struct {
     SeqArrangement arr;         // snapshot of the arrangement, taken each frame
     int arr_sel;                // SONG sheet: the picked row, or -1
     float clear_hold_t;         // 0..1 progress of holding ✕ (undo)
-    bool groove_view;           // SEQ: the library of ready-made patterns (hold the dice), over the rest
-    int groove_genre;           // ...the genre it shows
+    bool groove_view;           // SEQ: the riff library (hold the dice), over the rest
     bool groove_sounds;         // ...picking one also picks the sound (or the kit) it was written for
     bool quant_view;            // SEQ: the QUANTIZE sheet (hold REC)
     int rec_hold;               // frames REC has been held (hold: that sheet), or -1
@@ -195,6 +194,7 @@ typedef struct {
     // HOME
     AppOptions opt;
     HomeView home;
+    int release_page;  // 0 = this build, increasing into the past
     MixFile mixes[MIXES_MAX];   // your mixes (HOME_MIXES)
     int mix_count, mix_sel, mix_scroll;  // mix_sel: the one playing, or last touched (-1)
     MixStatus mix_now;

@@ -18,13 +18,14 @@
 #include "controls.h"
 #include "dice.h"
 #include "engine.h"
-#include "grooves.h"
+#include "riffs.h"
 #include "mic.h"
 #include "radio.h"
 #include "music.h"
 #include "samples.h"
 #include "seq.h"
 #include "songs.h"
+#include "share.h"
 #include "storage.h"
 #include "studio.h"
 #include "tape.h"
@@ -281,6 +282,12 @@ static void songs_touch(int x, int y) {
     s_touch = TOUCH_IGNORE;
     if (g_app.busy) return;  // busy: ignore taps until it's done
     const bool confirming = g_app.confirm_name[0] != '\0';
+#ifdef VM_SHARE
+    if (!confirming && x >= 214 && y <= 22) {
+        share_open();
+        return;
+    }
+#endif
     const int hit = ui_hit_songs(x, y, confirming);
     if (confirming) {
         if (hit == SONG_HIT_CONFIRM) {
@@ -356,6 +363,9 @@ static void home_touch(int x, int y) {
         case HOME_HIT_CONTINUE: g_app.page = PAGE_SOUND; return;
         case HOME_HIT_LOAD: open_library(false); return;
         case HOME_HIT_MIXES: home_open(HOME_MIXES); return;
+#ifdef VM_SHARE
+        case HOME_HIT_ONLINE: share_open(); return;
+#endif
         case HOME_HIT_OPTIONS: home_open(HOME_OPTIONS); return;
 #ifdef __3DS__
         case HOME_HIT_CONTROLS: controls_open(); return;
@@ -368,6 +378,9 @@ static void home_touch(int x, int y) {
             studio_enter(false);
             return;
         case HOME_HIT_ABOUT: home_open(HOME_ABOUT); return;
+        case HOME_HIT_RELEASES: home_open(HOME_RELEASES); return;
+        case HOME_HIT_OLDER: release_step(1); return;
+        case HOME_HIT_NEWER: release_step(-1); return;
         case HOME_HIT_BACK: home_open(HOME_MENU); return;
         case HOME_HIT_UP:
             if (g_app.mix_scroll > 0) g_app.mix_scroll--;
@@ -504,6 +517,11 @@ static void paint_strip_cell(int column, int row) {
 
 static void press_button(SeqButton b) {
     switch (b) {
+        case SEQ_BTN_RIFFS:
+            g_app.groove_view = !g_app.groove_view;
+            if (g_app.groove_view) riffs_open(g_app.roll_view ? g_app.part : PARTS);
+            g_app.quant_view = g_app.arr_view = false;
+            break;
         case SEQ_BTN_PLAY: start_pressed(); break;
         case SEQ_BTN_REC: g_app.rec_hold = 0; break;  // on release (a hold is QUANTIZE)
         case SEQ_BTN_BPM_DOWN: seq_set_bpm(g_app.seq.bpm - 1); break;
@@ -875,6 +893,21 @@ static void touch_begin(int x, int y) {
         s_touch = TOUCH_IGNORE;
         return;
     }
+if (g_app.page == PAGE_SEQ && g_app.groove_view && y >= RIFF_Y) {
+        s_touch = TOUCH_IGNORE;
+        const RiffResult result = riffs_tap(ui_hit_groove(x, y));
+        if (result == RIFF_CLOSE) g_app.groove_view = false;
+        else if (result == RIFF_KEYBOARD) {
+            char name[SONG_NAME_MAX + 1];
+            if (ask_name(name, "Name this riff")) riffs_named(name);
+        } else if (result == RIFF_TRACK) {
+            const int track = riffs_track();
+            g_app.lanes_view = false;
+            g_app.roll_view = track != PARTS;
+            if (track != PARTS && track != g_app.part) switch_part(track);
+        }
+        return;
+    }
     if (ui_hit_key(x, y) >= 0) {
         s_touch = TOUCH_KEYS;
         return;
@@ -1090,6 +1123,7 @@ static void touch_begin(int x, int y) {
         press_button(b);
         s_button = b;
         s_button_track = (s_keys_held & KEY_R) ? PARTS : (s_keys_held & KEY_L) ? g_app.part : -1;
+        if (g_app.groove_view) s_button_track = riffs_track();
         s_button_frames = 0;
         s_touch = TOUCH_BUTTON;
         return;
@@ -1100,17 +1134,6 @@ static void touch_begin(int x, int y) {
         else if (hit == QNT_HIT_PART || hit == QNT_HIT_DRUMS) quantize_track(hit == QNT_HIT_DRUMS ? PARTS : g_app.part);
         else if (hit == QNT_HIT_SHOTS) quantize_track(PARTS + 1);
         else if (hit >= QNT_HIT_GRID) seq_set_quantize(hit - QNT_HIT_GRID);
-        s_touch = TOUCH_IGNORE;
-        return;
-    }
-    if (g_app.groove_view) {
-        const int hit = ui_hit_groove(x, y);
-        if (hit == GRV_HIT_CLOSE) g_app.groove_view = false;
-        else if (hit == GRV_HIT_SOUND) g_app.groove_sounds = !g_app.groove_sounds;
-        else if (hit == GRV_HIT_PREV) g_app.groove_genre = (g_app.groove_genre + GROOVE_GENRES - 1) % GROOVE_GENRES;
-        else if (hit == GRV_HIT_NEXT) g_app.groove_genre = (g_app.groove_genre + 1) % GROOVE_GENRES;
-        else if (hit == GRV_HIT_BPM) groove_tempo(g_app.groove_genre);
-        else if (hit >= GRV_HIT_ROW) groove_pick(g_app.groove_genre, hit - GRV_HIT_ROW);
         s_touch = TOUCH_IGNORE;
         return;
     }
@@ -1147,6 +1170,56 @@ static void touch_begin(int x, int y) {
 }
 
 static int s_bank_pending = -1, s_bank_wait;  // the patch the stylus is on, loaded once it rests there
+
+#ifdef VM_SHARE
+static void online_input(u32 down) {
+    share_poll();
+    ShareView *v = &g_share;
+    if (v->busy) return;
+    if (down & KEY_B) { share_action(SHARE_BACK); return; }
+    const int x = s_tp.px, y = s_tp.py;
+    if (v->removing) {
+        if ((down & KEY_TOUCH) && y >= 134 && y < 168) {
+            if (x >= 8 && x <= 148) share_action(SHARE_BACK);
+            if (x >= 172 && x <= 312) share_action(SHARE_UNPUBLISH);
+        }
+        return;
+    }
+    if (v->confirm) {
+        if ((down & KEY_TOUCH) && y >= 166 && y < 200) {
+            if (x >= 8 && x <= 148) share_action(SHARE_BACK);
+            if (x >= 172 && x <= 312) share_action(SHARE_PUBLISH);
+        }
+        return;
+    }
+    if (v->picking) {
+        if ((down & KEY_DUP) && v->pick_index > v->pick_offset) v->pick_index--;
+        if ((down & KEY_DDOWN) && v->pick_index + 1 < v->pick_offset + share_pick_count()) v->pick_index++;
+        if (down & KEY_DLEFT) share_action(SHARE_PREV);
+        if (down & KEY_DRIGHT) share_action(SHARE_NEXT);
+        if (!(down & KEY_TOUCH)) return;
+        if (y < 28 && x < 72) share_action(SHARE_BACK);
+        if (y >= 32 && y < 32 + share_pick_count() * 28) v->pick_index = v->pick_offset + (y - 32) / 28;
+        if (y >= 178 && y < 202) share_action(x < 158 ? SHARE_SEND : x >= 242 ? SHARE_NEXT : SHARE_PREV);
+        return;
+    }
+    if ((down & KEY_DUP) && v->selected > 0) v->selected--;
+    if ((down & KEY_DDOWN) && v->selected + 1 < v->count) v->selected++;
+    if (down & KEY_DLEFT) share_action(SHARE_PREV);
+    if (down & KEY_DRIGHT) share_action(SHARE_NEXT);
+    if (!(down & KEY_TOUCH) || v->busy) return;
+    if (y < 28) {
+        if (x < 72) share_action(SHARE_BACK);
+        if (x >= 244) share_action(SHARE_RETRY);
+    } else if (y >= 32 && y < 32 + SHARE_ROWS * 24) {
+        int row = (y - 32) / 24;
+        if (row < v->count) v->selected = row;
+    } else if (y >= 177 && y <= 201) {
+        share_action(x < 78 ? SHARE_PREV : x >= 242 ? SHARE_NEXT :
+                     share_mine() && x >= 147 ? SHARE_REMOVE : SHARE_GET);
+    } else if (y >= 207 && y <= 234) share_action(SHARE_SEND);
+}
+#endif
 
 static void handle_touch(u32 down, u32 held, u32 up) {
     if (g_studio.page != ST_CLOSED) {
@@ -1367,11 +1440,11 @@ static void handle_touch(u32 down, u32 held, u32 up) {
             }
             if (s_button == SEQ_BTN_REC && g_app.rec_hold >= 0 && ++g_app.rec_hold >= SONG_SHEET_FRAMES) {
                 g_app.quant_view = !g_app.quant_view;
+                g_app.groove_view = false;
                 g_app.rec_hold = -1;  // done: the release does nothing
             }
             if (s_button == SEQ_BTN_DICE && g_app.dice_hold >= 0 && ++g_app.dice_hold >= SONG_SHEET_FRAMES) {
-                g_app.groove_view = !g_app.groove_view;
-                g_app.quant_view = false;
+                press_button(SEQ_BTN_RIFFS);
                 g_app.dice_hold = -1;  // done: the release does nothing
             }
             if ((s_button == SEQ_BTN_BPM_DOWN || s_button == SEQ_BTN_BPM_UP) && s_button_frames > REPEAT_DELAY &&
@@ -1386,6 +1459,12 @@ static void handle_touch(u32 down, u32 held, u32 up) {
 static int s_story_cpad_x;  // the script's circle pad (x), for bends
 #endif
 static void handle_buttons(u32 down, u32 held, u32 up, u32 repeat) {
+    if (g_app.page == PAGE_HOME && g_app.home == HOME_RELEASES) {
+        if (down & KEY_B) home_open(HOME_MENU);
+        else if (down & KEY_DLEFT) release_step(1);
+        else if (down & KEY_DRIGHT) release_step(-1);
+        down &= ~(KEY_B | KEY_DLEFT | KEY_DRIGHT);
+    }
     g_app.mode = (held & KEY_L) ? PLAY_CHORD : (held & KEY_R) ? PLAY_DRUM : PLAY_NOTE;
 
     for (int k = 0; k < MUSIC_KEYS; k++) {
@@ -2349,8 +2428,14 @@ int main(void) {
             if (g_app.page == PAGE_FX) fx_pad_move(px, py);
         }
 #endif
-        handle_buttons(down, held, up, repeat);
-        handle_touch(down, held, up);
+#ifdef VM_SHARE
+        if (g_share.open) online_input(down);
+        else
+#endif
+        {
+            handle_buttons(down, held, up, repeat);
+            handle_touch(down, held, up);
+        }
         core_frame_end();
 
         AudioStats stats = audio_out_stats();
@@ -2440,6 +2525,9 @@ int main(void) {
 #endif
     }
 
+#ifdef VM_SHARE
+    share_shutdown();
+#endif
     core_exit();
     ui_exit();
     C2D_Fini();

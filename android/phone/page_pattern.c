@@ -7,10 +7,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "grooves.h"
+#include "riffs.h"
 #include "phone.h"
 #include "shapes.h"
 #include "ui.h"
+#include "ui_bottom.h"
 
 #define GAP 6.0f
 #define LANES (DRUM_LANES + 1)  // and the accents
@@ -268,69 +269,72 @@ static void song_button(R r) {
     if (button(ID(0), r, hue(g_app.seq.song ? 0 : 1), g_app.seq.song ? ON : ACT, g_app.seq.song ? "SONG ON" : "SONG...")) song_open();
 }
 
-// ------------------------------------------------------- ready-made patterns
+// ------------------------------------------------------------- riffs
 
-// Three of a kind. Lit: that's what `target` (a part, or the drums) has in
-// this pattern now; one that another part has says so.
-static void groove_row(R line, int kind, int target) {
-    const Theme *t = ui_theme();
-    const int genre = g_app.groove_genre;
-    text(line.x, line.y + line.h / 2, 12, opaque(t->on_bg), LEFT, 54, groove_kind_name(kind));
-    cut_left(&line, 58, 0);
-    for (int k = 0; k < GROOVES_PER_KIND; k++) {
-        const int i = kind * GROOVES_PER_KIND + k;
-        const R c = col(line, GROOVES_PER_KIND, k, 4);
-        const bool tapped = button(ID(i), c, hue(kind), groove_here(target) == genre * GROOVES + i, groove_name(genre, i));
-        for (int p = 0; p < PARTS && kind != GROOVE_DRUMS; p++)
-            if (p != target && groove_here(p) == genre * GROOVES + i) {
-                const R tag = {c.x + 2, c.y + 2, 13, 11};
-                sh_rect(tag.x, tag.y, tag.w, tag.h, opaque(track_rgb(p)));
-                textf(tag.x + tag.w / 2, tag.y + tag.h / 2, 9, opaque(ink_on(t, track_rgb(p))), CENTER, 0, "%d", p + 1);
-            }
-        if (!tapped) continue;
-        if (kind == GROOVE_DRUMS) g_phone.track = DRUMS;
-        else if (g_phone.track == DRUMS) g_phone.track = g_app.part;
-        groove_pick(genre, i);
-    }
+static void groove_sheet(R r);
+static void riff_show(void) { sheet_open(groove_sheet, 640, 540, "RIFFS"); }
+
+static void riff_named(const char *name) {
+    riffs_named(name);
+    riff_show();
 }
 
-// Tap one and it's in the pattern, so you can go through them as it plays.
 static void groove_sheet(R r) {
     const Theme *t = ui_theme();
-    const bool wide = r.w > 500;
-    const int cols = wide ? 6 : 3, lines = GROOVE_GENRES / cols, genre = g_app.groove_genre;
-    const R genres = cut_top(&r, lines * (wide ? 32 : 34), 12);
-    for (int k = 0; k < GROOVE_GENRES; k++)
-        if (button_now(ID(k), col(row(genres, lines, k / cols, 4), cols, k % cols, 4), hue(k), genre == k, groove_genre_name(k))) g_app.groove_genre = k;
-    R foot = cut_bottom(&r, 40, 12);
-    const bool playing = g_app.seq.playing;
-    if (icon_button_now(ID(0), cut_left(&foot, 52, GAP), hue(1), playing ? ON : ACT, playing ? IC_STOP : IC_PLAY)) start_pressed();
-    if (icon_button(ID(1), cut_left(&foot, 52, GAP), hue(3), undo_any(false) ? ACT : OFF, IC_UNDO) && undo_any(false)) undo_step(false);
-    char bpm[16];
-    snprintf(bpm, sizeof(bpm), "%d BPM", groove_bpm(genre));
-    if (button(ID(2), col(foot, 2, 0, GAP), hue(2), g_app.seq.bpm == groove_bpm(genre) ? ON : ACT, bpm)) groove_tempo(genre);
-    if (button(ID(3), col(foot, 2, 1, GAP), hue(4), g_app.groove_sounds, g_app.groove_sounds ? "AND ITS SOUND" : "KEEP MY SOUND")) g_app.groove_sounds = !g_app.groove_sounds;
-    // The drums; then what goes to a part, and which part that is.
-    const float lh = (r.h - 2 * 10 - 4 * 3 - 18) / 5;
-    R line = cut_top(&r, lh, 10);
-    groove_row(line, GROOVE_DRUMS, PARTS);
-    char has[64];
-    const int on = groove_here(g_app.part);
-    if (on >= 0) snprintf(has, sizeof(has), "PART %d HAS %s %s", g_app.part + 1, groove_genre_name(on / GROOVES), groove_name(on / GROOVES, on % GROOVES));
-    else snprintf(has, sizeof(has), "PART %d HAS %s", g_app.part + 1, bounce_empty(1 << g_app.part) ? "NOTHING YET: PICK ONE" : "ITS OWN NOTES: A PICK REPLACES THEM");
-    const R says = cut_top(&r, 14, 4);
-    text(says.x, says.y + 7, 12, opaque(t->on_bg), LEFT, says.w, has);
-    R parts = cut_top(&r, lh, 4);  // whose notes
-    text(parts.x, parts.y + parts.h / 2, 12, opaque(t->on_bg), LEFT, 54, "FOR");
-    cut_left(&parts, 58, 0);
-    for (int k = 0; k < PARTS; k++) {
-        char name[24];
-        snprintf(name, sizeof(name), "PART %d", k + 1);
-        if (creature_button(ID(k), col(parts, PARTS, k, 4), track_rgb(k), g_app.part == k, 0, k, name)) pick_track(k);
+    RiffLayout layout;
+    riffs_layout(&layout, false);
+    const float sx = r.w / 320, sy = r.h / 216;
+    int action = RF_LABEL;
+    for (int i = 0; i < layout.count; i++) {
+        const RiffCell *b = &layout.cells[i];
+        const R box = {r.x + sx * b->x, r.y + sy * b->y, sx * b->w, sy * b->h};
+        const float cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+        if (b->action == RF_LABEL) {
+            text(cx, cy, 14, opaque(t->on_bg), CENTER, box.w - 3, b->label);
+            continue;
+        }
+        const uint32_t colour = hue(b->colour);
+        const bool filter = b->action >= RF_KIND && b->action < RF_PICK;
+        const bool accent = b->action == RF_NAME || b->action == RF_SAVE || b->action == RF_REPLACE || b->action == RF_BACK;
+        const int on = b->selected ? ON : accent ? ACT : OFF;
+        if (filter) {
+            const uint32_t face = b->selected ? colour : rgb_lerp(t->bg_a, t->on_bg, 0.12f);
+            if (button(ID(i), box, face, ACT, b->label)) action = b->action;
+            if (b->selected) sh_rect(box.x + 3, box.y + box.h - 7, box.w - 10, 3, opaque(ink_on(t, face)));
+            continue;
+        }
+        if (button(ID(i), box, colour, on, b->detail[0] ? "" : b->label)) action = b->action;
+        const u32 ink = opaque(ink_on(t, on ? colour : t->card));
+        const float shift = b->selected ? 1 : -2;
+        if (b->preview) {
+            const float left = box.x + 8 + shift, width = box.w - 16;
+            const float meta = fminf(width * 0.46f, strlen(b->detail) * 7.5f);
+            const float ty = box.y + box.h * 0.27f + shift;
+            text(left, ty, fminf(16, box.h * 0.34f), ink, LEFT, width - meta - 4, b->label);
+            text(left + width, ty, fminf(12, box.h * 0.26f), ink, RIGHT, meta, b->detail);
+            ui_riff_preview(b->preview, left, box.y + box.h * 0.52f + shift, width, box.h * 0.37f, colour);
+        } else if (b->detail[0]) {
+            // On a phone the destination card also serves as the track summary.
+            const RiffTrack track = riffs_info(b->action - RF_TRACK);
+            const float h = box.h - 5, centre = cy + shift;
+            text(cx + shift, centre - h * 0.31f, fminf(14, h * 0.27f), ink, CENTER, box.w - 13, b->label);
+            text(cx + shift, centre, fminf(13, h * 0.25f), ink, CENTER, box.w - 13, b->detail);
+            text(cx + shift, centre + h * 0.31f, fminf(12, h * 0.24f), ink, CENTER, box.w - 14, track.name);
+        }
     }
-    for (int kind = GROOVE_BASS; kind < GROOVE_KINDS; kind++) groove_row(cut_top(&r, lh, 4), kind, g_app.part);
+    if (action == RF_LABEL) return;
+    switch (riffs_tap(action)) {
+        case RIFF_KEYBOARD: ask_text("NAME RIFF", "", riff_named); break;
+        case RIFF_TRACK: pick_track(riffs_track()); break;
+        case RIFF_CLOSE: sheet_close(); break;
+        default: break;
+    }
 }
-static void groove_open(void) { sheet_open(groove_sheet, 640, 480, "READY-MADE PATTERNS"); }
+
+static void groove_open(void) {
+    riffs_open(g_phone.track);
+    riff_show();
+}
 
 // --------------------------------------------------------------- quantize
 

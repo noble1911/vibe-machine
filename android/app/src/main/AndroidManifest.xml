@@ -12,7 +12,7 @@
     <application
         android:label="Vibe Machine"
         android:icon="@mipmap/ic_launcher"
-        android:hasCode="false"
+        android:hasCode="true"
         android:appCategory="audio"
         android:allowBackup="false">
 

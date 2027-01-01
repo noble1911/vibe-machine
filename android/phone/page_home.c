@@ -9,6 +9,7 @@
 #include "click.h"
 #include "motif.h"
 #include "phone.h"
+#include "share.h"
 #include "shapes.h"
 #include "ui.h"
 #include "vm_android.h"
@@ -58,16 +59,34 @@ static void menu_buttons(R r) {
     if (button(ID(6), col(c, 2, 1, GAP), hue(3), ACT, "ABOUT")) home_open(HOME_ABOUT);
 }
 
+static void version_button(R r) {
+    const Theme *t = ui_theme();
+    float w = fminf(234, r.w);
+    r = rect(r.x + (r.w - w) / 2, r.y, w, r.h);
+    int id = ID(0);
+    bool hit = button(id, r, t->card, ACT, "");
+    const Finger *f = held(id);
+    float d = f && !f->up ? 2 : 0, cy = r.y + (r.h - 3) / 2 + d;
+    const u32 ink = opaque(ink_on(t, t->card));
+    float badge = release_unread() ? 45 : 0;
+    if (badge) {
+        flat(rect(r.x + 6 + d, cy - 11, 40, 22), hue(2), t->ink);
+        text(r.x + 26 + d, cy, 12, opaque(ink_on(t, hue(2))), CENTER, 34, "NEW");
+    }
+    text(r.x + (w + badge - 16) / 2 + d, cy, 13, ink, CENTER, w - badge - 32, app_version());
+    icon(IC_RIGHT, r.x + w - 16 + d, cy, 13, ink, opaque(t->card));
+    if (hit) home_open(HOME_RELEASES);
+}
+
 static void menu(R r, float w, float h) {
     const Theme *t = ui_theme();
     if (g_phone.wide) {
         phone_scene(rect(0, 0, w, h));
         R side = cut_right(&r, fminf(380, r.w * 0.5f), 16);
         ui_title(r.x + r.w / 2, r.y + r.h * 0.22f, fminf(48, r.w / 7.4f), true);
-        const R v = cut_bottom(&r, 18, 0);
+        const R v = cut_bottom(&r, 42, 4);
         band(r.x, r.w, r.y + r.h * 0.86f, 26);
-        flat(rect(v.x, v.y, 150, 18), t->card, t->ink);
-        text(v.x + 75, v.y + 9, 10, opaque(ink_on(t, t->card)), CENTER, 140, app_version());
+        version_button(v);
         menu_buttons(inset(side, 4));
         return;
     }
@@ -77,9 +96,7 @@ static void menu(R r, float w, float h) {
     sh_rect(0, top, w, 2, opaque(t->ink));
     ui_title(w / 2, r.y + (top - r.y) * 0.16f, fminf(52, r.w / 7.4f), true);
     cut_top(&r, top - r.y + 18, 0);
-    const R v = cut_bottom(&r, 18, 4);
-    flat(rect(w / 2 - 80, v.y, 160, 18), t->card, t->ink);
-    text(w / 2, v.y + 9, 10, opaque(ink_on(t, t->card)), CENTER, 150, app_version());
+    version_button(cut_bottom(&r, 42, 8));
     menu_buttons(r);
 }
 
@@ -111,6 +128,7 @@ static void delete_now(void) { mix_remove(g_app.mix_sel); }
 static void mixes(R r) {
     const Theme *t = ui_theme();
     header(&r, "YOUR MIXES");
+    if (button(ID(0), cut_bottom(&r, 44, 10), hue(1), ACT, "ONLINE SONGS")) share_open();
     const bool sel = g_app.mix_sel >= 0 && g_app.mix_sel < g_app.mix_count;
     R foot = cut_bottom(&r, 44, 10);
     if (button(ID(0), cut_right(&foot, 120, 10), hue(0), sel ? ACT : OFF, "DELETE") && sel) {
@@ -183,26 +201,64 @@ static void options(R r) {
 
 // ---------------------------------------------------------------- about
 
+static void release_notes(R r) {
+    if (r.w > 570) { r.x += (r.w - 570) / 2; r.w = 570; }
+    if (r.h > 510) { r.y += (r.h - 510) / 2; r.h = 510; }
+    const Theme *t = ui_theme();
+    const Release *release = release_current();
+    int i = g_app.release_page, total = release_count();
+    header(&r, "WHAT'S NEW");
+    R buttons = cut_bottom(&r, fminf(54, r.h * .20f), 12);
+    card(r, t->card, false);
+    const u32 ink = opaque(ink_on(t, t->card));
+    const float cx = r.x + r.w / 2, pad = fminf(14, r.h * .05f);
+    r = inset(r, pad);
+    R bar = cut_top(&r, fminf(42, r.h * .21f), pad);
+    uint32_t face = hue(i % 5);
+    flat(bar, face, t->ink);
+    const u32 on = opaque(ink_on(t, face));
+    textf(bar.x + 12, bar.y + bar.h / 2, 16, on, LEFT, bar.w - 100, "v%s", release_label());
+    textf(bar.x + bar.w - 12, bar.y + bar.h / 2, 14, on, RIGHT, 72, "%d / %d", i + 1, total);
+    R title = cut_top(&r, fminf(48, r.h * .21f), pad);
+    text(cx, title.y + title.h / 2, fminf(26, title.h * .85f), ink, CENTER, title.w - 12, release->title);
+    int n = 0;
+    while (n < 4 && release->notes[n]) n++;
+    float step = fminf(46, r.h / n);
+    for (int j = 0; j < n; j++) {
+        float cy = r.y + r.h / 2 + (j - (n - 1) * .5f) * step;
+        sh_circle(r.x + 10, cy, 6, opaque(t->ink));
+        sh_circle(r.x + 10, cy, 4, opaque(hue(j + 1)));
+        text(r.x + 25, cy, fminf(17, step * .7f), ink, LEFT, r.w - 32, release->notes[j]);
+    }
+    if (button(ID(0), col(buttons, 2, 0, GAP), hue(3), i + 1 < total ? ACT : OFF, "PREVIOUS VERSION")) release_step(1);
+    if (button(ID(1), col(buttons, 2, 1, GAP), hue(1), i > 0 ? ACT : OFF, "NEXT VERSION")) release_step(-1);
+}
+
 static void about(R r) {
     const Theme *t = ui_theme();
     header(&r, "ABOUT");
     R c = g_phone.wide ? r : cut_top(&r, fminf(r.h, 400), 0);
     card(c, t->card, false);
     c = inset(c, 14);
-    const R web = cut_bottom(&c, 52, 12);
+    const R web = cut_bottom(&c, fminf(52, c.h * .22f), 10);
     if (button(ID(0), web, hue(1), ACT, "OPEN THE WEBSITE")) platform_open_url("https://" APP_WEBSITE);
+    const u32 ink = opaque(ink_on(t, t->card));
+    R name = cut_top(&c, fminf(42, c.h * .16f), 4);
+    text(name.x + name.w / 2, name.y + name.h / 2, fminf(24, name.h * .85f), ink, CENTER, name.w, "VIBE MACHINE");
+    char label[64];
+    snprintf(label, sizeof(label), "%s    WHAT'S NEW  >", app_version());
+    if (button(ID(1), cut_top(&c, fminf(48, c.h * .25f), 6), hue(2), ACT, label)) home_open(HOME_RELEASES);
     static const struct {
         float size;
         const char *s;
     } kLine[] = {
-        {24, "VIBE MACHINE"}, {14, NULL},  {15, "A POCKET SYNTH AND GROOVEBOX, FREE AND OPEN SOURCE"},
+        {15, "A POCKET SYNTH AND GROOVEBOX, FREE AND OPEN SOURCE"},
         {13, APP_WEBSITE},    {11, "NEW VERSIONS, THE GUIDE AND BUG REPORTS ARE ALL THERE"},
         {11, "SYNTH ENGINE: AMY (MIT LICENCE)"}, {11, "LETTERING: FREDOKA (SIL OPEN FONT LICENCE)"},
     };
     const int n = (int)(sizeof(kLine) / sizeof(kLine[0]));
-    const u32 ink = opaque(ink_on(t, t->card));
     for (int i = 0; i < n; i++)
-        text(c.x + c.w / 2, c.y + c.h * (i + 0.5f) / n, kLine[i].size, ink, CENTER, c.w, kLine[i].s ? kLine[i].s : app_version());
+        text(c.x + c.w / 2, c.y + c.h * (i + 0.5f) / n, fminf(kLine[i].size, c.h / n * .85f), ink, CENTER, c.w, kLine[i].s);
 }
 
 void page_home(R r, float w, float h) {
@@ -212,6 +268,7 @@ void page_home(R r, float w, float h) {
     }
     if (g_phone.wide) r = inset(r, 2);
     switch (g_app.home) {
+        case HOME_RELEASES: release_notes(r); break;
         case HOME_MIXES: mixes(r); break;
         case HOME_OPTIONS: options(r); break;
         default: about(r); break;

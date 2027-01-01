@@ -1,0 +1,50 @@
+---
+# Shared with the apps via tools/make-releases.py.
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What's new · Vibe Machine</title>
+<meta name="description" content="Explore Vibe Machine's release notes for Nintendo 3DS and Android, from the first groovebox to the latest release.">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/changes.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="./">VIBE MACHINE</a>
+    <nav aria-label="Main">
+      <a href="./#get-it">Get it</a>
+      <a href="manual.html">Manual</a>
+      <a class="on" aria-current="page" href="changes.html">What's new</a>
+    </nav>
+  </div>
+</header>
+<main class="history wrap">
+  <header class="intro">
+    <h1>What's new</h1>
+    <p>From v0.7.0, tap the version on the main menu to read these notes offline on your 3DS or Android device.</p>
+  </header>
+  {% assign stable = false %}
+  {% for release in site.data.releases %}
+  <article id="v{{ release.version }}" class="card">
+    <div class="stamp">
+      <a href="#v{{ release.version }}">v{{ release.version }}</a>
+      {% if release.preview %}<span>Preview</span>{% elsif stable == false %}<span>Latest stable</span>{% assign stable = true %}{% endif %}
+    </div>
+    <div class="highlights">
+      <h2>{{ release.title | escape }}</h2>
+      <ul>
+        {% for note in release.notes %}<li>{{ note | escape }}</li>{% endfor %}
+      </ul>
+      {% unless release.preview %}<a href="https://github.com/noble1911/vibe-machine/releases/tag/v{{ release.version }}">Release on GitHub <span aria-hidden="true">↗</span></a>{% endunless %}
+    </div>
+  </article>
+  {% endfor %}
+  <a class="btn" href="./#get-it">Get Vibe Machine</a>
+</main>
+</body>
+</html>

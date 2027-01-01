@@ -633,42 +633,94 @@ bool storage_read_newest(const char *path, bool (*load)(const char *path, void *
 
 // -------------------------------------------------------------------------
 
-bool storage_save(const char *path, const SaveState *st) {
-    static Writer w;  // big: not on the stack
-    static uint8_t file[4 + 4 + MAX_PAYLOAD + 4];
-    w.n = 0;
-    w.ok = true;
-    encode(&w, st);
-    if (!w.ok) return false;
-    const uint16_t head[2] = {VERSION, (uint16_t)w.n};
-    const uint32_t sum = checksum(w.buf, w.n);
+static size_t serialize(const SaveState *st, unsigned char *file, Writer *w) {
+    w->n = 0;
+    w->ok = true;
+    encode(w, st);
+    if (!w->ok) return 0;
+    const uint16_t head[2] = {VERSION, (uint16_t)w->n};
+    const uint32_t sum = checksum(w->buf, w->n);
     memcpy(file, "VIBE", 4);
     memcpy(file + 4, head, sizeof(head));
-    memcpy(file + 8, w.buf, w.n);
-    memcpy(file + 8 + w.n, &sum, sizeof(sum));
-    return storage_write_file(path, file, 8 + w.n + sizeof(sum));
+    memcpy(file + 8, w->buf, w->n);
+    memcpy(file + 8 + w->n, &sum, sizeof(sum));
+    return 8 + w->n + sizeof(sum);
 }
 
-static bool load_one(const char *path, void *out) {
-    SaveState *st = out;
+bool storage_save(const char *path, const SaveState *st) {
+    static Writer w;
+    static uint8_t file[4 + 4 + MAX_PAYLOAD + 4];
+    size_t n = serialize(st, file, &w);
+    return n && storage_write_file(path, file, n);
+}
+
+static bool normalized(float v) { return v >= 0 && v <= 1; }
+
+static bool shared_valid(const SaveState *s, const Reader *r) {
+    if (r->pos != r->n || s->bpm < SEQ_BPM_MIN || s->bpm > SEQ_BPM_MAX ||
+        !(s->swing >= 0 && s->swing <= SEQ_SWING_MAX) ||
+        s->octave < MUSIC_OCTAVE_MIN || s->octave > MUSIC_OCTAVE_MAX ||
+        s->key_root >= 12 || s->key_scale >= MUSIC_SCALES) return false;
+    for (int k = 0; k < PARTS; k++) {
+        if (s->parts[k].sound < -1 || s->parts[k].sound > SOUND_CREW ||
+            s->parts[k].patch < -1 || s->parts[k].patch > 65535) return false;
+        for (int j = 0; j < SOUND_MACROS; j++)
+            if (!normalized(s->parts[k].macro[j])) return false;
+    }
+    for (int k = 0; k < PARAM_COUNT; k++) if (!normalized(s->params[k])) return false;
+    for (int k = 0; k < FX_COUNT; k++)
+        if (!normalized(s->fx_x[k]) || !normalized(s->fx_y[k])) return false;
+    // Reject data that the local recovery reader would repair or ignore.
+    Writer w = {.ok = true};
+    encode(&w, s);
+    return w.ok && w.n == r->n && !memcmp(w.buf, r->buf, w.n);
+}
+
+static bool read_state(const char *path, SaveState *st, uint8_t *buf, bool shared) {
     FILE *f = fopen(path, "rb");
     if (!f) return false;
     char magic[4];
     uint16_t head[2];
-    static uint8_t buf[MAX_PAYLOAD];  // big: not on the stack
     uint32_t sum = 0;
     bool ok = fread(magic, 1, 4, f) == 4 && memcmp(magic, "VIBE", 4) == 0 && fread(head, sizeof(head), 1, f) == 1 &&
               (head[0] >= 1 && head[0] <= VERSION) && head[1] <= MAX_PAYLOAD && fread(buf, 1, head[1], f) == head[1] &&
               fread(&sum, sizeof(sum), 1, f) == 1 && sum == checksum(buf, head[1]);
+    if (shared && ok) ok = head[0] == VERSION && fgetc(f) == EOF && !ferror(f);
     fclose(f);
     if (!ok) return false;
-    static SaveState tmp;
     Reader r = {buf, head[1], 0, true};
-    memset(&tmp, 0, sizeof(tmp));
-    decode(&r, &tmp, head[0]);
-    if (!r.ok) return false;
-    *st = tmp;
+    memset(st, 0, sizeof(*st));
+    decode(&r, st, head[0]);
+    return r.ok && (!shared || shared_valid(st, &r));
+}
+
+static bool load_one(const char *path, void *out) {
+    static uint8_t buf[MAX_PAYLOAD];
+    static SaveState tmp;
+    if (!read_state(path, &tmp, buf, false)) return false;
+    *(SaveState *)out = tmp;
     return true;
+}
+
+// The sharing worker can run concurrently with a local autosave or song list.
+bool storage_load_shared(const char *path, SaveState *st) {
+    uint8_t buf[MAX_PAYLOAD];
+    return read_state(path, st, buf, true);
+}
+
+// Older saves can have uninitialised padding after the title's terminator.
+// Re-encode before sending. Never publish the original padding or a backup.
+bool storage_export_shared(const char *path, const char *name, unsigned char *data, size_t n) {
+    if (n > MAX_PAYLOAD + 12) return false;
+    SaveState s;
+    Writer w;
+    if (!read_state(path, &s, w.buf, false)) return false;
+    // Use the exact folder name shown in the publishing confirmation, including
+    // any suffix that was assigned on import. Leave the local file untouched.
+    if (strlen(name) >= sizeof(s.name)) return false;
+    memset(s.name, 0, sizeof(s.name));
+    strcpy(s.name, name);
+    return serialize(&s, data, &w) == n;
 }
 
 bool storage_load(const char *path, SaveState *st) { return storage_read_newest(path, load_one, st); }

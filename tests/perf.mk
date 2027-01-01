@@ -10,7 +10,7 @@ PERF_CC := $(DEVKITARM)/bin/arm-none-eabi-gcc
 PERF_OBJS := perf_probe.o perf_reverb.o $(addsuffix .o,$(PERF_APP)) $(notdir $(AMY_OBJ))
 PERF_HOST_OBJS := $(addprefix $(PERF_DIR)/host/,$(PERF_OBJS) sys.o storage.o drawwave.o probe_platform.o perf_sink.o)
 PERF_ARM_OBJS := $(addprefix $(PERF_DIR)/arm/,$(PERF_OBJS) amy_platform_3ds.o perf_ui.o \
-    ui.o ui_top.o ui_bottom.o ui_home.o ui_studio.o studio.o crewface.o theme.o shapes.o motif.o core.o grooves.o storage.o dice.o \
+    ui.o ui_top.o ui_bottom.o ui_home.o ui_studio.o studio.o crewface.o theme.o shapes.o motif.o core.o grooves.o riffs.o storage.o dice.o \
     songs.o samples.o presets.o wav.o drawwave.o mic.o)
 .PHONY: perf perf-3ds
 perf: $(PERF_DIR)/host-probe
@@ -29,6 +29,8 @@ $(PERF_DIR)/arm/%.o: %.c perf.mk
 	@mkdir -p $(@D)
 	$(PERF_CC) $(PERF_ARM) $(PERF_EXTRA) -MMD -MP -Wall -c $< -o $@
 $(PERF_HOST_OBJS) $(PERF_ARM_OBJS): $(PERF_AMY)/.ready
+$(PERF_DIR)/arm/core.o: build/vm_releases.inc
+$(PERF_DIR)/arm/core.o: PERF_EXTRA += -Ibuild
 # Sample the counters on the audio thread, exactly between blocks.
 $(filter %/audio_out.o,$(PERF_HOST_OBJS) $(PERF_ARM_OBJS)): PERF_EXTRA += -Dengine_block_done=perf_block_done
 # Redirect the call in amy.c only. delay.c keeps the original implementation.

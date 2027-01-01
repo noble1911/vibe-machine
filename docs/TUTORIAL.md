@@ -148,11 +148,18 @@ keys play here too.
 - **LOAD SONG**: the [SONGS page](#12-songs-saving-your-work).
 - **YOUR MIXES**: the songs you've [mixed down](#mixdown-your-song-as-a-wav).
   Tap one to hear it, tap it again to stop. **DELETE** (hold) removes the one
-  you tapped last.
+  you tapped last. Open [ONLINE SONGS](#online-songs) here to download
+  editable songs or share one of your saves.
 - **OPTIONS**: the app's own settings, below.
 - **MY SYNTHS** opens the [synth editor](#my-synths-on-3ds).
 - **CONTROLS** opens the [3DS button guide](#remap-3ds-controls) and lets you change your layout.
-- **ABOUT**: the version you have, and the website.
+- **ABOUT** shows the version you have and links to **WHAT'S NEW** and the website.
+
+From v0.7.0, tap the **version number** at the bottom of the main menu to see
+[the release notes](changes.html) offline. **NEW** disappears when you open
+the notes for this version. **PREVIOUS VERSION** goes back in time and
+**NEXT VERSION** goes forward. On 3DS you can also use Left and Right
+on the D-pad and press B to return to the menu.
 
 **MENU** on the SOUND page brings you back here.
 
@@ -280,11 +287,12 @@ The grid is one bar of 16 steps. From the top:
 
 | Sticker | Does |
 |---|---|
+| **RIFFS** | Open or close the [riff library](#ready-made-patterns) |
 | ▶ / ■ | Play / stop (same as START) |
 | ● | **Tap**: arm live recording (blinks when armed). **Hold**: open [QUANTIZE](#quantize), what your playing lands on |
 | − 112 + | Tempo, 40–240 BPM. Hold − or + to scroll |
 | ✕ | **Tap**: clear the current pattern (in the piano roll, only the current part's notes). **Hold**: **undo** the last pattern edit: a painted stroke, a piano-roll note, a live take, a bar-length change, a clear, a dice roll or a slot copy. Hold again to go further back (up to 8 edits); hold with **L** to redo |
-| Dice | **Tap**: roll a fresh groove into the current pattern. **Hold**: open the [ready-made patterns](#ready-made-patterns); hold again to close them |
+| Dice | Tap to roll a fresh groove into the current pattern. Hold to open or close **RIFFS**. |
 
 **3DS editing shortcuts**
 
@@ -447,36 +455,62 @@ edit it.
 
 ### Ready-made patterns
 
-**Hold the dice** on SEQ for about half a second and a library of 144 patterns
-opens over the grid. **<** and **>** go through the genres, each with three
-drum patterns, three basslines, three sets of keys and three synth lines made
-to go together:
+![The 3DS riff browser with the Keys filter selected for Part 2](images/3ds-riffs.png)
 
-**HOUSE, TECHNO, GRIME, UK GARAGE, BREAKBEAT, DRUM+BASS, HIP HOP, TRAP+DRILL,
-DISCO+FUNK, REGGAE+LATIN, SYNTHWAVE** and **CHILL**.
+Tap **RIFFS** on SEQ (3DS) or PATTERN (Android). On 3DS, holding the dice
+still works. Keep the sequencer playing to hear each change in the song.
+The 3DS top screen highlights the track you're changing and lists each
+instrument and riff. On Android, the same details appear on the track buttons.
 
-Leave the sequencer playing and tap through them: each one goes straight into
-the pattern. The ones that are lit are what the pattern has now: nothing is lit
-until you pick one, and once you change its notes it's yours, so it goes out.
+1. Choose a destination. **DRUMS** shows beats and replaces only the drum
+   grid. **PART 1**, **PART 2** and **PART 3** each take a melody or chords.
+   Use **TYPE** to browse **BASS**, **KEYS** or **SYNTH** for any of those
+   three parts. Changing the filter keeps your destination selected.
+2. Tap the genre name to pick a style, or use the arrows to step through
+   styles. **ALL GENRES** lets you page through a category. **PRESETS**
+   has 192 riffs across 12 styles, with four choices per category.
+3. Compare the notes or drum hits shown on each card. Tap a riff to load it
+   into the indicated track in the current pattern.
+   Try **UK GARAGE** with **SIDE STREET** on drums, **ELASTIC** on part 1,
+   **VELVET** on part 2 and **CUT GLASS** on part 3.
+4. Tap **UNDO** to restore the previous notes or hits. On 3DS, **DONE**
+   returns to SEQ. While RIFFS is open, tapping the dice or Clear changes
+   just the selected track.
 
-- **DRUMS** replace the drums and leave the notes alone.
-- **BASS**, **KEYS** and **SYNTH** replace the notes of the **part you're
-  on**; the drums and the other parts stay. So: a bass on part 1, keys on
-  part 2, a lead on part 3.
-- **140 BPM** is how fast the genre usually goes: tap it to take its tempo and
-  its swing. Picking a pattern never changes your tempo by itself.
-- **The key**: they're written into the key and scale you've set on the SOUND
-  page, and start on its root note or chord. If you change the key afterwards, pick the pattern again (notes that
-  are already written don't move).
-- **+ SOUND**: when it's on, picking a pattern also picks the sound it was
-  written for, or for drums the genre's kit (a kit you've built yourself is
-  left alone). Off, it plays with the sounds you have.
-- A pattern longer than yours makes yours longer, and what was there repeats;
-  a shorter one repeats to fill it.
-- Hold **✕** to undo, as with any other edit: the notes come back, but a
-  sound picked by **+ SOUND** stays. **X** closes the library.
+The styles are **HOUSE, TECHNO, GRIME, UK GARAGE, BREAKBEAT, DRUM+BASS,
+HIP HOP, TRAP+DRILL, DISCO+FUNK, REGGAE+LATIN, SYNTHWAVE** and **CHILL**.
 
-They're ordinary notes and hits once they're in, so edit them as you like.
+Presets follow the key and scale on SOUND. To change existing notes after a
+key change, pick the preset again. Tap **SET 132 BPM** in UK Garage to take
+its tempo and swing. Each genre shows its own tempo. Tap **SOUND OFF** or
+**KIT OFF** to switch it to **ON** and load the suggested sound or kit
+with the next preset. **YOUR KIT** means your custom kit stays in place. Undo
+restores the pattern and leaves the sound, kit and tempo as they are.
+
+A shorter riff repeats to fit. A longer one extends the pattern and repeats
+the other tracks. If the result would exceed 128 notes, the pattern stays
+unchanged. After loading, edit the notes or hits as usual.
+
+Riff names follow Undo and Redo during the session. Songs store the music
+without the original riff names. After an edit or reopening a song, the
+overview shows **YOUR NOTES** or **YOUR BEAT** for tracks with music.
+
+#### Saving and loading your own riffs
+
+1. Tap **SAVE RIFF** while the pattern you want is active. This captures
+   that pattern even if playback moves on while you're naming it.
+2. Choose **DRUMS** or a numbered part. For a part, pick its category.
+   Tap **GENRE** to change the tag or choose **NO GENRE**.
+3. Tap **NAME AND SAVE**. Reusing a name asks before replacing the file.
+4. In any song, open **MY RIFFS**, choose the destination and tap the saved
+   riff. For melodies, **ALL** shows all three categories. A melody saved
+   from one part can load onto any other part.
+
+Personal riffs keep the pitches you played, lengths, velocity, slides and
+timing. Beats keep ghost hits, rolls and accents. The destination supplies
+its sound or kit. Tempo, samples, effects and the other tracks stay in the
+song. Riffs are local to this installation and are never published by
+saving a song. On 3DS they live in `/3ds/vibe-machine/riffs/` on the SD card.
 
 ## 6. Parts: three instruments at once
 
@@ -1176,6 +1210,32 @@ The top screen shows the song's name, with `*` while there are unsaved
 changes. Separately, whatever you're doing is autosaved as you go, so
 you'll find it again next time you start, even without saving.
 
+### Online Songs
+
+![Run It Back in the 3DS online library](images/3ds-online.png)
+
+Open **Main Menu → Your Mixes → Online Songs** on either platform. You'll
+need an internet connection. You can use the library without an account.
+
+1. **Download a song.** Select **Run It Back** and tap **Download**.
+   Open **Load Song** to find your copy. You can edit the patterns, sounds
+   and recorded audio. If the name already exists, the new copy gets a
+   number so you keep both.
+2. **Share one project.** Save your song first. For an older project, save
+   it again in the current version. Tap **Pick a saved song to upload**,
+   select it and choose **Review Upload**. Check the song folder for
+   private recordings and samples you don't have permission to share.
+   **The upload includes unused takes.** Tap **Publish** to make this
+   project public after automatic file checks. Your other songs, personal
+   riff library and stereo mixdowns stay local.
+3. **Take it down.** On the device you used to publish, select the entry
+   marked **Yours** and confirm **Unpublish**. Deleting a local song
+   leaves the online entry in place. People who downloaded it keep their copies.
+
+Keep your removal keys private. When moving to another 3DS SD card, copy
+`/3ds/vibe-machine/.share-keys/` with your saves. Uninstalling the Android
+app or clearing its data can remove the keys.
+
 ## 13. Themes and 3D
 
 SOUND → **MENU** → **OPTIONS** → **THEME** steps through nine looks: **Prism**,
@@ -1309,11 +1369,11 @@ play / stop and close for a moment. Back closes it too.
   it. **A** to **H** are the patterns: hold one to copy the pattern you're on
   into it. **1 BAR** goes to 2 and 4 bars. The arrows undo and redo, the die
   writes something new for this track and ✕ empties it (both can be undone).
-  **RIFFS** opens the [ready-made patterns](#ready-made-patterns): pick a
-  genre and the part the notes are for, press play and tap through them.
-  **140 BPM** takes the genre's tempo and swing, and **KEEP MY SOUND** changes
-  to **AND ITS SOUND** to take each one's sound (or kit) too. **GRID 1/16** is
-  [QUANTIZE](#quantize): the grid that what you record and draw lands on, down
+  **RIFFS** opens the [riff library](#ready-made-patterns). Choose **DRUMS**
+  for beats or a numbered part for melodies. Each track shows its instrument
+  and current riff. Filter by **BASS**, **KEYS** or **SYNTH** and tap the
+  genre to browse. **SAVE RIFF** stores a track for reuse in **MY RIFFS**.
+  **GRID 1/16** is [QUANTIZE](#quantize): the grid that what you record and draw lands on, down
   to 1/32 and triplets, and a button to tidy what's there already.
   What's lit is what the pattern has; nothing is until you pick one.
   **SONG...** arranges the patterns into a song: **+** adds a row; tap a row to

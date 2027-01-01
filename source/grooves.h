@@ -1,5 +1,5 @@
-// grooves.h -- a library of ready-made patterns, by genre: in each, three
-// drum patterns, three basslines, three sets of keys and three synth lines.
+// grooves.h -- a library of ready-made patterns, by genre: in each, four
+// drum patterns, four basslines, four sets of keys and four synth lines.
 // The notes are written as steps of the scale, not as pitches, so every one
 // comes out in the song's key, and starts on its root (or a chord with the
 // root in it). Pure logic (tests/ checks it).
@@ -9,7 +9,7 @@
 
 typedef enum { GROOVE_DRUMS, GROOVE_BASS, GROOVE_KEYS, GROOVE_SYNTH, GROOVE_KINDS } GrooveKind;
 #define GROOVE_GENRES 12
-#define GROOVES_PER_KIND 3
+#define GROOVES_PER_KIND 4
 #define GROOVES (GROOVE_KINDS * GROOVES_PER_KIND)  // in a genre: the drums, then the basslines...
 
 const char *groove_genre_name(int genre);
