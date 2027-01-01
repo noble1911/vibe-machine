@@ -7,6 +7,10 @@
 [Manual](https://noble1911.github.io/vibe-machine/manual.html) ·
 [Discussions](https://github.com/noble1911/vibe-machine/discussions)
 
+**New in v0.7.0** · [Download and remix Run It Back](docs/TUTORIAL.md#online-songs),
+share an editable song, or [save a riff](docs/TUTORIAL.md#ready-made-patterns)
+for your next track. Both features are on 3DS and Android.
+
 ## Build your own synth
 
 **MY SYNTHS is on 3DS and Android.** Pick one of 11 patches or
@@ -113,7 +117,7 @@ The [video guide](docs/VIDEOS.md) lists the chapters, versions and recording met
 
 ## Controls at a glance
 
-**New on 3DS in v0.6.1** — open [MENU → CONTROLS](docs/TUTORIAL.md#remap-3ds-controls)
+On 3DS, open [MENU → CONTROLS](docs/TUTORIAL.md#remap-3ds-controls)
 to check a button, see shortcuts or swap any of the 16 inputs. The guide
 follows your layout. **RESET** brings back the defaults below.
 

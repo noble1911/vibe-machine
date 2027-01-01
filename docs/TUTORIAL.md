@@ -148,7 +148,8 @@ keys play here too.
 - **LOAD SONG**: the [SONGS page](#12-songs-saving-your-work).
 - **YOUR MIXES**: the songs you've [mixed down](#mixdown-your-song-as-a-wav).
   Tap one to hear it, tap it again to stop. **DELETE** (hold) removes the one
-  you tapped last.
+  you tapped last. Open [ONLINE SONGS](#online-songs) here to download
+  editable songs or share one of your saves.
 - **OPTIONS**: the app's own settings, below.
 - **MY SYNTHS** opens the [synth editor](#my-synths-on-3ds).
 - **CONTROLS** opens the [3DS button guide](#remap-3ds-controls) and lets you change your layout.
@@ -453,6 +454,8 @@ short motif in a pentatonic scale. Roll until something grabs you, then
 edit it.
 
 ### Ready-made patterns
+
+![The 3DS riff browser with the Keys filter selected for Part 2](images/3ds-riffs.png)
 
 Tap **RIFFS** on SEQ (3DS) or PATTERN (Android). On 3DS, holding the dice
 still works. Keep the sequencer playing to hear each change in the song.
@@ -1206,6 +1209,32 @@ settings, **all four tape tracks and each part's sample**.
 The top screen shows the song's name, with `*` while there are unsaved
 changes. Separately, whatever you're doing is autosaved as you go, so
 you'll find it again next time you start, even without saving.
+
+### Online Songs
+
+![Run It Back in the 3DS online library](images/3ds-online.png)
+
+Open **Main Menu → Your Mixes → Online Songs** on either platform. You'll
+need an internet connection. You can use the library without an account.
+
+1. **Download a song.** Select **Run It Back** and tap **Download**.
+   Open **Load Song** to find your copy. You can edit the patterns, sounds
+   and recorded audio. If the name already exists, the new copy gets a
+   number so you keep both.
+2. **Share one project.** Save your song first. For an older project, save
+   it again in the current version. Tap **Pick a saved song to upload**,
+   select it and choose **Review Upload**. Check the song folder for
+   private recordings and samples you don't have permission to share.
+   **The upload includes unused takes.** Tap **Publish** to make this
+   project public after automatic file checks. Your other songs, personal
+   riff library and stereo mixdowns stay local.
+3. **Take it down.** On the device you used to publish, select the entry
+   marked **Yours** and confirm **Unpublish**. Deleting a local song
+   leaves the online entry in place. People who downloaded it keep their copies.
+
+Keep your removal keys private. When moving to another 3DS SD card, copy
+`/3ds/vibe-machine/.share-keys/` with your saves. Uninstalling the Android
+app or clearing its data can remove the keys.
 
 ## 13. Themes and 3D
 
