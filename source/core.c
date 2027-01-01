@@ -3163,13 +3163,13 @@ static uint32_t part_sum(const SeqPattern *p, int target) {
     uint32_t h = sum_add(2166136261u, (uint32_t)len);
     if (target == PARTS) {
         for (int s = 0; s < len; s++) h = sum_add(sum_add(sum_add(sum_add(h, p->ghost[s]), p->drums[s]), p->late[s]), p->again[s]);
-        return h;
+        return sum_add(sum_add(h, (uint32_t)p->accents), (uint32_t)(p->accents >> 32));
     }
     uint32_t all = 0;  // (the notes' order may change)
     for (int i = 0; i < p->count; i++) {
         const SeqRollNote *n = &p->notes[i];
         if (n->part == target && n->step < len)
-            all += sum_add(sum_add(sum_add(sum_add(2166136261u, n->step), n->pitch), n->len), n->flags);
+            all += sum_add(sum_add(sum_add(sum_add(sum_add(2166136261u, n->step), n->pitch), n->len), n->flags), n->vel);
     }
     return all ? sum_add(h, all) : 0;
 }
@@ -3191,82 +3191,93 @@ static void groove_set_bars(int bars) {
         if (had[t] >= 0) s_groove[g_app.seq.slot][t].sum = part_sum(&g_app.pattern, t);
 }
 
-// A ready-made pattern, in the song's key, in place of the drums or of this
-// part's notes. One longer than the pattern makes it longer (what's there
-// repeats); a shorter one repeats.
-void groove_pick(int genre, int i) {
-    SeqPattern g, p;
-    const int kind = groove_kind(i);
-    groove_make(genre, i, &g);
-    g_app.groove_genre = genre;
-    undo_before_edit();
-    seq_snapshot(&p);
-    if (seq_len(&p) < g.len) {
-        groove_set_bars(seq_bars(&g));
-        seq_snapshot(&p);
+// Prepare the entire change off the audio thread. A longer riff extends the
+// other tracks, a shorter riff repeats. No partial load if it won't all fit.
+bool place_riff(const SeqPattern *riff, int target, int id) {
+    if (target < 0 || target > PARTS || (target == PARTS) != (riff->count == 0)) return false;
+    if (riff->len != 16 && riff->len != 32 && riff->len != 64) return false;
+    const int slot = seq_status().slot;
+    SeqPattern p;
+    seq_get_slot(slot, &p);
+    const int old = seq_len(&p), span = seq_len(riff), len = old > span ? old : span;
+    int had[PARTS + 1];
+    for (int t = 0; t <= PARTS; t++)
+        had[t] = s_groove[slot][t].sum && s_groove[slot][t].sum == part_sum(&p, t);
+
+    int kept = 0;
+    for (int k = 0; k < p.count; k++) {
+        const SeqRollNote n = p.notes[k];
+        if (n.part != target && (old == len || n.step < old)) p.notes[kept++] = n;
     }
-    const int len = seq_len(&p);
-    bool full = false;
-    if (kind == GROOVE_DRUMS) {
+    if (kept * (len / old) + riff->count * (len / span) > SEQ_NOTES) {
+        notice("RIFF WON'T FIT. PATTERN UNCHANGED");
+        return false;
+    }
+    p.count = (uint8_t)kept;
+    if (old < len) seq_pattern_bars(&p, seq_bars(riff));
+    if (target == PARTS) {
         p.accents = 0;
         for (int s = 0; s < len; s++) {
-            p.drums[s] = g.drums[s % g.len];
-            p.late[s] = g.late[s % g.len];
-            p.again[s] = g.again[s % g.len];
-            p.ghost[s] = g.ghost[s % g.len];
-            if ((g.accents >> (s % g.len)) & 1ull) p.accents |= 1ull << s;
+            const int k = s % span;
+            p.drums[s] = riff->drums[k];
+            p.late[s] = riff->late[k];
+            p.again[s] = riff->again[k];
+            p.ghost[s] = riff->ghost[k];
+            if ((riff->accents >> k) & 1ull) p.accents |= 1ull << s;
         }
-        seq_set_pattern(&p);
-        if (g_app.groove_sounds && !g_app.kit.edited && g_app.kit.kit != groove_kit(genre)) {  // (a kit you've made stays)
+    } else {
+        int lo = ROLL_HIGH, hi = ROLL_LOW;
+        for (int start = 0; start < len; start += span)
+            for (int k = 0; k < riff->count; k++) {
+                SeqRollNote n = riff->notes[k];
+                n.step += start;
+                n.part = (uint8_t)target;
+                p.notes[p.count++] = n;
+                if (n.pitch < lo) lo = n.pitch;
+                if (n.pitch > hi) hi = n.pitch;
+            }
+        roll_scroll_by(music_roll_row((lo + hi) / 2, g_app.roll_chromatic) - g_app.roll_rows / 2 - g_app.roll_scroll);
+    }
+    undo_save(slot);
+    undo_commit();
+    seq_put_slot(slot, &p);
+    for (int t = 0; t <= PARTS; t++)
+        if (t == target || had[t]) s_groove[slot][t].sum = part_sum(&p, t);
+    s_groove[slot][target].id = id;
+    for (int k = 0; k < MUSIC_KEYS; k += 2) ui_seq_struck(k, target == PARTS);
+    return true;
+}
+
+bool groove_pick(int genre, int i) {
+    SeqPattern g;
+    const int kind = groove_kind(i);
+    groove_make(genre, i, &g);
+    if (!place_riff(&g, kind == GROOVE_DRUMS ? PARTS : g_app.part, genre * GROOVES + i)) return false;
+    if (!g_app.groove_sounds) return true;
+    if (kind == GROOVE_DRUMS) {
+        if (!g_app.kit.edited && g_app.kit.kit != groove_kit(genre)) {
             drum_kit_stock(&g_app.kit, groove_kit(genre));
             apply_kit();
         }
     } else {
-        int others = 0;
-        for (int k = 0; k < p.count; k++) others += p.notes[k].part != g_app.part;
-        p.count = 0;
-        for (int start = 0; start < len; start += g.len)
-            for (int k = 0; k < g.count; k++) {
-                if (others + p.count >= SEQ_NOTES) {
-                    full = true;
-                    break;
-                }
-                p.notes[p.count] = g.notes[k];
-                p.notes[p.count++].step = (uint8_t)(g.notes[k].step + start);
+        for (int k = 0; k < sound_count(); k++)
+            if (!strcmp(sound_get(k)->name, groove_sound(genre, i))) {
+                const bool recalled = k < SOUND_MEMORY && s_sound_mem[g_app.part][k].kept;
+                if (k != g_app.sound) select_sound(k);
+                // Only supply articulation on a pristine factory sound.
+                PartEdit *pe = part_edit();
+                if (!recalled && !pe->snaps && !pe->cur.set && !pe->cur.mono && pe->cur.unison == 1)
+                    for (int j = 0; j < g.count; j++)
+                        if (g.notes[j].flags & SEQ_NOTE_SLIDE) {
+                            pe->cur.mono = 1;
+                            edit_set(&pe->cur, ED_GLIDE, edit_norm(ED_GLIDE, kind == GROOVE_BASS ? 55 : 32));
+                            apply_edit();
+                            break;
+                        }
+                break;
             }
-        seq_set_part_pattern(g_app.part, &p);
-        int lo = ROLL_HIGH, hi = ROLL_LOW;  // bring its notes into the roll's view
-        for (int k = 0; k < g.count; k++) {
-            if (g.notes[k].pitch < lo) lo = g.notes[k].pitch;
-            if (g.notes[k].pitch > hi) hi = g.notes[k].pitch;
-        }
-        roll_scroll_by(music_roll_row((lo + hi) / 2, g_app.roll_chromatic) - g_app.roll_rows / 2 - g_app.roll_scroll);
-        if (g_app.groove_sounds)
-            for (int k = 0; k < sound_count(); k++)
-                if (!strcmp(sound_get(k)->name, groove_sound(genre, i))) {
-                    const bool recalled = k < SOUND_MEMORY && s_sound_mem[g_app.part][k].kept;
-                    if (k != g_app.sound) select_sound(k);
-                    // Only supply articulation on a pristine factory sound.
-                    PartEdit *pe = part_edit();
-                    if (!recalled && !pe->snaps && !pe->cur.set && !pe->cur.mono && pe->cur.unison == 1)
-                        for (int j = 0; j < g.count; j++)
-                            if (g.notes[j].flags & SEQ_NOTE_SLIDE) {
-                                pe->cur.mono = 1;
-                                edit_set(&pe->cur, ED_GLIDE, edit_norm(ED_GLIDE, kind == GROOVE_BASS ? 55 : 32));
-                                apply_edit();
-                                break;
-                            }
-                    break;
-                }
     }
-    {   // remember what this is, for as long as it stays like this
-        const int target = kind == GROOVE_DRUMS ? PARTS : g_app.part, slot = seq_status().slot;
-        seq_snapshot(&p);
-        s_groove[slot][target].id = genre * GROOVES + i;
-        s_groove[slot][target].sum = part_sum(&p, target);
-    }
-    if (full) notice("PATTERN FULL: SOME NOTES LEFT OUT");
-    for (int k = 0; k < MUSIC_KEYS; k += 2) ui_seq_struck(k, kind == GROOVE_DRUMS);
+    return true;
 }
 
 // A genre's usual tempo and swing.

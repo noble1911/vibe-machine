@@ -36,7 +36,7 @@ The last 16 seconds use the v0.6.0 APK in an Android emulator. The 3DS arrangeme
 | [0:14](https://noble1911.github.io/vibe-machine/media/studio-tour.mp4#t=14) | Draw a STEPPER pattern | Edit the eight STEPPER bars in ROBOT LUNCH with tempo sync on. |
 | [0:18](https://noble1911.github.io/vibe-machine/media/studio-tour.mp4#t=18) | DICE, undo and save | Roll a new synth, undo the change and save the edited patch as ROBOT DASH. |
 | [0:22](https://noble1911.github.io/vibe-machine/media/studio-tour.mp4#t=22) | Your library and the MINE pad | Find the saved sound in LIST and play it on the MINE pad. |
-| [0:26](https://noble1911.github.io/vibe-machine/media/studio-tour.mp4#t=26) | Browse ready-made patterns | Browse HOUSE and UK GARAGE drum patterns with the sequencer running. |
+| [0:26](https://noble1911.github.io/vibe-machine/media/studio-tour.mp4#t=26) | Browse ready-made patterns | Browse HOUSE and UK GARAGE drum patterns with the sequencer running. This clip predates the track selector and My Riffs. |
 | [0:30](https://noble1911.github.io/vibe-machine/media/studio-tour.mp4#t=30) | Zoom into half a bar | Switch to half-bar steps and flip between halves. |
 | [0:32](https://noble1911.github.io/vibe-machine/media/studio-tour.mp4#t=32) | Roll and clear the drums | Roll the drums with R and DICE, then clear the drums with R and the cross. The synth notes stay in place. |
 | [0:34](https://noble1911.github.io/vibe-machine/media/studio-tour.mp4#t=34) | Quantize and live recording | Choose 1/32 on the quantize sheet and record a note in the piano roll. |

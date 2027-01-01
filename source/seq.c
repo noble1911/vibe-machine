@@ -840,10 +840,8 @@ static int add_locked(SeqPattern *p, int part, int step, int pitch, int len, int
     return p->count++;
 }
 
-void seq_set_bars(int bars) {
+void seq_pattern_bars(SeqPattern *p, int bars) {
     const int len = (bars >= 4 ? 4 : bars >= 2 ? 2 : 1) * SEQ_STEPS;
-    LOCK(&s_lock);
-    SeqPattern *p = &s_pats[s_cur];
     const int old = seq_len(p);
     if (len > old) {  // the new bars start as copies of what's there
         for (int s = old; s < len; s++) {
@@ -863,7 +861,7 @@ void seq_set_bars(int bars) {
         // Notes already living in the new bars (from before a shrink) go,
         // then the copies come in.
         for (int i = 0; i < p->count;)
-            if (p->notes[i].step >= old) remove_locked(p, i);
+            if (p->notes[i].step >= old) p->notes[i] = p->notes[--p->count];
             else i++;
         const int n = p->count;
         for (int start = old; start < len; start += old)
@@ -873,6 +871,15 @@ void seq_set_bars(int bars) {
             }
     }
     p->len = (uint8_t)len;
+}
+
+void seq_set_bars(int bars) {
+    LOCK(&s_lock);
+    SeqPattern *p = &s_pats[s_cur];
+    const int old = seq_len(p);
+    seq_pattern_bars(p, bars);
+    const int len = seq_len(p);
+    if (len > old) s_nrec = 0;  // indices may have moved
     if (s_step >= len) s_step = len - 1;
     UNLOCK(&s_lock);
 }
@@ -1280,5 +1287,9 @@ void seq_put_slot(int slot, const SeqPattern *p) {
     LOCK(&s_lock);
     s_pats[slot] = *p;
     normalise_len(&s_pats[slot]);
+    if (slot == s_cur) {
+        s_nrec = 0;
+        if (s_step >= seq_len(p)) s_step = seq_len(p) - 1;
+    }
     UNLOCK(&s_lock);
 }

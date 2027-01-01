@@ -24,7 +24,7 @@ and song files.
 
 Play three instrument parts alongside drums and eight SHOTS pads. Start with
 20 built-in sounds, including the Juno-6 and DX7 banks, or load a synth you
-made. Choose from 144 patterns in 12 styles, draw notes in the piano roll
+made. Browse 192 riffs in 12 styles, save your own beats and melodies, draw notes in the piano roll
 or record live. Build a kit from 155 drum samples or your own recordings.
 
 Grab a loop from the radio, fit it to the tempo and chop it across the keys.
@@ -56,7 +56,7 @@ The [video guide](docs/VIDEOS.md) lists the chapters, versions and recording met
 | | |
 |---|---|
 | ![SOUND page](docs/images/sound.png) | **SOUND**: tone, echo, reverb and volume; the song's **key** (any root, major, minor, modes, pentatonics, blues); the **arpeggiator** (up, down, up-down, random; 1/8 to 1/32; 1–2 octaves; records into patterns); the SONGS browser, and the **main menu**: continue, start or load a song, open MY SYNTHS, play back your mixes and change the options (nine colour themes, metronome, count-in). |
-| ![SEQ page](docs/images/seq.png) | **SEQ**: a 16-step sequencer with a synth row, accents and eight drum lanes, plus a **piano roll** for melodies, chords and long notes, and lanes for the SHOTS. Eight pattern slots (A–H) of 1, 2 or 4 bars each, arranged into a song. Swing, live recording with **quantize** (1/4 to 1/32, triplets, or off; the grid and the roll draw at 1/32 and triplets too), a dice that rolls new grooves, and 144 **ready-made patterns** (drums, basslines, keys and synths in 12 genres, from house, grime and breakbeat to synthwave) that fit the song's key. |
+| ![SEQ page](docs/images/seq.png) | **SEQ**: a 16-step sequencer with a synth row, accents and eight drum lanes, plus a **piano roll** for melodies, chords and long notes, and lanes for the SHOTS. Eight pattern slots (A–H) of 1, 2 or 4 bars each, arranged into a song. Swing, live recording with **quantize** (1/4 to 1/32, triplets, or off; the grid and the roll draw at 1/32 and triplets too), a dice that rolls new grooves, and 192 [**riffs**](docs/TUTORIAL.md#ready-made-patterns) across 12 genres that fit the song’s key. Hold the dice to choose drums or a part, filter by genre and save your own riffs. |
 | ![SYNTH creature pad](docs/images/synth-creature.png) | **SYNTH** has 20 built-in choices across two pages. Tap **MINE** on page 2 for your own synths. Drag the mascot around the pad to play its two macros. **DRAW** lets you draw the wave itself. On a built-in sound, use **EDIT** to draw its envelope, play its filter and LFO on XY pads, make it MONO with GLIDE, stack unison, brighten a DX7, MUTATE it, store A and B and MORPH between them. **PRESET** saves and loads your sounds. |
 | ![MY SYNTHS on the 3DS](docs/images/3ds-studio.png) | **MY SYNTHS** lets you wire creatures together with the stylus. Play with the buttons while you edit, drag on the large XY pad and save your patch for another song. |
 | ![SYNTH EDIT, drawing the envelope](docs/images/synth-edit.png) | **EDIT**: drag the envelope's handles; FILT and LFO are XY pads (here the LFO's speed and depth, wobbling the filter); VOICE has MONO, GLIDE, UNISON, BRIGHT, MUTATE and A/B MORPH. |
@@ -342,6 +342,7 @@ probe on each push ([workflow](.github/workflows/build.yml)). Pushing a
 | `source/click.c`, `mixes.c` | The metronome and count-in; playing back your mixes |
 | `source/core.c` | The app's state and everything you can do to it, for both the 3DS and the phone |
 | `source/dice.c` | Weighted random grooves |
+| `source/riffs.c` | Shared riff browser, filters and local single-track saves |
 | `source/grooves.c` | The ready-made patterns, written as scale steps so they fit any key |
 | `source/ui*.c`, `shapes.c`, `motif.c`, `theme.c` | Both screens, the Memphis drawing kit, the nine themes |
 | `source/main.c` (`VM_STORY`) | The scripted story: fake stylus and buttons through the real handlers |

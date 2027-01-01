@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "core.h"
+#include "riffs.h"
 #include "controls.h"
 #include "motif.h"
 #include "patch_names.h"
@@ -533,7 +534,14 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
     }
     const Sound *snd = sound_get(app->sound);
     const uint32_t bar = ink_on(t, t->pal[0]), text = ink_on(t, t->card);
-    if (app->sound == SOUND_CREW) {
+    const bool riffs = app->page == PAGE_SEQ && app->groove_view && g_studio.page == ST_CLOSED;
+    const char *riff_hint = NULL;
+    if (riffs) {
+        char title[56];
+        riffs_status(title, sizeof(title), &riff_hint);
+        ui_text(wx + 6, wy + 1, 0.4f, rgba(bar, 0xFF), 0, "RIFFS");
+        ui_text(wx + 8, wy + 15, 0.52f, rgba(text, 0xFF), 0, "%s", title);
+    } else if (app->sound == SOUND_CREW) {
         const Crew *crew = &app->crew[app->part];
         ui_text(wx + 6, wy + 1, 0.4f, rgba(bar, 0xFF), 0, "PART %d  MY SYNTHS", app->part + 1);
         ui_text(wx + 8, wy + 16, 0.53f, rgba(text, 0xFF), 0, "%s", crew->name);
@@ -551,7 +559,8 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
     char mapped[96];
 #endif
     const char *hint;
-    if (g_studio.page == ST_GRAPH) hint = "Drag OUT to IN or B     Tap a creature to edit     Play with keys";
+    if (riff_hint) hint = riff_hint;
+    else if (g_studio.page == ST_GRAPH) hint = "Drag OUT to IN or B     Tap a creature to edit     Play with keys";
     else if (g_studio.page == ST_LIST) hint = "Tap a synth to load it     Play with keys     EDIT to wire";
     else if (g_studio.page == ST_WIRES) hint = "Tap a wire, then adjust its amount or cut it     UNDO on the board";
 #ifdef __3DS__
@@ -563,7 +572,7 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
             snprintf(mapped, sizeof(mapped), "Pick row   %s / %s move   %s / %s repeats", controls_name(CTL_PREV_PATCH), controls_name(CTL_NEXT_PATCH),
                      controls_name(CTL_OCT_DOWN), controls_name(CTL_OCT_UP));
         else if (app->page == PAGE_SEQ)
-            snprintf(mapped, sizeof(mapped), "%s + bar zooms    Dice / clear with %s for part or %s for drums", chord, chord, drum);
+            snprintf(mapped, sizeof(mapped), "Hold dice for RIFFS    %s + bar zoom    %s part / %s drums", chord, chord, drum);
         else snprintf(mapped, sizeof(mapped), "%s chord   %s drums   %s next sound   %s play / hold to quit", chord, drum, controls_name(CTL_NEXT), controls_short(CTL_PLAY));
         hint = mapped;
     }
@@ -578,7 +587,7 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
     ui_text(wx + 8, wy + 33, 0.36f, rgba(text, 0xB0), 0, "%s", hint);
     // The sound's mascot rides on the card and squishes on every note.
     Motif mascot = {0};
-    mascot.kind = snd->motif;
+    mascot.kind = riffs && riffs_track() == PARTS ? MO_TRI : snd->motif;
     mascot.x = wx + ww - 24;
     mascot.y = wy + 28;
     mascot.size = 11.0f * (1.0f + ui_bump() * 0.3f);

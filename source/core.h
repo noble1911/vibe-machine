@@ -216,8 +216,9 @@ void clear_pattern(void);                     // the roll: this part's notes; th
 void dice_pattern(void);
 void clear_track(int track);  // a part's notes, or (PARTS) the drums and accents, or (PARTS + 1) the shots
 void dice_track(int track);   // ...new ones
-int groove_here(int target);  // the ready-made pattern (genre * GROOVES + i) that a part (or PARTS: the drums) has in this pattern, or -1
-void groove_pick(int genre, int i);  // a ready-made pattern (grooves.h): the drums, or this part's notes
+int groove_here(int target);  // preset id, personal riff id, or -1 if edited (PARTS = drums)
+bool place_riff(const SeqPattern *riff, int target, int id);  // PARTS for drums, otherwise the destination part
+bool groove_pick(int genre, int i);  // a ready-made pattern (grooves.h): the drums, or this part's notes
 void groove_tempo(int genre);        // ...and that genre's usual tempo and swing
 void record_toggle(void);
 const char *quantize_name(int q);  // a SeqQuantize: "1/16"

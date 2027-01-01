@@ -12,6 +12,7 @@
 #include "core.h"
 #include "engine.h"
 #include "grooves.h"
+#include "riffs.h"
 #include "mic.h"
 #include "storage.h"
 #include "studio.h"
@@ -286,6 +287,115 @@ static void viewport_checks(void) {
         }
     }
     CHECK(ok, "full and half-bar views cover a four-bar pattern once, including triplets and 32nds");
+}
+
+static bool riff_button(int action, const char *label) {
+    RiffCell buttons[RIFF_CELLS];
+    const int count = riffs_layout(buttons, true);
+    for (int i = 0; i < count; i++)
+        if (buttons[i].action == action && (!label || !strcmp(buttons[i].label, label))) return true;
+    return false;
+}
+
+static void riff_checks(void) {
+    // Walk the same actions as both screens. Give the source a hidden bar,
+    // other parts, a slide and timing offsets to catch accidental copies.
+    seq_set_song(false);
+    seq_clear();
+    SeqPattern src = {.len = 16, .count = 3, .accents = 4};
+    src.notes[0] = (SeqRollNote){2, 47, 5, 133, 1, SEQ_NOTE_SLIDE | (3 << SEQ_NOTE_LATE_SHIFT)};
+    src.notes[1] = (SeqRollNote){5, 68, 1, 90, 2, 0};
+    src.notes[2] = (SeqRollNote){20, 40, 1, 80, 1, 0};
+    src.drums[2] = 3;
+    src.ghost[2] = 2;
+    src.late[2] = 3;
+    src.again[2] = 12;
+    seq_set_pattern(&src);
+    riffs_open(PARTS);
+    CHECK(!riff_button(RF_KIND + GROOVE_BASS, NULL) && riff_button(RF_PICK, "FOUR TO THE FLOOR"), "drums show only beats");
+    riffs_tap(RF_GENRES);
+    riffs_tap(RF_GENRE + 3);
+    CHECK(riff_button(RF_PICK, "2-STEP") && riff_button(RF_PICK + 3, "SIDE STREET"), "direct genre picker reaches UK garage");
+    riffs_tap(RF_SAVE);
+    riffs_tap(RF_TRACK);
+    CHECK(!riff_button(RF_NAME, NULL) && riffs_tap(RF_NAME) == RIFF_STAY, "empty track cannot be saved");
+    riffs_tap(RF_TRACK + 1);
+    riffs_tap(RF_KIND + GROOVE_BASS);
+    CHECK(riffs_tap(RF_NAME) == RIFF_KEYBOARD, "naming a single part");
+    seq_clear();
+    riffs_named("low../roll");
+    CHECK(storage_exists(RIFF_ROOT "/LOW ROLL.vmr") && riff_button(RF_PICK, "LOW ROLL"), "clean filename, library opens on saved riff");
+    riffs_tap(RF_GENRES);
+    riffs_tap(RF_GENRE);
+    CHECK(!riff_button(RF_PICK, NULL), "saved riffs respect genre filter");
+    riffs_tap(RF_GENRES);
+    riffs_tap(RF_GENRE + 3);
+    riffs_tap(RF_TRACK + PARTS);
+    CHECK(!riff_button(RF_PICK, NULL), "a melody cannot be loaded onto drums");
+    seq_set_pattern(&src);
+    riffs_tap(RF_SAVE);
+    riffs_named("BEAT");
+    CHECK(riff_button(RF_PICK, "BEAT"), "beat saved and shown under drums");
+    riffs_tap(RF_SAVE);
+    riffs_named("LOW ROLL");
+    CHECK(riff_button(RF_REPLACE, NULL), "reusing a name needs confirmation");
+    riffs_tap(RF_BACK);
+    riffs_tap(RF_BACK);
+
+    SeqPattern dst = {.len = 32, .count = 2, .accents = 1};
+    dst.notes[0] = (SeqRollNote){0, 60, 4, 170, 0, 0};
+    dst.notes[1] = (SeqRollNote){1, 75, 1, 225, 2, 0};
+    dst.drums[0] = dst.fx[4] = dst.punch[7] = dst.shots[9] = 1;
+    seq_set_pattern(&dst);
+    switch_part(2);
+    const int sound = g_app.sound;
+    const int bpm = seq_status().bpm;
+    g_app.groove_sounds = true;
+    riffs_tap(RF_TRACK + 2);
+    riffs_tap(RF_KIND + GROOVE_BASS);
+    CHECK(riffs_tap(RF_PICK) == RIFF_TRACK, "a saved bass can go to part three");
+    SeqPattern p;
+    seq_snapshot(&p);
+    CHECK(p.count == 3 && p.notes[1].part == 2 && p.notes[1].pitch == 47 && p.notes[1].step == 2 &&
+          p.notes[1].flags == src.notes[0].flags && p.notes[1].len == 5 && p.notes[1].vel == 133 &&
+          p.notes[2].step == 18, "one-bar snapshot repeats with slides, velocity and late starts");
+    CHECK(p.notes[0].pitch == 60 && p.drums[0] && p.accents == 1 && p.fx[4] && p.punch[7] && p.shots[9] &&
+          g_app.sound == sound && seq_status().bpm == bpm, "other parts, drums, sound, tempo and automation unchanged");
+    riffs_tap(RF_TRACK + PARTS);
+    riffs_tap(RF_PICK);
+    seq_snapshot(&p);
+    CHECK(p.count == 3 && p.notes[1].pitch == 47 && !p.drums[0] && p.drums[2] == 3 && p.ghost[18] == 2 &&
+          p.late[18] == 3 && p.again[18] == 12 && p.accents == (4 | (4ull << 16)), "beats carry ghosts, rolls, timing and accents only");
+    riffs_tap(RF_UNDO);
+    riffs_tap(RF_UNDO);
+    seq_snapshot(&p);
+    CHECK(!memcmp(&p, &dst, sizeof(p)), "two undos restore the entire original pattern");
+
+    riffs_tap(RF_TRACK + 2);
+    dst.count = SEQ_NOTES;
+    for (int i = 0; i < dst.count; i++) dst.notes[i] = (SeqRollNote){i % 32, 40 + i / 32, 1, 140, 0, 0};
+    seq_set_pattern(&dst);
+    CHECK(riffs_tap(RF_PICK) == RIFF_STAY, "a riff that would overflow is rejected");
+    seq_snapshot(&p);
+    CHECK(!memcmp(&p, &dst, sizeof(p)), "no truncation or partial replacement");
+    FILE *bad = fopen(RIFF_ROOT "/LOW ROLL.vmr", "wb");
+    if (bad) {
+        fputs("VMR1", bad);
+        fclose(bad);
+    }
+    seq_clear();
+    CHECK(bad && riffs_tap(RF_PICK) == RIFF_STAY && !riff_button(RF_PICK, NULL), "damaged file is rejected and removed from the list");
+    seq_snapshot(&p);
+    CHECK(!p.count, "invalid load changes no notes");
+
+    bool sounds = true;
+    for (int g = 0; g < GROOVE_GENRES; g++)
+        for (int i = GROOVES_PER_KIND; i < GROOVES; i++) {
+            bool found = false;
+            for (int k = 0; k < sound_count(); k++) found |= !strcmp(sound_get(k)->name, groove_sound(g, i));
+            sounds &= found;
+        }
+    CHECK(sounds, "all melodic riff sound names resolve to real instruments");
 }
 
 int main(void) {
@@ -936,6 +1046,7 @@ int main(void) {
     CHECK(fabsf(turned - 2 / 2.7f) < 0.01f, "...as loud as it was: turned down once (%.2f)", turned);
     CHECK(wav_peak(STORAGE_DIR "/part3.wav") > 0, "...and the autosave has them");
 
+    riff_checks();
     s_quit = true;
     pthread_join(thread, NULL);
     core_exit();

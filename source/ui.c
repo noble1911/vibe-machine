@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "sounds.h"
+#include "riffs.h"
 #include "ui_style.h"
 
 static C2D_TextBuf s_text;
@@ -463,17 +464,13 @@ int ui_hit_quant(int x, int y) {
 }
 
 int ui_hit_groove(int x, int y) {
-    if (y >= GRV_HEAD_Y - 2 && y < GRV_HEAD_Y + GRV_HEAD_H + 2) {
-        if (x >= GRV_CLOSE_X - 3) return GRV_HIT_CLOSE;
-        if (x >= GRV_SND_X - 2) return x < GRV_SND_X + GRV_SND_W + 1 ? GRV_HIT_SOUND : GRV_HIT_NONE;
-        if (x >= GRV_BPM_X - 1) return GRV_HIT_BPM;
-        if (x >= GRV_NAME_X + GRV_NAME_W / 2) return GRV_HIT_NEXT;  // (the name's halves too)
-        return GRV_HIT_PREV;
+    RiffCell cells[RIFF_CELLS];
+    const int count = riffs_layout(cells, true);
+    for (int i = 0; i < count; i++) {
+        const RiffCell *b = &cells[i];
+        if (in_box(x, y, b->x - 1, b->y + RIFF_Y - 1, b->w + 3, b->h + 3)) return b->action;
     }
-    if (y < GRV_Y0 - 1 || y >= GRV_Y0 + 6 * GRV_PITCH_Y) return GRV_HIT_NONE;
-    // Drums and keys on the left, bass and synth on the right, three rows each.
-    const int r = (y - GRV_Y0 + 1) / GRV_PITCH_Y, right = x >= GRV_X0 + GRV_PITCH_X - 2;
-    return GRV_HIT_ROW + (r / 3 * 2 + right) * 3 + r % 3;
+    return RF_LABEL;
 }
 
 int ui_hit_arr(int x, int y) {

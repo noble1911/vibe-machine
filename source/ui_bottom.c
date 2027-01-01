@@ -14,7 +14,7 @@
 #include "core.h"
 #include "share.h"
 #include "controls.h"
-#include "grooves.h"
+#include "riffs.h"
 #include "mascot.h"
 #include "motif.h"
 #include "tape.h"
@@ -1049,33 +1049,31 @@ static void draw_arr(const AppState *app) {
 }
 
 // The library of ready-made patterns.
-static void draw_grooves(const AppState *app) {
+static void draw_grooves(void) {
     const Theme *t = ui_theme();
-    const int genre = app->groove_genre;
-    sticker(GRV_PREV_X, GRV_HEAD_Y, GRV_ARROW_W, GRV_HEAD_H, colourful(t, genre), false, "<");
-    sticker(GRV_NEXT_X, GRV_HEAD_Y, GRV_ARROW_W, GRV_HEAD_H, colourful(t, genre), false, ">");
-    sticker(GRV_NAME_X, GRV_HEAD_Y, GRV_NAME_W, GRV_HEAD_H, t->card, false, groove_genre_name(genre));
-    char bpm[12];
-    snprintf(bpm, sizeof(bpm), "%d BPM", groove_bpm(genre));
-    const bool at = app->seq.bpm == groove_bpm(genre);
-    sticker(GRV_BPM_X, GRV_HEAD_Y, GRV_BPM_W, GRV_HEAD_H, at ? colourful(t, 2) : t->card, at, bpm);
-    sticker(GRV_SND_X, GRV_HEAD_Y, GRV_SND_W, GRV_HEAD_H, app->groove_sounds ? colourful(t, 1) : t->card, app->groove_sounds, "+ SOUND");
-    sticker(GRV_CLOSE_X, GRV_HEAD_Y, GRV_CLOSE_W, GRV_HEAD_H, t->pal[0], false, "X");
-    for (int i = 0; i < GROOVES; i++) {
-        const int kind = groove_kind(i);
-        const bool on = groove_here(kind == GROOVE_DRUMS ? PARTS : app->part) == genre * GROOVES + i;  // (it's in the pattern now)
-        const uint32_t f = on ? colourful(t, kind) : t->card;
-        const float x = GRV_X0 + (kind & 1) * GRV_PITCH_X, y = GRV_Y0 + (kind / 2 * 3 + i % 3) * GRV_PITCH_Y, o = on ? 2 : 0;
-        sticker(x, y, GRV_W, GRV_H, f, on, 0);
-        Motif m = {.x = x + 10 + o, .y = y + 7 + o, .size = 5, .kind = kKeyMotif[kind], .rgb = on ? ink_on(t, f) : colourful(t, kind)};
-        m.angle = on ? s_frame * 0.08f : -1.5708f;
-        motif_draw(&m, 0, 1.0f, 0xFF, t->ink, 0);
-        ui_text(x + 20 + o, y + o, 0.4f, rgba(ink_on(t, f), 0xFF), 0, "%s", groove_name(genre, i));
-        int part = -1;  // where it is, or whose it would be
-        for (int k = 0; k < PARTS && kind != GROOVE_DRUMS; k++)
-            if (groove_here(k) == genre * GROOVES + i) part = k;
-        if (part >= 0) ui_text(x + GRV_W - 5 + o, y + 1.5f + o, 0.32f, rgba(ink_on(t, f), 0xFF), C2D_AlignRight, "ON PART %d", part + 1);
-        else ui_text(x + GRV_W - 5 + o, y + 1.5f + o, 0.32f, rgba(ink_on(t, f), 0x90), C2D_AlignRight, "%s", groove_kind_name(kind));
+    sh_rect(0, RIFF_Y, BOTTOM_W, BOTTOM_H - RIFF_Y, rgba(t->bg_a, 0xCC));
+    RiffCell cells[RIFF_CELLS];
+    const int count = riffs_layout(cells, true);
+    for (int i = 0; i < count; i++) {
+        const RiffCell *b = &cells[i];
+        const float o = b->selected ? 2 : 0, x = b->x + o, y = RIFF_Y + b->y + o;
+        const bool label = b->action == RF_LABEL;
+        const bool accent = b->selected || b->action == RF_NAME || b->action == RF_SAVE ||
+                            b->action == RF_REPLACE || b->action == RF_CLOSE || b->action == RF_BACK;
+        const uint32_t face = accent ? colourful(t, b->colour) : t->card;
+        const uint32_t ink = label ? t->on_bg : ink_on(t, face);
+        if (!label) sticker(b->x, RIFF_Y + b->y, b->w, b->h, face, b->selected, NULL);
+        if (b->detail[0]) {
+            Motif m = {.x = x + 12, .y = y + 17, .size = 6, .kind = kKeyMotif[b->colour],
+                       .rgb = b->selected ? ink : colourful(t, b->colour)};
+            m.angle = b->selected ? s_frame * 0.08f : -1.5708f;
+            motif_draw(&m, 0, 1.0f, 0xFF, t->ink, 0);
+            ui_text(x + 24, y + 1, 0.42f, rgba(ink, 0xFF), 0, "%s", b->label);
+            ui_text(x + 24, y + 17, 0.33f, rgba(ink, 0xC0), 0, "%s", b->detail);
+        } else {
+            const float scale = label ? 0.39f : 0.42f;
+            ui_text(x + b->w / 2.0f, y + (b->h - 30 * scale) / 2, scale, rgba(ink, 0xFF), C2D_AlignCenter, "%s", b->label);
+        }
     }
 }
 
@@ -1263,10 +1261,12 @@ static void draw_shots_view(const AppState *app) {
 
 static void draw_seq_page(const AppState *app) {
     draw_transport(app);
+    if (app->groove_view) {
+        draw_grooves();
+        return;
+    }
     if (app->quant_view)
         draw_quant(app);
-    else if (app->groove_view)
-        draw_grooves(app);
     else if (app->arr_view)
         draw_arr(app);
     else if (app->roll_view)
@@ -2472,7 +2472,8 @@ void ui_draw_bottom(const AppState *app) {
         case PAGE_HOME: break;
         default: draw_sound_page(app); break;
     }
-    for (int k = 0; k < MUSIC_KEYS && app->page != PAGE_HOME; k++) draw_key(app, k);
+    if (app->page != PAGE_HOME && !(app->page == PAGE_SEQ && app->groove_view))
+        for (int k = 0; k < MUSIC_KEYS; k++) draw_key(app, k);
     if (app->cursor_on) {  // story build: the pretend stylus
         const float cx = app->cursor_x, cy = app->cursor_y;
         if (app->cursor_down) {

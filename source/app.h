@@ -88,8 +88,7 @@ typedef struct {
     SeqArrangement arr;         // snapshot of the arrangement, taken each frame
     int arr_sel;                // SONG sheet: the picked row, or -1
     float clear_hold_t;         // 0..1 progress of holding ✕ (undo)
-    bool groove_view;           // SEQ: the library of ready-made patterns (hold the dice), over the rest
-    int groove_genre;           // ...the genre it shows
+    bool groove_view;           // SEQ: the riff library (hold the dice), over the rest
     bool groove_sounds;         // ...picking one also picks the sound (or the kit) it was written for
     bool quant_view;            // SEQ: the QUANTIZE sheet (hold REC)
     int rec_hold;               // frames REC has been held (hold: that sheet), or -1

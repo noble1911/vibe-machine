@@ -18,7 +18,7 @@
 #include "controls.h"
 #include "dice.h"
 #include "engine.h"
-#include "grooves.h"
+#include "riffs.h"
 #include "mic.h"
 #include "radio.h"
 #include "music.h"
@@ -888,6 +888,21 @@ static void touch_begin(int x, int y) {
         s_touch = TOUCH_IGNORE;
         return;
     }
+if (g_app.page == PAGE_SEQ && g_app.groove_view && y >= RIFF_Y) {
+        s_touch = TOUCH_IGNORE;
+        const RiffResult result = riffs_tap(ui_hit_groove(x, y));
+        if (result == RIFF_CLOSE) g_app.groove_view = false;
+        else if (result == RIFF_KEYBOARD) {
+            char name[SONG_NAME_MAX + 1];
+            if (ask_name(name, "Name this riff")) riffs_named(name);
+        } else if (result == RIFF_TRACK) {
+            const int track = riffs_track();
+            g_app.lanes_view = false;
+            g_app.roll_view = track != PARTS;
+            if (track != PARTS && track != g_app.part) switch_part(track);
+        }
+        return;
+    }
     if (ui_hit_key(x, y) >= 0) {
         s_touch = TOUCH_KEYS;
         return;
@@ -1103,6 +1118,7 @@ static void touch_begin(int x, int y) {
         press_button(b);
         s_button = b;
         s_button_track = (s_keys_held & KEY_R) ? PARTS : (s_keys_held & KEY_L) ? g_app.part : -1;
+        if (g_app.groove_view) s_button_track = riffs_track();
         s_button_frames = 0;
         s_touch = TOUCH_BUTTON;
         return;
@@ -1113,17 +1129,6 @@ static void touch_begin(int x, int y) {
         else if (hit == QNT_HIT_PART || hit == QNT_HIT_DRUMS) quantize_track(hit == QNT_HIT_DRUMS ? PARTS : g_app.part);
         else if (hit == QNT_HIT_SHOTS) quantize_track(PARTS + 1);
         else if (hit >= QNT_HIT_GRID) seq_set_quantize(hit - QNT_HIT_GRID);
-        s_touch = TOUCH_IGNORE;
-        return;
-    }
-    if (g_app.groove_view) {
-        const int hit = ui_hit_groove(x, y);
-        if (hit == GRV_HIT_CLOSE) g_app.groove_view = false;
-        else if (hit == GRV_HIT_SOUND) g_app.groove_sounds = !g_app.groove_sounds;
-        else if (hit == GRV_HIT_PREV) g_app.groove_genre = (g_app.groove_genre + GROOVE_GENRES - 1) % GROOVE_GENRES;
-        else if (hit == GRV_HIT_NEXT) g_app.groove_genre = (g_app.groove_genre + 1) % GROOVE_GENRES;
-        else if (hit == GRV_HIT_BPM) groove_tempo(g_app.groove_genre);
-        else if (hit >= GRV_HIT_ROW) groove_pick(g_app.groove_genre, hit - GRV_HIT_ROW);
         s_touch = TOUCH_IGNORE;
         return;
     }
@@ -1430,10 +1435,12 @@ static void handle_touch(u32 down, u32 held, u32 up) {
             }
             if (s_button == SEQ_BTN_REC && g_app.rec_hold >= 0 && ++g_app.rec_hold >= SONG_SHEET_FRAMES) {
                 g_app.quant_view = !g_app.quant_view;
+                g_app.groove_view = false;
                 g_app.rec_hold = -1;  // done: the release does nothing
             }
             if (s_button == SEQ_BTN_DICE && g_app.dice_hold >= 0 && ++g_app.dice_hold >= SONG_SHEET_FRAMES) {
                 g_app.groove_view = !g_app.groove_view;
+                if (g_app.groove_view) riffs_open(g_app.roll_view ? g_app.part : PARTS);
                 g_app.quant_view = false;
                 g_app.dice_hold = -1;  // done: the release does nothing
             }
