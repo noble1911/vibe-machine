@@ -55,11 +55,21 @@ typedef enum {
     SND_HIT_ARP_MODE,
     SND_HIT_ARP_RATE,
     SND_HIT_ARP_OCT,
+    SND_HIT_OCT_DOWN,
+    SND_HIT_OCT_UP,
 } SoundRowHit;
 #define MENU_X 262
+#ifdef __3DS__
+#define OCT_UP_Y 26
+#define OCT_DOWN_Y 76
+#define OCT_H 24
+#define MENU_Y 106
+#define MENU_H 24
+#else
 #define MENU_Y 46
-#define MENU_W 52
 #define MENU_H 62
+#endif
+#define MENU_W 52
 
 // SEQ page: transport stickers in the tab row, then the step grid
 // (one synth row above eight drum lanes).
@@ -547,6 +557,7 @@ typedef enum {
     HOME_HIT_OPTIONS,
     HOME_HIT_SYNTHS,
     HOME_HIT_ABOUT,
+    HOME_HIT_CONTROLS,
     HOME_HIT_BACK,
     HOME_HIT_UP,
     HOME_HIT_DOWN,

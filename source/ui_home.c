@@ -5,6 +5,7 @@
 #include <math.h>
 
 #include "core.h"
+#include "controls.h"
 #include "motif.h"
 #include "shapes.h"
 #include "ui.h"
@@ -45,11 +46,16 @@ static const struct {
     {16, 12, 286, 50, "CONTINUE"},   {16, 72, 139, 38, "NEW SONG"}, {163, 72, 139, 38, "LOAD SONG"},
     {16, 120, 139, 38, "YOUR MIXES"}, {163, 120, 139, 38, "OPTIONS"},
     {16, 168, 139, 34, "MY SYNTHS"}, {163, 168, 139, 34, "ABOUT"},
+#ifdef __3DS__
+    {16, 211, 139, 24, "CONTROLS"},
+#endif
 };
+
+#define MENU_COUNT ((int)(sizeof(kMenu) / sizeof(kMenu[0])))
 
 int ui_hit_home(int x, int y) {
     if (g_app.home == HOME_MENU) {
-        for (int i = HOME_HIT_CONTINUE; i <= HOME_HIT_ABOUT; i++)
+        for (int i = HOME_HIT_CONTINUE; i < MENU_COUNT; i++)
             if (in_box(x, y, kMenu[i].x - 3, kMenu[i].y - 4, kMenu[i].w + 6, kMenu[i].h + 9)) return i;
         return HOME_HIT_NONE;
     }
@@ -74,7 +80,7 @@ static void hold_bar(const AppState *app, int hit, float x, float y, float w, u3
 
 static void draw_menu(const AppState *app) {
     const Theme *t = ui_theme();
-    for (int i = HOME_HIT_CONTINUE; i <= HOME_HIT_ABOUT; i++) {
+    for (int i = HOME_HIT_CONTINUE; i < MENU_COUNT; i++) {
         const float x = kMenu[i].x, y = kMenu[i].y, w = kMenu[i].w, h = kMenu[i].h;
         const uint32_t face = colourful(t, i);
         const u32 ink = rgba(ink_on(t, face), 0xFF);
@@ -92,7 +98,11 @@ static void draw_menu(const AppState *app) {
         if (hold) ui_text(x + w / 2, y + h / 2 + 3, 0.36f, ink, C2D_AlignCenter, "hold: not saved");
         hold_bar(app, i, x + 3, y + h - 5, w - 6, ink);
     }
+#ifdef __3DS__
+    ui_text(233, 216, 0.4f, rgba(ink_on(t, t->bg_b), 0xFF), C2D_AlignCenter, "%s", app_version());
+#else
     ui_text(BOTTOM_W / 2.0f, 212, 0.4f, rgba(ink_on(t, t->bg_b), 0xFF), C2D_AlignCenter, "%s", app_version());
+#endif
 }
 
 static void header(const char *title) {
@@ -182,6 +192,9 @@ void ui_draw_home(const AppState *app) {
         case HOME_MIXES: draw_mixes(app); break;
         case HOME_OPTIONS: draw_options(); break;
         case HOME_ABOUT: draw_about(); break;
+#ifdef __3DS__
+        case HOME_CONTROLS: controls_bottom(); break;
+#endif
         default: draw_menu(app); break;
     }
 }

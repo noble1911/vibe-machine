@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 
 #include "click.h"
+#include "controls.h"
 #include "dice.h"
 #include "grooves.h"
 #include "engine.h"
@@ -218,6 +219,8 @@ void sound_row(int hit) {
         case SND_HIT_ARP_MODE: a.mode = (uint8_t)((a.mode + 1) % ARP_MODES); set_arp(&a); break;
         case SND_HIT_ARP_RATE: a.rate = (uint8_t)((a.rate + 1) % ARP_RATES); set_arp(&a); break;
         case SND_HIT_ARP_OCT: a.octaves = a.octaves == 1 ? 2 : 1; set_arp(&a); break;
+        case SND_HIT_OCT_UP: if (g_app.octave < MUSIC_OCTAVE_MAX) g_app.octave++; break;
+        case SND_HIT_OCT_DOWN: if (g_app.octave > MUSIC_OCTAVE_MIN) g_app.octave--; break;
         default: break;
     }
 }
@@ -3628,6 +3631,9 @@ void kit_lane_from_sampler(void) {
 
 #define OPTIONS_PATH STORAGE_DIR "/options.cfg"
 static bool s_options_changed;
+#ifdef __3DS__
+void controls_changed(void) { s_options_changed = true; }
+#endif
 
 static void options_apply(void) {
     click_set(g_app.opt.click);
@@ -3644,6 +3650,11 @@ static void options_save(void) {
     if (!f) return;
     fprintf(f, "theme=%d\nclick=%d\ncount=%d\ncalm=%d\nskip_home=%d\n", s_theme, g_app.opt.click, g_app.opt.count_in, g_app.opt.calm,
             g_app.opt.skip_home);
+#ifdef __3DS__
+    char buttons[CTL_COUNT + 1];
+    controls_encode(buttons);
+    fprintf(f, "buttons=%s\n", buttons);
+#endif
     fclose(f);
 #endif
 }
@@ -3655,6 +3666,13 @@ static bool options_load(void) {
     char line[64], name[32];
     int v;
     while (f && fgets(line, sizeof(line), f)) {
+#ifdef __3DS__
+        if (!strncmp(line, "buttons=", 8)) {
+            line[strcspn(line, "\r\n")] = 0;
+            controls_decode(line + 8);
+            continue;
+        }
+#endif
         if (sscanf(line, "%31[a-z_]=%d", name, &v) != 2) continue;
         if (!strcmp(name, "theme") && v >= 0 && v < ui_theme_count()) s_theme = v, theme = true;
         if (!strcmp(name, "click") && v >= 0 && v < CLICK_MODES) g_app.opt.click = v;
@@ -3777,6 +3795,9 @@ static void mix_player_tick(void) {
 // ------------------------------------------------------------ the app ----
 
 void core_init(void) {
+#ifdef __3DS__
+    controls_reset();
+#endif
     for (int s = 0; s < NUM_SOURCES; s++) s_held[s].key = -1;
     g_app.patch = 0;
     g_app.active_slider = -1;

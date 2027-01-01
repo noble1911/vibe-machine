@@ -9,7 +9,8 @@ CFLAGS := -O2 -DAMY_NO_MINIAUDIO -DAMY_WAVETABLE -DBLOCK_SIZE_BITS=7 -DGAMMA9001
 LIBS := -lm -lpthread
 
 .PHONY: all clean bank
-all: bank build/dual_probe build/sound_probe build/fx_probe build/logic_probe build/tape_probe build/seq_probe build/songs_probe build/mix_probe build/mixes_probe build/core_probe build/shots_probe build/crew_probe build/crew_handheld build/crew_live build/queue_probe
+all: bank build/dual_probe build/sound_probe build/fx_probe build/logic_probe build/tape_probe build/seq_probe build/songs_probe build/mix_probe build/mixes_probe build/core_probe build/shots_probe build/crew_probe build/crew_handheld build/crew_live build/queue_probe build/controls_probe
+	./build/controls_probe
 	./build/queue_probe
 	./build/sound_probe
 	./build/fx_probe
@@ -25,6 +26,10 @@ all: bank build/dual_probe build/sound_probe build/fx_probe build/logic_probe bu
 	./build/mix_probe
 	./build/core_probe
 	./build/dual_probe
+
+build/controls_probe: controls_probe.c ../source/controls.c ../source/controls.h ../android/shim/include/3ds.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -I$(SHIM)/include -Wall -Wextra $(filter %.c,$^) -o $@
 
 build/queue_probe: queue_probe.c ../source/audio_queue.h ../android/shim/include/3ds.h
 	@mkdir -p build

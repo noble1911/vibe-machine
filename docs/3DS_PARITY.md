@@ -1,11 +1,13 @@
 # Vibe Machine on the original 3DS
 
-Vibe Machine v0.6.0 brings the synth editor to both 3DS packages. See [MY SYNTHS on 3DS](TUTORIAL.md#my-synths-on-3ds)
+Vibe Machine v0.6.1 adds a [3DS button guide and remapping](TUTORIAL.md#remap-3ds-controls)
+and touchscreen octave buttons to both 3DS packages. The shortcuts below
+use the default layout. See [MY SYNTHS on 3DS](TUTORIAL.md#my-synths-on-3ds)
 for a first patch.
 
 ## What carries over from Android
 
-| Area | 3DS v0.6.0 |
+| Area | 3DS v0.6.1 |
 |---|---|
 | MY SYNTHS | The earlier 3DS build hid the final sound tile. The synth player, song data and library were already shared. The new MINE tile and main-menu shortcut open a native stylus editor. |
 | Patch editing | Same 11 starting patches, 12 creatures including speaker and pad, 24 wires, two echoes, flavours, macros, sync and step values. Tap or drag between sockets. Use the numbered WIRES list for overlapping cables. |

@@ -151,6 +151,7 @@ keys play here too.
   you tapped last.
 - **OPTIONS**: the app's own settings, below.
 - **MY SYNTHS** opens the [synth editor](#my-synths-on-3ds).
+- **CONTROLS** opens the [3DS button guide](#remap-3ds-controls) and lets you change your layout.
 - **ABOUT**: the version you have, and the website.
 
 **MENU** on the SOUND page brings you back here.
@@ -165,6 +166,30 @@ you load. Tap the left or right of a setting to step through it:
 | **COUNT-IN** | **1 BAR**: press play with ● on and you get four beats (the top screen counts 4, 3, 2, 1) before the pattern starts |
 | **MOTION** | **CALM** keeps the backgrounds still. What you play still throws shapes |
 | **OPEN ON** | **THIS MENU**, or **MY SONG** to start straight where you left off |
+
+### Remap 3DS controls
+
+![The 3DS button guide highlighting Circle Pad Up and OCT +](images/3ds-controls.png)
+
+Open **SOUND → MENU → CONTROLS**. Press a button or move the Circle Pad
+to see what it does. You can try every input here without playing notes,
+starting the sequencer or quitting. **PLAY**, **SEQ** and **SAMPLE** show
+the shortcuts for performing, editing patterns, radio and time stretch.
+
+To put octave up on **A**, for example, tap **MAP → OCT +** and press
+**A**. You can also tap the tile assigned to **A**. Check the two changes
+and tap **SWAP**. With the original layout, **A** now raises the octave
+and Circle Pad Up plays key 7. Tap **CANCEL** to leave the layout unchanged.
+
+- **D** means D-pad. **PAD** means Circle Pad. If you move a pitch bend
+  direction to a button, pressing it bends a full two semitones.
+- Shortcuts follow the action. Moving **PLAY** also moves hold-to-quit.
+  Keep buttons you need to press together off opposite directions of one pad.
+- Your layout applies to every song. The app saves it in `options.cfg`
+  when playback stops or you exit normally. **RESET → RESET** restores
+  the 16 default assignments and leaves the rest of your settings alone.
+
+The button names in this manual use the default layout.
 
 ## 3. Playing: keys, chords and drums
 
@@ -182,7 +207,10 @@ glide from note to note.
   (C, Dm, Em, F, G, Am, Bdim, C). The key labels change to show them.
 - **Hold R** for **drums**: KICK, SNARE, HAT, OPEN (hat), CLAP, RIM, TOM,
   CRASH.
-- **Circle pad up / down** changes the octave (−3 to +3).
+- **Circle pad up / down** changes the octave (−3 to +3). On SOUND, tap
+  **OCT +** or **OCT −** beside the sliders. The number between them is
+  the current shift. The **1 OCT / 2 OCT** control in the ARP row sets
+  the arpeggiator's range separately.
 - **Pitch bend:** hold **SELECT** and push the **circle pad** left or right
   to bend everything that's playing down or up (two semitones at full
   tilt). Let go and it springs back. (A quick tap of SELECT, without

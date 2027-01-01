@@ -1,6 +1,7 @@
 // Exclusive radio and sample fitting. All socket calls and MP3 work stay on a worker.
 // The audio thread consumes PCM only. Retuning invalidates the old producer.
 #if (defined(__3DS__) || defined(__ANDROID__)) && !defined(VM_PERF)
+#include "controls.h"
 #include <3ds.h>
 #include <malloc.h>
 #include <stdio.h>
@@ -254,6 +255,14 @@ static void button(int x, int y, int w, int h, uint32_t color, const char *text)
     label(x + w / 2, y + h / 2 - 10, 0.46f, ink_on(t, color), text);
 }
 
+static void action_button(int x, int y, int w, int h, uint32_t color, int action, const char *verb) {
+    char text[32];
+    snprintf(text, sizeof(text), "%s  %s", controls_short(action), verb);
+    const Theme *t = ui_theme();
+    sh_card(x, y, w, h, rgba(color, 255), rgba(t->ink, 255), 3);
+    label(x + w / 2, y + h / 2 - 8, strlen(text) > 11 ? .37f : .46f, ink_on(t, color), text);
+}
+
 static void dial(Radio *r) {
     const Theme *t = ui_theme();
     const Station *s = &r->stations[selected];
@@ -298,7 +307,7 @@ static void controls(Radio *r, Display d, const char *hint) {
     button(161, 33, 92, 36, s->fav ? t->pal[1] : t->card, s->fav ? "FAV ON" : "FAV");
     button(261, 33, 47, 36, t->pal[3], ">");
     if (d.playing) snprintf(line, sizeof(line), "ON AIR   /   %.1f s", d.heard / (float)SAMPLER_RATE);
-    else if (d.error) snprintf(line, sizeof(line), "%s  /  Y retry", d.error);
+    else if (d.error) snprintf(line, sizeof(line), "%s  /  %s retry", d.error, controls_short(CTL_Y));
     else if (d.buffered) snprintf(line, sizeof(line), "Buffering   %d%%", d.buffered * 100 / (SAMPLER_RATE / 2));
     else snprintf(line, sizeof(line), "Connecting...");
     label(160, 80, 0.44f, t->on_bg, hint ? hint : line);
@@ -306,9 +315,10 @@ static void controls(Radio *r, Display d, const char *hint) {
         snprintf(line, sizeof(line), "%d SEC", 1 << i);
         button(10 + i * 76, 109, 69, 32, seconds == (1 << i) ? t->pal[2] : t->card, line);
     }
-    button(10, 155, 95, 46, t->card, "B  EXIT");
-    button(111, 155, 196, 46, d.heard ? t->pal[0] : t->card, "A   GRAB");
-    label(160, 213, 0.36f, t->on_bg, "X  Next favourite       Y  Reconnect");
+    action_button(10, 155, 95, 46, t->card, CTL_B, "EXIT");
+    action_button(111, 155, 196, 46, d.heard ? t->pal[0] : t->card, CTL_A, "GRAB");
+    snprintf(line, sizeof(line), "%s  Next favourite       %s  Reconnect", controls_name(CTL_X), controls_name(CTL_Y));
+    label(160, 213, 0.36f, t->on_bg, line);
 }
 
 static int listen_ui(Radio *r, C3D_RenderTarget *top, C3D_RenderTarget *right, C3D_RenderTarget *bottom) {
@@ -316,7 +326,7 @@ static int listen_ui(Radio *r, C3D_RenderTarget *top, C3D_RenderTarget *right, C
     int hint_frames = 0;
     while (aptMainLoop()) {
         hidScanInput();
-        u32 down = hidKeysDown();
+        u32 down = controls_translate(hidKeysDown());
         if (down & KEY_TOUCH) {
             touchPosition tp;
             hidTouchRead(&tp);
@@ -376,7 +386,7 @@ static int fit_ui(Radio *r, C3D_RenderTarget *top, C3D_RenderTarget *right, C3D_
     const Theme *t = ui_theme();
     while (aptMainLoop()) {
         hidScanInput();
-        u32 down = hidKeysDown();
+        u32 down = controls_translate(hidKeysDown());
         if (down & KEY_TOUCH) {
             touchPosition p;
             hidTouchRead(&p);
@@ -409,9 +419,9 @@ static int fit_ui(Radio *r, C3D_RenderTarget *top, C3D_RenderTarget *right, C3D_
             button(3 + 64*i, 65, 57, 44, r->beats == (1 << i) ? t->pal[2] : t->card,
                    target_frames(r, 1 << i) > SAMPLER_MAX_FRAMES ? "-" : lengths[i]);
         label(160, 122, .4f, t->on_bg, r->hint ? r->hint : "Pitch preserved");
-        button(6, 160, 94, 44, t->card, "B Cancel");
-        button(110, 160, 98, 44, t->pal[3], "X Preview");
-        button(218, 160, 94, 44, t->pal[0], "A Apply");
+        action_button(6, 160, 94, 44, t->card, CTL_B, "Cancel");
+        action_button(110, 160, 98, 44, t->pal[3], CTL_X, "Preview");
+        action_button(218, 160, 94, 44, t->pal[0], CTL_A, "Apply");
         C3D_FrameEnd(0);
     }
     return -1;

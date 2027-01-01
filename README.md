@@ -9,7 +9,7 @@
 
 ## Build your own synth
 
-**MY SYNTHS is on 3DS and Android in v0.6.0.** Pick one of 11 patches or
+**MY SYNTHS is on 3DS and Android.** Pick one of 11 patches or
 roll the dice. Drag a wire from WOBBLE to FILTER, play a chord and move
 the XY pad while the sequencer runs. Save your patch to the library and
 save the song to keep its own copy. Both platforms read the same synth
@@ -113,14 +113,19 @@ The [video guide](docs/VIDEOS.md) lists the chapters, versions and recording met
 
 ## Controls at a glance
 
+**New on 3DS in v0.6.1** — open [MENU → CONTROLS](docs/TUTORIAL.md#remap-3ds-controls)
+to check a button, see shortcuts or swap any of the 16 inputs. The guide
+follows your layout. **RESET** brings back the defaults below.
+
 | Input | Does |
 |---|---|
 | D-pad ← ↓ → ↑, Y B A X | Eight keys, C major: C D E F, then G A B C |
 | hold **L** / hold **R** | Chords / drums on those keys |
-| Circle pad ↑ ↓ | Octave (−3 to +3) |
-| Circle pad ← → | Next / previous patch in a bank, or sound |
+| Circle pad ↑ ↓ or **OCT + / OCT −** on SOUND | Octave (−3 to +3) |
+| Circle pad ← → | Previous / next patch in a bank, or sound |
 | **SELECT** | Tap: next sound (each part remembers how you left each sound). **Hold SELECT + circle pad ← →**: pitch bend |
 | hold **R** + tap a roll note | Slide into the next note (with MONO + GLIDE) |
+| hold **L** + tap a roll note | Cycle its velocity |
 | **L** + tap the bar counter | Zoom into half a bar. Tap the counter to advance. |
 | **L** or **R** + tap the die or clear | Target the current synth or the drums respectively |
 | Circle Pad with a SONG row selected | Left or right moves the row. Up or down changes its length. |
