@@ -217,6 +217,8 @@ void dice_pattern(void);
 void clear_track(int track);  // a part's notes, or (PARTS) the drums and accents, or (PARTS + 1) the shots
 void dice_track(int track);   // ...new ones
 int groove_here(int target);  // preset id, personal riff id, or -1 if edited (PARTS = drums)
+int groove_at(int slot, const SeqPattern *p, int target);
+void groove_saved(int slot, const SeqPattern *snapshot, int track, int id);
 bool place_riff(const SeqPattern *riff, int target, int id);  // PARTS for drums, otherwise the destination part
 bool groove_pick(int genre, int i);  // a ready-made pattern (grooves.h): the drums, or this part's notes
 void groove_tempo(int genre);        // ...and that genre's usual tempo and swing

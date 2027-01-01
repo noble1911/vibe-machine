@@ -127,6 +127,19 @@ static void draw_string(float x, float y, float scale, u32 color, u32 flags, con
     C2D_DrawText(t, C2D_WithColor | flags, x, y, 0.5f, scale, scale, color);
 }
 
+void ui_fit_label(float x, float cy, float width, float size, u32 color, u32 flags, const char *s) {
+    C2D_Text temp;
+    const C2D_Text *layout = label_layout(&temp, s);
+    float w;
+#ifdef __3DS__
+    C2D_TextGetDimensions(layout, size, size, &w, NULL);
+#else
+    w = strlen(s) * 18.0f * size;
+#endif
+    const float sx = w > width ? size * width / w : size;
+    C2D_DrawText(layout, C2D_WithColor | flags, x, cy - 15 * size, 0.5f, sx, size, color);
+}
+
 void ui_text(float x, float y, float scale, u32 color, u32 flags, const char *fmt, ...) {
     char buf[128];
     va_list ap;
@@ -206,6 +219,7 @@ int ui_hit_tab(int x, int y) {
 
 SeqButton ui_hit_seq_button(int x, int y) {
     if (y > TAB_Y + TAB_H + 3) return SEQ_BTN_NONE;
+    if (in_box(x, y, SEQ_RIFF_X - 1, 0, SEQ_RIFF_W + 2, 24)) return SEQ_BTN_RIFFS;
     if (in_box(x, y, SEQ_PLAY_X - 2, 0, SEQ_BTN_W + 3, 24)) return SEQ_BTN_PLAY;
     if (in_box(x, y, SEQ_REC_X - 2, 0, SEQ_BTN_W + 3, 24)) return SEQ_BTN_REC;
     if (in_box(x, y, SEQ_BPM_DOWN_X - 2, 0, SEQ_BPM_BTN_W + 3, 24)) return SEQ_BTN_BPM_DOWN;
@@ -464,10 +478,10 @@ int ui_hit_quant(int x, int y) {
 }
 
 int ui_hit_groove(int x, int y) {
-    RiffCell cells[RIFF_CELLS];
-    const int count = riffs_layout(cells, true);
-    for (int i = 0; i < count; i++) {
-        const RiffCell *b = &cells[i];
+    RiffLayout layout;
+    riffs_layout(&layout, true);
+    for (int i = 0; i < layout.count; i++) {
+        const RiffCell *b = &layout.cells[i];
         if (in_box(x, y, b->x - 1, b->y + RIFF_Y - 1, b->w + 3, b->h + 3)) return b->action;
     }
     return RF_LABEL;

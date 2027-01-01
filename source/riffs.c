@@ -16,11 +16,41 @@
 typedef struct {
     char name[24];
     int genre, kind, bars, id;
+    RiffPreview preview;
 } Entry;
 
 static Entry s_saved[MAX_RIFFS];
 static int s_count;
 static bool s_scanned;
+
+// Build the miniature once, when a preset page changes or a file is read.
+// The audio thread and both renderers only ever see the finished pattern.
+static void render_preview(Entry *e, const SeqPattern *p) {
+    RiffPreview *m = &e->preview;
+    const int len = seq_len(p), scale = len > RIFF_COLUMNS ? 2 : 1;
+    *m = (RiffPreview){.width = (uint8_t)(len / scale)};
+    if (e->kind == GROOVE_DRUMS) {
+        // Kick, snare/clap, tom, rim, closed hat, open hat and crash.
+        static const int row[SEQ_LANES] = {0, 1, 4, 5, 1, 3, 2, 6};
+        for (int s = 0; s < len; s++)
+            for (int lane = 0; lane < SEQ_LANES; lane++)
+                if (p->drums[s] & (1 << lane)) m->dots[s / scale] |= 1 << row[lane];
+        return;
+    }
+    int lo = 127, hi = 0;
+    for (int i = 0; i < p->count; i++) {
+        if (p->notes[i].pitch < lo) lo = p->notes[i].pitch;
+        if (p->notes[i].pitch > hi) hi = p->notes[i].pitch;
+    }
+    for (int i = 0; i < p->count; i++) {
+        const SeqRollNote *n = &p->notes[i];
+        const int y = hi == lo ? RIFF_ROWS / 2 : ((n->pitch - lo) * (RIFF_ROWS - 1) + (hi - lo) / 2) / (hi - lo);
+        for (int s = n->step; s < n->step + n->len && s < len; s++) {
+            m->dots[s / scale] |= 1 << y;
+            if (s / scale > n->step / scale) m->held[s / scale] |= 1 << y;
+        }
+    }
+}
 
 // VMR1, then genre + 1 (0 = untagged), kind, steps, note count, payload
 // and FNV-1a. As in storage.c, multi-byte fields are little endian.
@@ -105,7 +135,10 @@ static bool read_one(const char *path, void *out) {
     r->item.genre = genre;
     r->item.kind = kind;
     r->item.bars = seq_bars(p);
-    r->item.id = FACTORY_COUNT + (int)(sum & 0x3fffffff);
+    // Two files may hold identical notes under different names.
+    const uint32_t key = riff_sum((const uint8_t *)r->item.name, strlen(r->item.name));
+    r->item.id = FACTORY_COUNT + (int)((sum ^ key) & 0x3fffffff);
+    render_preview(&r->item, p);
     return true;
 }
 
@@ -139,8 +172,8 @@ static void scan(void) {
         if (strcmp(name, clean) || find_saved(name) >= 0) continue;
         riff_path(path, name);
         Riff r = {0};
-        if (!storage_read_newest(path, read_one, &r)) continue;
         strcpy(r.item.name, name);
+        if (!storage_read_newest(path, read_one, &r)) continue;
         s_saved[s_count++] = r.item;
     }
     closedir(dir);
@@ -158,24 +191,44 @@ static Entry s_page_items[RIFF_PAGE];
 static Riff s_draft;
 static int s_source, s_slot;
 static SeqPattern s_snapshot;
+static int s_snapshot_id[PARTS + 1];
 static int kind_for(int track) { return track == PARTS ? GROOVE_DRUMS : s_kind[track]; }
 int riffs_track(void) { return s_saving ? s_source : s_track; }
 
-void riffs_status(char *title, size_t size, const char **hint) {
-    const int track = s_saving ? s_source : s_track;
-    const int kind = s_saving ? s_draft.item.kind : kind_for(track);
-    const char slot = 'A' + (s_saving ? s_slot : g_app.seq.slot);
-    if (track == PARTS)
-        snprintf(title, size, "PATTERN %c   /   DRUMS   /   %s", slot, g_app.kit.edited ? "CUSTOM KIT" : drum_kit_name(g_app.kit.kit));
-    else
-        snprintf(title, size, "PATTERN %c   /   PART %d   /   %s", slot, track + 1,
-                 !s_saving && s_mine && s_all_parts ? "ALL MELODIES" : groove_kind_name(kind));
-    if (s_genres) *hint = s_saving ? "Choose a tag for this riff" : "Pick a genre or browse all genres";
-    else if (s_saving) *hint = "Only this track is saved. Your song stays as it is.";
-    else if (s_mine) *hint = "Tap a saved riff to load it with your current sound";
-    else if (track == PARTS && g_app.kit.edited) *hint = "Tap a beat to change the hits. Your custom kit stays.";
-    else if (track == PARTS) *hint = "Tap a beat to change just the drums. + KIT changes the kit.";
-    else *hint = "Tap a riff to change this part. + SOUND changes its sound.";
+RiffTrack riffs_info(int track) {
+    const SeqPattern *p = s_saving ? &s_snapshot : &g_app.pattern;
+    const int id = s_saving ? s_snapshot_id[track] : groove_here(track);
+    const bool drums = track == PARTS;
+    static const int colours[] = {1, 3, 2, 0};
+    RiffTrack info = {.colour = colours[track], .sound = -1, .empty = true};
+    if (drums) {
+        info.instrument = g_app.kit.edited ? "CUSTOM KIT" : drum_kit_name(g_app.kit.kit);
+        for (int s = 0; s < seq_len(p); s++) if (p->drums[s]) info.empty = false;
+    } else {
+        info.sound = track == g_app.part ? g_app.sound : g_app.parts[track].sound;
+        info.instrument = info.sound == SOUND_CREW && g_app.crew[track].name[0] ?
+                          g_app.crew[track].name : sound_get(info.sound)->name;
+        for (int i = 0; i < p->count; i++)
+            if (p->notes[i].part == track && p->notes[i].step < seq_len(p)) info.empty = false;
+    }
+    info.name = info.empty ? "EMPTY" : drums ? "YOUR BEAT" : "YOUR NOTES";
+    if (id >= 0 && id < FACTORY_COUNT) info.name = groove_name(id / GROOVES, id % GROOVES);
+    if (id >= FACTORY_COUNT)
+        for (int i = 0; i < s_count; i++)
+            if (s_saved[i].id == id) { info.name = s_saved[i].name; break; }
+    return info;
+}
+
+int riffs_slot(void) { return s_saving ? s_slot : g_app.seq.slot; }
+
+const char *riffs_hint(void) {
+    const int track = riffs_track();
+    if (s_genres) return s_saving ? "Choose a tag for this riff" : "Pick a genre or browse all genres";
+    else if (s_saving) return "Only this track is saved. Your song stays as it is.";
+    else if (s_mine) return "Tap a saved riff to load it with your current sound";
+    else if (track == PARTS && g_app.kit.edited) return "Tap a beat to change the hits. Your custom kit stays.";
+    else if (track == PARTS) return g_app.groove_sounds ? "Load the beat and its suggested kit" : "Load the beat and keep your kit";
+    else return g_app.groove_sounds ? "Load the riff and its suggested instrument" : "Load the notes and keep your instrument";
 }
 
 static void refresh(int page) {
@@ -206,6 +259,7 @@ static void refresh(int page) {
             SeqPattern p;
             groove_make(g, i, &p);
             e->bars = seq_bars(&p);
+            render_preview(e, &p);
         }
     }
 }
@@ -269,6 +323,7 @@ static void store_draft(void) {
     }
     if (index < 0) index = s_count++;
     s_saved[index] = *e;
+    groove_saved(s_slot, &s_snapshot, s_source, e->id);
     s_scanned = true;
     qsort(s_saved, s_count, sizeof(Entry), compare_entries);
     s_saving = false;
@@ -294,6 +349,7 @@ static bool pick(const Entry *e) {
     Riff r = {0};
     char path[STORAGE_PATH_MAX];
     riff_path(path, e->name);
+    strcpy(r.item.name, e->name);
     if (!storage_read_newest(path, read_one, &r) || r.item.kind != e->kind || r.item.id != e->id) {
         s_scanned = false;
         refresh(0);
@@ -345,6 +401,7 @@ RiffResult riffs_tap(int action) {
         s_saving = true;
         s_slot = seq_status().slot;
         seq_get_slot(s_slot, &s_snapshot);  // song mode can move on while naming it
+        for (int t = 0; t <= PARTS; t++) s_snapshot_id[t] = groove_at(s_slot, &s_snapshot, t);
         s_draft.item.genre = s_genre[s_mine];
         draft_source(s_track);
     } else if (action == RF_FACTORY || action == RF_MINE) {
@@ -372,105 +429,115 @@ RiffResult riffs_tap(int action) {
 }
 
 // One set of hit boxes and labels. Android scales these to its native sheet.
-static RiffCell *cell(RiffCell *c, int x, int y, int w, int h, int action, int colour, bool selected, const char *text) {
+static RiffCell *cell(RiffLayout *layout, int x, int y, int w, int h, int action, int colour, bool selected, const char *text) {
+    if (layout->count >= RIFF_CELLS) return NULL;
+    RiffCell *c = &layout->cells[layout->count++];
     *c = (RiffCell){.x=x, .y=y, .w=w, .h=h, .action=action, .colour=colour, .selected=selected};
     snprintf(c->label, sizeof(c->label), "%.47s", text);
     return c;
 }
 
-static RiffCell *tracks(RiffCell *c, int y, int track, int kind) {
+static void tracks(RiffLayout *layout, int y, int track, int kind) {
     static const char *const names[] = {"PART 1", "PART 2", "PART 3", "DRUMS"};
     for (int k = 0; k <= PARTS; k++) {
         const int t = (k + PARTS) % (PARTS + 1);
-        cell(c++, 4 + k * 79, y, 74, 22, RF_TRACK + t, t == PARTS ? 0 : t * 2 + 1, track == t, names[t]);
+        const RiffTrack info = riffs_info(t);
+        RiffCell *b = cell(layout, 4 + k * 79, y, 74, 31, RF_TRACK + t, info.colour, track == t, names[t]);
+        if (b) snprintf(b->detail, sizeof(b->detail), "%.39s", info.instrument);
     }
-    if (track == PARTS)
-        cell(c++, 4, y + 27, 311, 19, RF_LABEL, -1, false, s_saving ? "DRUMS ONLY" : "BEATS LOAD INTO DRUMS ONLY");
-    else if (s_mine && !s_saving) {
-        cell(c++, 4, y + 27, 74, 19, RF_KIND, 4, s_all_parts, "ALL");
-        for (int k = 1; k < GROOVE_KINDS; k++)
-            cell(c++, 4 + k * 79, y + 27, 74, 19, RF_KIND + k, k, !s_all_parts && k == kind, groove_kind_name(k));
-    } else
-        for (int k = 1; k < GROOVE_KINDS; k++)
-            cell(c++, 4 + (k - 1) * 105, y + 27, 101, 19, RF_KIND + k, k, k == kind, groove_kind_name(k));
-    return c;
+    if (track == PARTS) {
+        cell(layout, 4, y + 36, 311, 19, RF_LABEL, -1, false, s_saving ? "DRUM HITS ONLY" : "BEATS   /   DRUMS ONLY");
+    } else {
+        const bool all = s_mine && !s_saving;
+        const int w = all ? 68 : 91;
+        cell(layout, 4, y + 36, 37, 19, RF_LABEL, -1, false, "TYPE");
+        for (int k = all ? 0 : 1; k < GROOVE_KINDS; k++) {
+            const int x = 44 + (all ? k : k - 1) * w;
+            const bool active = all && s_all_parts ? k == 0 : k == kind;
+            cell(layout, x, y + 36, w - 2, 19, RF_KIND + k, 4, active, k ? groove_kind_name(k) : "ALL");
+        }
+    }
 }
 
-int riffs_layout(RiffCell *cells, bool close_button) {
-    RiffCell *c = cells;
+void riffs_layout(RiffLayout *layout, bool close_button) {
+    layout->count = 0;
     const int genre = s_saving ? s_draft.item.genre : s_genre[s_mine];
     const char *tag = genre < 0 ? (s_saving ? "NO GENRE" : "ALL GENRES") : groove_genre_name(genre);
     char buf[48];
-    if (close_button) cell(c++, 269, 2, 46, 21, RF_CLOSE, 0, false, "DONE");
+    if (close_button) cell(layout, 269, 2, 46, 21, RF_CLOSE, 0, false, "DONE");
     const int edge = close_button ? 264 : 315;
     if (s_genres || s_saving) {
-        cell(c++, 4, 2, 62, 21, RF_BACK, 2, false, "< BACK");
+        cell(layout, 4, 2, 62, 21, RF_BACK, 2, false, "< BACK");
         snprintf(buf, sizeof(buf), "SAVE RIFF FROM %c", 'A' + s_slot);
-        cell(c++, 69, 2, edge - 69, 21, RF_LABEL, -1, false, s_genres ? "CHOOSE GENRE" : buf);
+        cell(layout, 69, 2, edge - 69, 21, RF_LABEL, -1, false, s_genres ? "CHOOSE GENRE" : buf);
     }
     if (s_genres) {
-        cell(c++, 4, 32, 311, 28, RF_ALL, 1, genre < 0, s_saving ? "NO GENRE" : "ALL GENRES");
+        cell(layout, 4, 32, 311, 28, RF_ALL, 1, genre < 0, s_saving ? "NO GENRE" : "ALL GENRES");
         for (int g = 0; g < GROOVE_GENRES; g++)
-            cell(c++, 4 + (g % 3) * 105, 67 + g / 3 * 37, 101, 31, RF_GENRE + g, g, g == genre, groove_genre_name(g));
+            cell(layout, 4 + (g % 3) * 105, 67 + g / 3 * 37, 101, 31, RF_GENRE + g, g, g == genre, groove_genre_name(g));
     } else if (s_replace) {
-        cell(c++, 4, 46, 311, 24, RF_LABEL, -1, false, "REPLACE THIS SAVED RIFF?");
-        cell(c++, 4, 75, 311, 28, RF_LABEL, -1, false, s_draft.item.name);
-        cell(c++, 4, 136, 152, 36, RF_BACK, 2, false, "CANCEL");
-        cell(c++, 162, 136, 153, 36, RF_REPLACE, 0, false, "REPLACE");
+        cell(layout, 4, 46, 311, 24, RF_LABEL, -1, false, "REPLACE THIS SAVED RIFF?");
+        cell(layout, 4, 75, 311, 28, RF_LABEL, -1, false, s_draft.item.name);
+        cell(layout, 4, 136, 152, 36, RF_BACK, 2, false, "CANCEL");
+        cell(layout, 162, 136, 153, 36, RF_REPLACE, 0, false, "REPLACE");
     } else if (s_saving) {
-        cell(c++, 4, 30, 311, 20, RF_LABEL, -1, false, "CHOOSE ONE TRACK AND CATEGORY");
-        c = tracks(c, 55, s_source, s_draft.item.kind);
+        cell(layout, 4, 30, 311, 20, RF_LABEL, -1, false, "CHOOSE ONE TRACK AND CATEGORY");
+        tracks(layout, 51, s_source, s_draft.item.kind);
         snprintf(buf, sizeof(buf), "GENRE   %s   >", tag);
-        cell(c++, 4, 109, 311, 27, RF_GENRES, 4, false, buf);
+        cell(layout, 4, 113, 311, 25, RF_GENRES, 4, false, buf);
         const int bars = seq_bars(&s_snapshot);
         snprintf(buf, sizeof(buf), "%d BAR%s   /   %s", bars, bars == 1 ? "" : "S", s_source == PARTS ? "HITS AND ACCENTS" : "NOTES ONLY");
-        cell(c++, 4, 143, 311, 21, RF_LABEL, -1, false, buf);
-        if (has_notes()) cell(c++, 4, 173, 311, 35, RF_NAME, 1, false, "NAME AND SAVE");
-        else cell(c++, 4, 173, 311, 35, RF_LABEL, -1, false, "EMPTY TRACK. PICK ANOTHER");
+        cell(layout, 4, 143, 311, 21, RF_LABEL, -1, false, buf);
+        if (has_notes()) cell(layout, 4, 173, 311, 35, RF_NAME, 1, false, "NAME AND SAVE");
+        else cell(layout, 4, 173, 311, 35, RF_LABEL, -1, false, "EMPTY TRACK. PICK ANOTHER");
     } else {
-        cell(c++, 4, 2, 88, 21, RF_FACTORY, 2, !s_mine, "PRESETS");
-        cell(c++, 97, 2, 89, 21, RF_MINE, 2, s_mine, "MY RIFFS");
-        cell(c++, 191, 2, edge - 191, 21, RF_SAVE, 1, false, "SAVE RIFF");
-        c = tracks(c, 30, s_track, kind_for(s_track));
-        cell(c++, 4, 82, 24, 21, RF_PREV_GENRE, 4, false, "<");
-        const int end = s_mine ? 287 : 147;
-        cell(c++, 33, 82, end - 38, 21, RF_GENRES, 4, false, tag);
-        cell(c++, end, 82, 24, 21, RF_NEXT_GENRE, 4, false, ">");
+        cell(layout, 4, 2, 88, 21, RF_FACTORY, 2, !s_mine, "PRESETS");
+        cell(layout, 97, 2, 89, 21, RF_MINE, 2, s_mine, "MY RIFFS");
+        cell(layout, 191, 2, edge - 191, 21, RF_SAVE, 1, false, "SAVE RIFF");
+        tracks(layout, 28, s_track, kind_for(s_track));
+        cell(layout, 4, 88, 19, 19, RF_PREV_GENRE, 4, false, "<");
+        const int end = s_mine ? 296 : 127;
+        cell(layout, 27, 88, end - 31, 19, RF_GENRES, 4, false, tag);
+        cell(layout, end, 88, 19, 19, RF_NEXT_GENRE, 4, false, ">");
         if (!s_mine) {
             if (genre >= 0) {
-                snprintf(buf, sizeof(buf), "%d BPM", groove_bpm(genre));
-                cell(c++, 176, 82, 62, 21, RF_TEMPO, 2, g_app.seq.bpm == groove_bpm(genre), buf);
-            } else cell(c++, 176, 82, 62, 21, RF_LABEL, -1, false, "TEMPO");
+                snprintf(buf, sizeof(buf), "SET %d BPM", groove_bpm(genre));
+                cell(layout, 151, 88, 81, 19, RF_TEMPO, 2, false, buf);
+            } else cell(layout, 151, 88, 81, 19, RF_LABEL, -1, false, "PICK GENRE");
             if (s_track == PARTS && g_app.kit.edited)
-                cell(c++, 243, 82, 72, 21, RF_LABEL, -1, false, "YOUR KIT");
-            else
-                cell(c++, 243, 82, 72, 21, RF_SOUND, 1, g_app.groove_sounds, s_track == PARTS ? "+ KIT" : "+ SOUND");
+                cell(layout, 237, 88, 78, 19, RF_LABEL, -1, false, "YOUR KIT");
+            else {
+                snprintf(buf, sizeof(buf), "%s %s", s_track == PARTS ? "KIT" : "SOUND", g_app.groove_sounds ? "ON" : "OFF");
+                cell(layout, 237, 88, 78, 19, RF_SOUND, 1, g_app.groove_sounds, buf);
+            }
         }
         const int id = groove_here(s_track);
         const int pages = (s_total + RIFF_PAGE - 1) / RIFF_PAGE;
         if (!s_total) {
-            cell(c++, 4, 117, 311, 24, RF_LABEL, -1, false, "NO SAVED RIFFS HERE");
-            cell(c++, 4, 147, 311, 23, RF_LABEL, -1, false, "TRY ANOTHER FILTER OR SAVE RIFF");
+            cell(layout, 4, 117, 311, 24, RF_LABEL, -1, false, "NO SAVED RIFFS HERE");
+            cell(layout, 4, 147, 311, 23, RF_LABEL, -1, false, "TRY ANOTHER FILTER OR SAVE RIFF");
         }
         for (int row = 0; row < RIFF_PAGE && s_page_items[row].name[0]; row++) {
             const Entry *e = &s_page_items[row];
-            RiffCell *box = cell(c++, 4 + (row % 2) * 158, 110 + row / 2 * 39, 153, 34, RF_PICK + row, e->kind, id == e->id, e->name);
+            RiffCell *box = cell(layout, 4 + (row % 2) * 158, 113 + row / 2 * 38, 153, 33, RF_PICK + row, e->kind, id == e->id, e->name);
+            if (!box) break;
+            box->preview = &e->preview;
             const char *what = e->genre < 0 ? groove_kind_name(e->kind) : groove_genre_name(e->genre);
-            if (s_mine && s_all_parts && s_track != PARTS && e->genre >= 0)
-                snprintf(box->detail, sizeof(box->detail), "%s / %s / %dB", groove_kind_name(e->kind), what, e->bars);
-            else snprintf(box->detail, sizeof(box->detail), "%s  /  %d BAR%s", what, e->bars, e->bars == 1 ? "" : "S");
+            if (s_mine && s_all_parts && s_track != PARTS)
+                snprintf(box->detail, sizeof(box->detail), "%s %dB", groove_kind_name(e->kind), e->bars);
+            else if (genre < 0) snprintf(box->detail, sizeof(box->detail), "%s %dB", what, e->bars);
+            else snprintf(box->detail, sizeof(box->detail), "%d BAR%s", e->bars, e->bars == 1 ? "" : "S");
         }
         if (pages > 1) {
-            if (s_page) cell(c++, 4, 189, 59, 21, RF_PREV, 2, false, "< PREV");
+            if (s_page) cell(layout, 4, 189, 59, 21, RF_PREV, 2, false, "< PREV");
             snprintf(buf, sizeof(buf), "%d / %d", s_page + 1, pages);
-            cell(c++, 66, 189, 81, 21, RF_LABEL, -1, false, buf);
-            if (s_page + 1 < pages) cell(c++, 150, 189, 61, 21, RF_NEXT, 2, false, "NEXT >");
+            cell(layout, 66, 189, 81, 21, RF_LABEL, -1, false, buf);
+            if (s_page + 1 < pages) cell(layout, 150, 189, 61, 21, RF_NEXT, 2, false, "NEXT >");
         } else {
             if (s_track == PARTS) snprintf(buf, sizeof(buf), "LOAD INTO %c   /   DRUMS", 'A' + g_app.seq.slot);
             else snprintf(buf, sizeof(buf), "LOAD INTO %c   /   PART %d", 'A' + g_app.seq.slot, s_track + 1);
-            cell(c++, 4, 189, 207, 21, RF_LABEL, -1, false, buf);
+            cell(layout, 4, 189, 207, 21, RF_LABEL, -1, false, buf);
         }
-        cell(c++, 218, 189, 97, 21, RF_UNDO, 0, false, "UNDO");
+        cell(layout, 218, 189, 97, 21, RF_UNDO, 0, false, "UNDO");
     }
-    return (int)(c - cells);
 }

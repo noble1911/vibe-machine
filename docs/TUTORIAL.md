@@ -286,11 +286,12 @@ The grid is one bar of 16 steps. From the top:
 
 | Sticker | Does |
 |---|---|
+| **RIFFS** | Open or close the [riff library](#ready-made-patterns) |
 | ▶ / ■ | Play / stop (same as START) |
 | ● | **Tap**: arm live recording (blinks when armed). **Hold**: open [QUANTIZE](#quantize), what your playing lands on |
 | − 112 + | Tempo, 40–240 BPM. Hold − or + to scroll |
 | ✕ | **Tap**: clear the current pattern (in the piano roll, only the current part's notes). **Hold**: **undo** the last pattern edit: a painted stroke, a piano-roll note, a live take, a bar-length change, a clear, a dice roll or a slot copy. Hold again to go further back (up to 8 edits); hold with **L** to redo |
-| Dice | **Tap**: roll a fresh groove into the current pattern. **Hold**: open the [riff library](#ready-made-patterns); hold again to close them |
+| Dice | Tap to roll a fresh groove into the current pattern. Hold to open or close **RIFFS**. |
 
 **3DS editing shortcuts**
 
@@ -453,17 +454,20 @@ edit it.
 
 ### Ready-made patterns
 
-On 3DS, **hold the dice** on SEQ for half a second to open **RIFFS**.
-On Android, tap **RIFFS** on PATTERN. Keep the sequencer playing to hear
-each change in the song.
+Tap **RIFFS** on SEQ (3DS) or PATTERN (Android). On 3DS, holding the dice
+still works. Keep the sequencer playing to hear each change in the song.
+The 3DS top screen highlights the track you're changing and lists each
+instrument and riff. On Android, the same details appear on the track buttons.
 
 1. Choose a destination. **DRUMS** shows beats and replaces only the drum
    grid. **PART 1**, **PART 2** and **PART 3** each take a melody or chords.
-   Choose **BASS**, **KEYS** or **SYNTH** for any of those three parts.
+   Use **TYPE** to browse **BASS**, **KEYS** or **SYNTH** for any of those
+   three parts. Changing the filter keeps your destination selected.
 2. Tap the genre name to pick a style, or use the arrows to step through
    styles. **ALL GENRES** lets you page through a category. **PRESETS**
    has 192 riffs across 12 styles, with four choices per category.
-3. Tap a riff to load it into the indicated track in the current pattern.
+3. Compare the notes or drum hits shown on each card. Tap a riff to load it
+   into the indicated track in the current pattern.
    Try **UK GARAGE** with **SIDE STREET** on drums, **ELASTIC** on part 1,
    **VELVET** on part 2 and **CUT GLASS** on part 3.
 4. Tap **UNDO** to restore the previous notes or hits. On 3DS, **DONE**
@@ -474,14 +478,19 @@ The styles are **HOUSE, TECHNO, GRIME, UK GARAGE, BREAKBEAT, DRUM+BASS,
 HIP HOP, TRAP+DRILL, DISCO+FUNK, REGGAE+LATIN, SYNTHWAVE** and **CHILL**.
 
 Presets follow the key and scale on SOUND. To change existing notes after a
-key change, pick the preset again. Tap a genre's **BPM** button to take its
-tempo and swing. Turning on **+ SOUND** or **+ KIT** also loads the suggested
-sound or kit when you pick a preset. A custom kit stays in place. Undo
+key change, pick the preset again. Tap **SET 132 BPM** in UK Garage to take
+its tempo and swing. Each genre shows its own tempo. Tap **SOUND OFF** or
+**KIT OFF** to switch it to **ON** and load the suggested sound or kit
+with the next preset. **YOUR KIT** means your custom kit stays in place. Undo
 restores the pattern and leaves the sound, kit and tempo as they are.
 
 A shorter riff repeats to fit. A longer one extends the pattern and repeats
 the other tracks. If the result would exceed 128 notes, the pattern stays
 unchanged. After loading, edit the notes or hits as usual.
+
+Riff names follow Undo and Redo during the session. Songs store the music
+without the original riff names. After an edit or reopening a song, the
+overview shows **YOUR NOTES** or **YOUR BEAT** for tracks with music.
 
 #### Saving and loading your own riffs
 
@@ -1332,7 +1341,8 @@ play / stop and close for a moment. Back closes it too.
   into it. **1 BAR** goes to 2 and 4 bars. The arrows undo and redo, the die
   writes something new for this track and ✕ empties it (both can be undone).
   **RIFFS** opens the [riff library](#ready-made-patterns). Choose **DRUMS**
-  for beats or a numbered part for **BASS**, **KEYS** or **SYNTH**. Tap the
+  for beats or a numbered part for melodies. Each track shows its instrument
+  and current riff. Filter by **BASS**, **KEYS** or **SYNTH** and tap the
   genre to browse. **SAVE RIFF** stores a track for reuse in **MY RIFFS**.
   **GRID 1/16** is [QUANTIZE](#quantize): the grid that what you record and draw lands on, down
   to 1/32 and triplets, and a button to tidy what's there already.

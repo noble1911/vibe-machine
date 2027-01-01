@@ -517,6 +517,11 @@ static void paint_strip_cell(int column, int row) {
 
 static void press_button(SeqButton b) {
     switch (b) {
+        case SEQ_BTN_RIFFS:
+            g_app.groove_view = !g_app.groove_view;
+            if (g_app.groove_view) riffs_open(g_app.roll_view ? g_app.part : PARTS);
+            g_app.quant_view = g_app.arr_view = false;
+            break;
         case SEQ_BTN_PLAY: start_pressed(); break;
         case SEQ_BTN_REC: g_app.rec_hold = 0; break;  // on release (a hold is QUANTIZE)
         case SEQ_BTN_BPM_DOWN: seq_set_bpm(g_app.seq.bpm - 1); break;
@@ -1439,9 +1444,7 @@ static void handle_touch(u32 down, u32 held, u32 up) {
                 g_app.rec_hold = -1;  // done: the release does nothing
             }
             if (s_button == SEQ_BTN_DICE && g_app.dice_hold >= 0 && ++g_app.dice_hold >= SONG_SHEET_FRAMES) {
-                g_app.groove_view = !g_app.groove_view;
-                if (g_app.groove_view) riffs_open(g_app.roll_view ? g_app.part : PARTS);
-                g_app.quant_view = false;
+                press_button(SEQ_BTN_RIFFS);
                 g_app.dice_hold = -1;  // done: the release does nothing
             }
             if ((s_button == SEQ_BTN_BPM_DOWN || s_button == SEQ_BTN_BPM_UP) && s_button_frames > REPEAT_DELAY &&

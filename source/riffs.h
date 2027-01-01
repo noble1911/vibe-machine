@@ -6,8 +6,22 @@
 #include "songs.h"
 
 #define RIFF_PAGE 4
-#define RIFF_CELLS 24
+// Header, tracks, type filters, genre / tempo / sound, results and both page arrows.
+#define RIFF_CELLS (4 + (PARTS + 1) + (GROOVE_KINDS + 1) + 5 + RIFF_PAGE + 4)
 #define RIFF_ROOT STORAGE_DIR "/riffs"
+#define RIFF_COLUMNS 32
+#define RIFF_ROWS 7
+
+// Low pitch / kick at bit 0. Four-bar riffs combine adjacent steps.
+typedef struct {
+    uint8_t width, dots[RIFF_COLUMNS], held[RIFF_COLUMNS];
+} RiffPreview;
+
+typedef struct {
+    const char *instrument, *name;
+    int colour, sound;
+    bool empty;
+} RiffTrack;
 
 typedef enum {
     RF_LABEL, RF_CLOSE, RF_FACTORY, RF_MINE, RF_SAVE, RF_BACK, RF_NAME, RF_REPLACE,
@@ -19,14 +33,22 @@ typedef enum {
 typedef struct {
     int x, y, w, h, action, colour;  // -1 for a neutral card
     bool selected;
-    char label[48], detail[40];    // detail for riff cards only
+    char label[48], detail[40];
+    const RiffPreview *preview;
 } RiffCell;
+
+typedef struct {
+    RiffCell cells[RIFF_CELLS];
+    int count;
+} RiffLayout;
 
 // Open on the track being edited (PARTS = drums). Filters persist between visits.
 void riffs_open(int track);
-int riffs_layout(RiffCell *cells, bool close_button);
+void riffs_layout(RiffLayout *layout, bool close_button);
 typedef enum { RIFF_STAY, RIFF_CLOSE, RIFF_KEYBOARD, RIFF_TRACK } RiffResult;
 RiffResult riffs_tap(int action);
 int riffs_track(void);
-void riffs_status(char *title, size_t size, const char **hint);
+RiffTrack riffs_info(int track);
+int riffs_slot(void);
+const char *riffs_hint(void);
 void riffs_named(const char *name);

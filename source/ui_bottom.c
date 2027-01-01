@@ -675,6 +675,11 @@ static void draw_die(float x, float y, float w, uint32_t face) {
 
 static void draw_transport(const AppState *app) {
     const Theme *t = ui_theme();
+    const int offset = app->groove_view ? 2 : 0;
+    const uint32_t riff = colourful(t, 1);
+    sticker(SEQ_RIFF_X, TAB_Y, SEQ_RIFF_W, TAB_H, riff, app->groove_view, NULL);
+    ui_text(SEQ_RIFF_X + SEQ_RIFF_W / 2.0f + offset, TAB_Y + 2 + offset, 0.36f,
+            rgba(ink_on(t, riff), 0xFF), C2D_AlignCenter, "RIFFS");
     const SeqStatus *st = &app->seq;
     const u32 ink = rgba(t->ink, 0xFF);
 
@@ -1049,30 +1054,60 @@ static void draw_arr(const AppState *app) {
 }
 
 // The library of ready-made patterns.
+// The same cached dots are drawn on the 3DS and in the native phone sheet.
+void ui_riff_preview(const RiffPreview *m, float x, float y, float w, float h, uint32_t colour) {
+    const Theme *t = ui_theme();
+    const uint32_t base = rgb_luma(t->ink) < 0.3f ? t->ink : 0x171334;
+    const uint32_t bright = rgb_luma(colour) < 0.45f ? rgb_lerp(colour, 0xFFFFFF, 0.42f) : colour;
+    const float dx = w / m->width, dy = h / RIFF_ROWS;
+    sh_rect(x, y, w, h, rgba(base, 0xFF));
+    for (int s = 0; s < m->width; s++) {
+        const float x0 = x + roundf(dx * s), x1 = x + roundf(dx * (s + 1));
+        if (s % 4 == 0) sh_rect(x0, y, 1, h, rgba(0xFFFFFF, s % 16 == 0 ? 0x55 : 0x25));
+        for (int k = 0; k < RIFF_ROWS; k++) {
+            if (!(m->dots[s] & (1 << k))) continue;
+            const float y0 = y + roundf(dy * (RIFF_ROWS - 1 - k));
+            const bool sustain = s + 1 < m->width && (m->held[s + 1] & (1 << k));
+            sh_rect(x0, y0, fmaxf(1, x1 - x0 - (sustain ? 0 : 1)), fmaxf(1, floorf(dy)), rgba(bright, 0xFF));
+        }
+    }
+}
+
 static void draw_grooves(void) {
     const Theme *t = ui_theme();
-    sh_rect(0, RIFF_Y, BOTTOM_W, BOTTOM_H - RIFF_Y, rgba(t->bg_a, 0xCC));
-    RiffCell cells[RIFF_CELLS];
-    const int count = riffs_layout(cells, true);
-    for (int i = 0; i < count; i++) {
-        const RiffCell *b = &cells[i];
-        const float o = b->selected ? 2 : 0, x = b->x + o, y = RIFF_Y + b->y + o;
+    sh_rect(0, RIFF_Y, BOTTOM_W, BOTTOM_H - RIFF_Y, rgba(t->bg_a, 0xE0));
+    RiffLayout layout;
+    riffs_layout(&layout, true);
+    for (int i = 0; i < layout.count; i++) {
+        const RiffCell *b = &layout.cells[i];
         const bool label = b->action == RF_LABEL;
+        const bool filter = b->action >= RF_KIND && b->action < RF_PICK;
         const bool accent = b->selected || b->action == RF_NAME || b->action == RF_SAVE ||
                             b->action == RF_REPLACE || b->action == RF_CLOSE || b->action == RF_BACK;
-        const uint32_t face = accent ? colourful(t, b->colour) : t->card;
+        const uint32_t hue = label ? t->on_bg : colourful(t, b->colour);
+        const uint32_t face = accent ? hue : t->card;
         const uint32_t ink = label ? t->on_bg : ink_on(t, face);
+        const float o = b->selected && !filter ? 2 : 0, x = b->x + o, y = RIFF_Y + b->y + o;
+        const float cx = x + b->w / 2.0f, cy = y + b->h / 2.0f;
+        if (filter) {
+            // A flat strip for category filters, raised stickers for destinations.
+            sh_rect(x, y, b->w, b->h, rgba(b->selected ? hue : t->on_bg, b->selected ? 0xFF : 0x16));
+            if (b->selected) sh_rect(x, y + b->h - 2, b->w, 2, rgba(ink, 0xFF));
+            ui_fit_label(cx, cy - 1, b->w - 4, 0.38f, rgba(b->selected ? ink : t->on_bg, 0xFF), C2D_AlignCenter, b->label);
+            continue;
+        }
         if (!label) sticker(b->x, RIFF_Y + b->y, b->w, b->h, face, b->selected, NULL);
-        if (b->detail[0]) {
-            Motif m = {.x = x + 12, .y = y + 17, .size = 6, .kind = kKeyMotif[b->colour],
-                       .rgb = b->selected ? ink : colourful(t, b->colour)};
-            m.angle = b->selected ? s_frame * 0.08f : -1.5708f;
-            motif_draw(&m, 0, 1.0f, 0xFF, t->ink, 0);
-            ui_text(x + 24, y + 1, 0.42f, rgba(ink, 0xFF), 0, "%s", b->label);
-            ui_text(x + 24, y + 17, 0.33f, rgba(ink, 0xC0), 0, "%s", b->detail);
+        if (b->preview) {
+            const float meta = fminf(67, 5 + strlen(b->detail) * 5.3f);
+            ui_fit_label(x + 5, y + 8, b->w - 12 - meta, 0.4f, rgba(ink, 0xFF), 0, b->label);
+            ui_fit_label(x + b->w - 5, y + 8, meta, 0.32f, rgba(ink, 0xD8), C2D_AlignRight, b->detail);
+            ui_riff_preview(b->preview, x + 4, y + 16, b->w - 8, 14, hue);
+        } else if (b->detail[0]) {
+            if (!b->selected) sh_rect(x + 3, y + 3, 3, b->h - 6, rgba(hue, 0xFF));
+            ui_fit_label(cx + 1, y + 8, b->w - 12, 0.4f, rgba(ink, 0xFF), C2D_AlignCenter, b->label);
+            ui_fit_label(cx + 1, y + 22, b->w - 12, 0.35f, rgba(ink, 0xE8), C2D_AlignCenter, b->detail);
         } else {
-            const float scale = label ? 0.39f : 0.42f;
-            ui_text(x + b->w / 2.0f, y + (b->h - 30 * scale) / 2, scale, rgba(ink, 0xFF), C2D_AlignCenter, "%s", b->label);
+            ui_fit_label(cx, cy, b->w - 6, label ? 0.37f : 0.41f, rgba(ink, 0xFF), C2D_AlignCenter, b->label);
         }
     }
 }

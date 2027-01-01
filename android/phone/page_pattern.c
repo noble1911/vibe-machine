@@ -11,6 +11,7 @@
 #include "phone.h"
 #include "shapes.h"
 #include "ui.h"
+#include "ui_bottom.h"
 
 #define GAP 6.0f
 #define LANES (DRUM_LANES + 1)  // and the accents
@@ -271,7 +272,7 @@ static void song_button(R r) {
 // ------------------------------------------------------------- riffs
 
 static void groove_sheet(R r);
-static void riff_show(void) { sheet_open(groove_sheet, 620, 480, "RIFFS"); }
+static void riff_show(void) { sheet_open(groove_sheet, 640, 540, "RIFFS"); }
 
 static void riff_named(const char *name) {
     riffs_named(name);
@@ -280,26 +281,45 @@ static void riff_named(const char *name) {
 
 static void groove_sheet(R r) {
     const Theme *t = ui_theme();
-    RiffCell cells[RIFF_CELLS];
-    const int count = riffs_layout(cells, false);
+    RiffLayout layout;
+    riffs_layout(&layout, false);
     const float sx = r.w / 320, sy = r.h / 216;
     int action = RF_LABEL;
-    for (int i = 0; i < count; i++) {
-        const RiffCell *b = &cells[i];
+    for (int i = 0; i < layout.count; i++) {
+        const RiffCell *b = &layout.cells[i];
         const R box = {r.x + sx * b->x, r.y + sy * b->y, sx * b->w, sy * b->h};
         const float cx = box.x + box.w / 2, cy = box.y + box.h / 2;
         if (b->action == RF_LABEL) {
-            text(cx, cy, 14, opaque(t->on_bg), CENTER, box.w, b->label);
+            text(cx, cy, 14, opaque(t->on_bg), CENTER, box.w - 3, b->label);
             continue;
         }
         const uint32_t colour = hue(b->colour);
+        const bool filter = b->action >= RF_KIND && b->action < RF_PICK;
         const bool accent = b->action == RF_NAME || b->action == RF_SAVE || b->action == RF_REPLACE || b->action == RF_BACK;
         const int on = b->selected ? ON : accent ? ACT : OFF;
+        if (filter) {
+            const uint32_t face = b->selected ? colour : rgb_lerp(t->bg_a, t->on_bg, 0.12f);
+            if (button(ID(i), box, face, ACT, b->label)) action = b->action;
+            if (b->selected) sh_rect(box.x + 3, box.y + box.h - 7, box.w - 10, 3, opaque(ink_on(t, face)));
+            continue;
+        }
         if (button(ID(i), box, colour, on, b->detail[0] ? "" : b->label)) action = b->action;
-        if (b->detail[0]) {
-            const u32 ink = opaque(ink_on(t, on ? colour : t->card));
-            text(cx, cy - box.h * 0.15f, fminf(17, box.h * 0.32f), ink, CENTER, box.w - 14, b->label);
-            text(cx, cy + box.h * 0.17f, fminf(13, box.h * 0.24f), ink, CENTER, box.w - 14, b->detail);
+        const u32 ink = opaque(ink_on(t, on ? colour : t->card));
+        const float shift = b->selected ? 1 : -2;
+        if (b->preview) {
+            const float left = box.x + 8 + shift, width = box.w - 16;
+            const float meta = fminf(width * 0.46f, strlen(b->detail) * 7.5f);
+            const float ty = box.y + box.h * 0.27f + shift;
+            text(left, ty, fminf(16, box.h * 0.34f), ink, LEFT, width - meta - 4, b->label);
+            text(left + width, ty, fminf(12, box.h * 0.26f), ink, RIGHT, meta, b->detail);
+            ui_riff_preview(b->preview, left, box.y + box.h * 0.52f + shift, width, box.h * 0.37f, colour);
+        } else if (b->detail[0]) {
+            // On a phone the destination card also serves as the track summary.
+            const RiffTrack track = riffs_info(b->action - RF_TRACK);
+            const float h = box.h - 5, centre = cy + shift;
+            text(cx + shift, centre - h * 0.31f, fminf(14, h * 0.27f), ink, CENTER, box.w - 13, b->label);
+            text(cx + shift, centre, fminf(13, h * 0.25f), ink, CENTER, box.w - 13, b->detail);
+            text(cx + shift, centre + h * 0.31f, fminf(12, h * 0.24f), ink, CENTER, box.w - 14, track.name);
         }
     }
     if (action == RF_LABEL) return;

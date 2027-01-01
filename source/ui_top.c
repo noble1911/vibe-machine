@@ -24,6 +24,7 @@
 #include "sounds.h"
 #include "studio.h"
 #include "ui.h"
+#include "ui_bottom.h"
 #include "ui_style.h"
 #ifdef VM_PERF2
 #include "perf_ui.h"
@@ -359,11 +360,10 @@ static void draw_title(void) {
 }
 
 // Transport sticker plus 16 step stickers; the playing step jumps up.
-static void draw_steps(const AppState *app) {
+static void draw_steps(const AppState *app, float y) {
     const Theme *t = ui_theme();
     const SeqStatus *st = &app->seq;
     const u32 ink = rgba(t->ink, 0xFF);
-    const float y = 165;
 
     uint32_t face = st->playing ? t->pal[3] : t->card;
     sh_card(6, y - 1, 40, 16, rgba(face, 0xFF), ink, 2);
@@ -458,11 +458,60 @@ static void draw_cards(const AppState *app) {
     }
 }
 
+// Keep the whole pattern in view while the stylus browses one track.
+static void draw_riff_tracks(const AppState *app) {
+    const Theme *t = ui_theme();
+    const u32 ink = rgba(t->ink, 0xFF);
+    const int target = riffs_track();
+    const int badges = !!app->mixdown + !!app->tape_armed + !!app->seq.recording;
+    const int y = badges > 0 ? 38 + 20 * badges : 53;
+    const int rh = (181 - y - 19) / 4;
+    const int h = 19 + 4 * rh;
+    sh_card(7, y, 385, h, rgba(t->card, 0xFF), ink, 3);
+    sh_rect(8, y + 1, 383, 17, ink);
+    const u32 head = rgba(ink_on(t, t->ink), 0xFF);
+    ui_text(15, y + 1, 0.39f, head, 0, "PATTERN %c", 'A' + riffs_slot());
+    ui_text(109, y + 1, 0.39f, head, 0, "INSTRUMENT");
+    ui_text(235, y + 1, 0.39f, head, 0, "RIFF");
+    ui_text(385, y + 1, 0.34f, head, C2D_AlignRight, "%s %s", music_root_name(music_root()), music_scale_name(music_scale()));
+    for (int k = 0; k <= PARTS; k++) {
+        const int track = k ? k - 1 : PARTS;
+        const bool drums = track == PARTS, on = target == track;
+        const RiffTrack info = riffs_info(track);
+        const uint32_t hue = colourful(t, info.colour);
+        const uint32_t bg = on ? hue : (k & 1) ? rgb_lerp(t->card, t->ink, 0.07f) : t->card;
+        const uint32_t fg = ink_on(t, bg);
+        const float top = y + 18 + k * rh, cy = top + rh / 2.0f;
+        sh_rect(9, top, 381, rh, rgba(bg, 0xFF));
+        if (on) sh_tri(17, cy, 4, 0, rgba(fg, 0xFF));
+        const bool playing = app->seq.playing && !((app->seq.muted >> track) & 1);
+        const int step = app->seq.step;
+        int pitch;
+        const bool hit = playing && step >= 0 && step < seq_len(&app->pattern) &&
+                         (drums ? app->pattern.drums[step] != 0 : seq_notes_at(&app->pattern, track, step, &pitch, 1) > 0);
+        const float bounce = hit && !app->opt.calm ? 1.0f : 0.0f;
+        const float size = fminf(9.5f, rh * 0.37f);
+        Motif m = {.kind = drums ? MO_TRI : sound_get(info.sound)->motif, .x = 35, .y = cy - 1 - bounce,
+                   .size = size + bounce, .angle = -1.5708f + (app->opt.calm ? 0 : 0.15f * sinf(s_frame * 0.055f + k)),
+                   .rgb = on ? t->card : hue, .seed = 31u * (k + 1)};
+        motif_draw(&m, 0, 1, 0xFF, t->ink, 1.5f);
+        sh_eyes(m.x, m.y, size * 0.25f, on ? 0.7f : 0, -bounce * 0.4f, !app->opt.calm && (s_frame + k * 38) % 190 < 5, ink);
+        ui_text(50, cy - 7, 0.43f, rgba(fg, 0xFF), 0, drums ? "DRUMS" : "PART %d", k);
+        sh_rect(101, top + 4, 1, rh - 8, rgba(fg, 0x30));
+        sh_rect(227, top + 4, 1, rh - 8, rgba(fg, 0x30));
+        ui_fit_label(109, cy, 112, 0.43f, rgba(fg, 0xFF), 0, info.instrument);
+        ui_fit_label(235, cy, 148, 0.45f, rgba(fg, info.empty ? 0x94 : 0xFF), 0, info.name);
+    }
+    sh_card(7, 215, 385, 19, rgba(t->card, 0xFF), ink, 2);
+    ui_fit_label(199, 224, 373, 0.4f, rgba(ink_on(t, t->card), 0xFF), C2D_AlignCenter, riffs_hint());
+}
+
 static void draw_hud(const AppState *app, const AudioStats *stats) {
     const Theme *t = ui_theme();
     draw_title();
     draw_song_name(app);
-    draw_steps(app);
+    const bool riffs = app->page == PAGE_SEQ && app->groove_view && g_studio.page == ST_CLOSED;
+    draw_steps(app, riffs ? 194 : 165);
     {   // Recording is armed: say so on every page, under the CPU meter.
         float by = app->mixdown ? 56 : 36;  // under the mixdown card, if there is one
         const bool blink = (s_frame / 15) & 1;
@@ -516,6 +565,11 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
     if (stats->late) ui_text(392, 22, 0.36f, rgba(t->on_bg, 0xFF), C2D_AlignRight, "gaps %lu",
                              (unsigned long)stats->late);
 
+    if (riffs && !app->busy && !app->mic_rec) {
+        draw_riff_tracks(app);
+        return;
+    }
+
     // Patch card.
     const float wx = 8, wy = 186, ww = TOP_W - 16, wh = 48;
     sh_card(wx, wy, ww, wh, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 3);
@@ -534,14 +588,7 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
     }
     const Sound *snd = sound_get(app->sound);
     const uint32_t bar = ink_on(t, t->pal[0]), text = ink_on(t, t->card);
-    const bool riffs = app->page == PAGE_SEQ && app->groove_view && g_studio.page == ST_CLOSED;
-    const char *riff_hint = NULL;
-    if (riffs) {
-        char title[56];
-        riffs_status(title, sizeof(title), &riff_hint);
-        ui_text(wx + 6, wy + 1, 0.4f, rgba(bar, 0xFF), 0, "RIFFS");
-        ui_text(wx + 8, wy + 15, 0.52f, rgba(text, 0xFF), 0, "%s", title);
-    } else if (app->sound == SOUND_CREW) {
+    if (app->sound == SOUND_CREW) {
         const Crew *crew = &app->crew[app->part];
         ui_text(wx + 6, wy + 1, 0.4f, rgba(bar, 0xFF), 0, "PART %d  MY SYNTHS", app->part + 1);
         ui_text(wx + 8, wy + 16, 0.53f, rgba(text, 0xFF), 0, "%s", crew->name);
@@ -559,8 +606,7 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
     char mapped[96];
 #endif
     const char *hint;
-    if (riff_hint) hint = riff_hint;
-    else if (g_studio.page == ST_GRAPH) hint = "Drag OUT to IN or B     Tap a creature to edit     Play with keys";
+    if (g_studio.page == ST_GRAPH) hint = "Drag OUT to IN or B     Tap a creature to edit     Play with keys";
     else if (g_studio.page == ST_LIST) hint = "Tap a synth to load it     Play with keys     EDIT to wire";
     else if (g_studio.page == ST_WIRES) hint = "Tap a wire, then adjust its amount or cut it     UNDO on the board";
 #ifdef __3DS__
@@ -587,7 +633,7 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
     ui_text(wx + 8, wy + 33, 0.36f, rgba(text, 0xB0), 0, "%s", hint);
     // The sound's mascot rides on the card and squishes on every note.
     Motif mascot = {0};
-    mascot.kind = riffs && riffs_track() == PARTS ? MO_TRI : snd->motif;
+    mascot.kind = snd->motif;
     mascot.x = wx + ww - 24;
     mascot.y = wy + 28;
     mascot.size = 11.0f * (1.0f + ui_bump() * 0.3f);
@@ -790,7 +836,7 @@ void ui_draw_top(const AppState *app, const AudioStats *stats, const int16_t *sc
     }
 #endif
     if (app->page == PAGE_HOME) ui_title(TOP_W / 2.0f + shift(eye, -0.5f), 22, 32, false);
-    else if (!app->stage || app->busy || app->mic_rec || app->mixdown || app->seq.recording ||
+    else if (!app->stage || (app->page == PAGE_SEQ && app->groove_view) || app->busy || app->mic_rec || app->mixdown || app->seq.recording ||
              app->tape_armed || g_studio.page != ST_CLOSED)
         draw_hud(app, stats);
     draw_cards(app);

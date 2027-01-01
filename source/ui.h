@@ -73,18 +73,20 @@ typedef enum {
 
 // SEQ page: transport stickers in the tab row, then the step grid
 // (one synth row above eight drum lanes).
-#define SEQ_PLAY_X 134
-#define SEQ_REC_X 162
-#define SEQ_BTN_W 26
-#define SEQ_BPM_DOWN_X 190
-#define SEQ_BPM_VALUE_X 206
-#define SEQ_BPM_VALUE_W 30
-#define SEQ_BPM_UP_X 238
+#define SEQ_RIFF_X 134
+#define SEQ_RIFF_W 35
+#define SEQ_PLAY_X 172
+#define SEQ_REC_X 194
+#define SEQ_BTN_W 19
+#define SEQ_BPM_DOWN_X 216
+#define SEQ_BPM_VALUE_X 232
+#define SEQ_BPM_VALUE_W 24
+#define SEQ_BPM_UP_X 258
 #define SEQ_BPM_BTN_W 14
-#define SEQ_CLEAR_X 256
-#define SEQ_CLEAR_W 28
-#define SEQ_DICE_X 288
-#define SEQ_DICE_W 28
+#define SEQ_CLEAR_X 275
+#define SEQ_CLEAR_W 19
+#define SEQ_DICE_X 297
+#define SEQ_DICE_W 19
 #define SEQ_GRID_X 22
 #define SEQ_CELL_W 18
 #define SEQ_SYNTH_Y 27
@@ -578,6 +580,7 @@ typedef enum {
     SEQ_BTN_BPM_UP,
     SEQ_BTN_CLEAR,
     SEQ_BTN_DICE,
+    SEQ_BTN_RIFFS,
 } SeqButton;
 
 void ui_init(void);

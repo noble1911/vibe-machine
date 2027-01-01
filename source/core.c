@@ -2788,9 +2788,17 @@ static void audition_tick(void) {
 // changed nothing gives its level back. Hold ✕ to undo, again and again;
 // hold L too to redo.
 #define UNDO_LEVELS 8
+// Remember the source of a track only while its note or drum data matches.
+// Undo and pattern copies carry these labels along with their notes.
+typedef struct {
+    int id;
+    uint32_t sum;
+} GrooveMark;
+static GrooveMark s_groove[SEQ_SLOTS][PARTS + 1];
 typedef struct {
     int slot;
     SeqPattern p;
+    GrooveMark marks[PARTS + 1];
 } UndoLevel;
 static UndoLevel s_undo[UNDO_LEVELS], s_redo[UNDO_LEVELS];  // [n - 1] is the newest
 static int s_undo_n, s_redo_n;
@@ -2820,6 +2828,7 @@ static void push_level(UndoLevel *stack, int *n, int slot) {
     }
     stack[*n].slot = slot;
     seq_get_slot(slot, &stack[*n].p);
+    memcpy(stack[*n].marks, s_groove[slot], sizeof(stack[*n].marks));
     (*n)++;
 }
 
@@ -2830,6 +2839,7 @@ static int undo_save(int slot) {
 }
 
 static void undo_forget(void) {
+    memset(s_groove, 0, sizeof(s_groove));
     s_undo_n = s_redo_n = 0;
     s_touch_level = -1;
 }
@@ -2875,6 +2885,7 @@ void undo_step(bool redo) {
     const UndoLevel *u = &from[--*nf];
     push_level(to, nt, u->slot);  // as it is now, to go back to
     seq_put_slot(u->slot, &u->p);
+    memcpy(s_groove[u->slot], u->marks, sizeof(u->marks));
     char msg[sizeof(g_app.notice)];
     if (redo)
         snprintf(msg, sizeof(msg), "REDONE: PATTERN %c", 'A' + u->slot);
@@ -3150,13 +3161,6 @@ void dice_track(int track) {
     seq_set_pattern(&p);
 }
 
-// The ready-made pattern each part of each slot was given, and what it looked
-// like then: any change to it, and it isn't that one any more.
-static struct {
-    int id;
-    uint32_t sum;
-} s_groove[SEQ_SLOTS][PARTS + 1];
-
 static uint32_t sum_add(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 static uint32_t part_sum(const SeqPattern *p, int target) {
     const int len = seq_len(p);
@@ -3173,10 +3177,17 @@ static uint32_t part_sum(const SeqPattern *p, int target) {
     }
     return all ? sum_add(h, all) : 0;
 }
-int groove_here(int target) {
-    const int slot = g_app.seq.slot;
+int groove_at(int slot, const SeqPattern *p, int target) {
     if (target < 0 || target > PARTS || !s_groove[slot][target].sum) return -1;
-    return part_sum(&g_app.pattern, target) == s_groove[slot][target].sum ? s_groove[slot][target].id : -1;
+    return part_sum(p, target) == s_groove[slot][target].sum ? s_groove[slot][target].id : -1;
+}
+int groove_here(int target) { return groove_at(g_app.seq.slot, &g_app.pattern, target); }
+
+void groove_saved(int slot, const SeqPattern *snapshot, int track, int id) {
+    SeqPattern current;
+    seq_get_slot(slot, &current);
+    const uint32_t sum = part_sum(snapshot, track);
+    if (sum == part_sum(&current, track)) s_groove[slot][track] = (GrooveMark){id, sum};
 }
 
 // The pattern's length changes: what repeats into the new bars is still that one.
@@ -3321,9 +3332,11 @@ void pattern_length_next(void) {
 }
 
 void pattern_copy_to(int slot) {
+    const int from = seq_status().slot;
     undo_save(slot);
     undo_commit();
     seq_copy_to_slot(slot);  // a variation, ready to edit
+    if (from != slot) memcpy(s_groove[slot], s_groove[from], sizeof(s_groove[slot]));
     ui_key_struck(slot, PLAY_CHORD);
 }
 

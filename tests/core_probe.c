@@ -290,14 +290,71 @@ static void viewport_checks(void) {
 }
 
 static bool riff_button(int action, const char *label) {
-    RiffCell buttons[RIFF_CELLS];
-    const int count = riffs_layout(buttons, true);
-    for (int i = 0; i < count; i++)
-        if (buttons[i].action == action && (!label || !strcmp(buttons[i].label, label))) return true;
+    RiffLayout layout;
+    riffs_layout(&layout, true);
+    for (int i = 0; i < layout.count; i++)
+        if (layout.cells[i].action == action && (!label || !strcmp(layout.cells[i].label, label))) return true;
     return false;
 }
 
+// A middle page needs both arrows, plus Undo and (on 3DS) Done. Exercise
+// the actual layouts as well as the navigation, including the return trip.
+static bool riff_page_ok(int page, int kind, bool close_button) {
+    RiffLayout layout;
+    riffs_layout(&layout, close_button);
+    int picks = 0, tracks = 0, filters = 0;
+    bool prev = false, next = false, undo = false, done = false;
+    if (layout.count > RIFF_CELLS) return false;
+    for (int i = 0; i < layout.count; i++) {
+        const RiffCell *c = &layout.cells[i];
+        if (c->x < 0 || c->y < 0 || c->x + c->w > 320 || c->y + c->h > 216) return false;
+        prev |= c->action == RF_PREV;
+        next |= c->action == RF_NEXT;
+        undo |= c->action == RF_UNDO;
+        done |= c->action == RF_CLOSE;
+        if (c->action >= RF_TRACK && c->action < RF_KIND && c->detail[0]) tracks++;
+        if (c->action >= RF_KIND && c->action < RF_PICK) filters++;
+        if (c->action < RF_PICK) continue;
+        const int slot = c->action - RF_PICK;
+        if (slot >= RIFF_PAGE || strcmp(c->label, groove_name(page, kind * GROOVES_PER_KIND + slot))) return false;
+        const RiffPreview *m = c->preview;
+        if (!m || (m->width != 16 && m->width != RIFF_COLUMNS)) return false;
+        int dots = 0;
+        for (int s = 0; s < m->width; s++) {
+            dots |= m->dots[s];
+            if (m->held[s] & ~m->dots[s]) return false;
+            if (kind == GROOVE_DRUMS && m->held[s]) return false;
+        }
+        if (!dots || dots >= (1 << RIFF_ROWS)) return false;
+        picks |= 1 << slot;
+    }
+    return picks == (1 << RIFF_PAGE) - 1 && tracks == PARTS + 1 &&
+           filters == (kind == GROOVE_DRUMS ? 0 : GROOVE_KINDS - 1) &&
+           prev == (page > 0) && next == (page < GROOVE_GENRES - 1) && undo && done == close_button;
+}
+
+static void browser_checks(void) {
+    for (int k = 0; k < GROOVE_KINDS; k++) {
+        riffs_open(k == GROOVE_DRUMS ? PARTS : k - 1);
+        riffs_tap(RF_FACTORY);
+        riffs_tap(RF_GENRES);
+        riffs_tap(RF_ALL);
+        bool ok = true;
+        const int last = GROOVE_GENRES - 1;
+        for (int step = 0; step <= 2 * last; step++) {
+            const int page = step <= last ? step : 2 * last - step;
+            ok &= riff_page_ok(page, k, true);
+            ok &= riff_page_ok(page, k, false);
+            if (step < 2 * last) riffs_tap(step < last ? RF_NEXT : RF_PREV);
+        }
+        CHECK(ok, "All Genres, %s, both layouts and all previews forward and back", groove_kind_name(k));
+    }
+    riffs_tap(RF_GENRES);
+    riffs_tap(RF_GENRE);
+}
+
 static void riff_checks(void) {
+    browser_checks();
     // Walk the same actions as both screens. Give the source a hidden bar,
     // other parts, a slide and timing offsets to catch accidental copies.
     seq_set_song(false);
@@ -354,6 +411,8 @@ static void riff_checks(void) {
     riffs_tap(RF_TRACK + 2);
     riffs_tap(RF_KIND + GROOVE_BASS);
     CHECK(riffs_tap(RF_PICK) == RIFF_TRACK, "a saved bass can go to part three");
+    run(1);
+    CHECK(!strcmp(riffs_info(2).name, "LOW ROLL"), "saved riff name follows the destination part");
     SeqPattern p;
     seq_snapshot(&p);
     CHECK(p.count == 3 && p.notes[1].part == 2 && p.notes[1].pitch == 47 && p.notes[1].step == 2 &&
@@ -396,6 +455,17 @@ static void riff_checks(void) {
             sounds &= found;
         }
     CHECK(sounds, "all melodic riff sound names resolve to real instruments");
+    g_app.groove_sounds = false;
+    switch_part(0);
+    const int bass = GROOVE_BASS * GROOVES_PER_KIND;
+    groove_pick(3, bass + 3);
+    groove_pick(3, bass + 1);
+    undo_step(false);
+    run(1);
+    CHECK(!strcmp(riffs_info(0).name, "ELASTIC"), "undo restores the previous riff name");
+    undo_step(true);
+    run(1);
+    CHECK(!strcmp(riffs_info(0).name, groove_name(3, bass + 1)), "redo restores the replacement riff name");
 }
 
 int main(void) {
