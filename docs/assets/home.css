@@ -15,6 +15,19 @@ body.home { background: var(--card); overflow-x: clip; font-size: 1.06rem; trans
 .home section { padding: 0; }
 .home .topbar { border-bottom-color: var(--c1); }
 .home .topbar .wrap { height: 58px; }
+.home .topbar nav { align-items: center; }
+/* Size the standard Buy Me a Coffee button to the sticky bar. Keep the plain
+   link available if the script is blocked or JavaScript is turned off. */
+.coffee, .coffee .bmc-btn-container { display: flex; }
+.home .coffee a {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 42px; min-width: 0; padding: 0 12px; border: 0; border-radius: 10px;
+  background: #5f7fff; color: white; white-space: nowrap;
+}
+.home .coffee .bmc-btn { font-size: 24px; }
+.home .coffee .bmc-btn-text { width: auto; margin: 0; }
+.home .coffee .bmc-btn-container ~ .coffee-fallback { display: none; }
+.home .coffee a:is(:hover, :focus-visible) { outline: 2px solid var(--yellow); outline-offset: 2px; }
 .home h2 { font-size: clamp(1.9rem, 4vw, 3rem); line-height: 1.08; margin: 0 0 14px; }
 .home h3 { font-size: 1.3rem; margin: 0 0 6px; }
 .home [hidden] { display: none !important; }
@@ -245,8 +258,20 @@ html:not(.js) #themes { display: none; }
   html { scroll-behavior: auto; }
 }
 
+@media (max-width: 1099px) {
+  .home .topbar .wrap { gap: 8px; }
+  .home .topbar nav { gap: 2px; }
+  .home .topbar nav > a { padding-inline: 5px; font-size: .88rem; }
+}
 @media (max-width: 880px) {
   .home .topbar .opt { display: none; }
+}
+@media (max-width: 660px) {
+  .home .topbar .coffee a { width: 42px; padding: 0; }
+  /* Keep the link name for screen readers when just the cup fits. */
+  .coffee a span:last-child {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
 }
 @media (max-width: 440px) {
   .home .topbar .wrap { padding-inline: 12px; gap: 4px; }
