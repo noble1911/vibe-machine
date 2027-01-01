@@ -3,6 +3,7 @@
 // the top screen has the theme's scene and the big title (ui_top.c).
 
 #include <math.h>
+#include <string.h>
 
 #include "core.h"
 #include "controls.h"
@@ -55,11 +56,22 @@ static const struct {
 
 int ui_hit_home(int x, int y) {
     if (g_app.home == HOME_MENU) {
+#ifdef __3DS__
+        if (in_box(x, y, 160, 208, 147, 32)) return HOME_HIT_RELEASES;
+#else
+        if (in_box(x, y, 74, 208, 172, 32)) return HOME_HIT_RELEASES;
+#endif
         for (int i = HOME_HIT_CONTINUE; i < MENU_COUNT; i++)
             if (in_box(x, y, kMenu[i].x - 3, kMenu[i].y - 4, kMenu[i].w + 6, kMenu[i].h + 9)) return i;
         return HOME_HIT_NONE;
     }
     if (in_box(x, y, 0, 0, HOME_BACK_W + 10, HOME_BACK_H + 8)) return HOME_HIT_BACK;
+    if (g_app.home == HOME_ABOUT && in_box(x, y, 36, 73, 248, 29)) return HOME_HIT_RELEASES;
+    if (g_app.home == HOME_RELEASES) {
+        if (in_box(x, y, 4, 197, 152, 40)) return HOME_HIT_OLDER;
+        if (in_box(x, y, 162, 197, 152, 40)) return HOME_HIT_NEWER;
+        return HOME_HIT_NONE;
+    }
     if (g_app.home == HOME_OPTIONS) {
         const int i = (y - HOME_OPT_Y0 + 2) / HOME_OPT_PITCH;
         return y >= HOME_OPT_Y0 - 2 && i < OPTION_COUNT ? HOME_HIT_ROW + i : HOME_HIT_NONE;
@@ -102,10 +114,25 @@ static void draw_menu(const AppState *app) {
         hold_bar(app, i, x + 3, y + h - 5, w - 6, ink);
     }
 #ifdef __3DS__
-    ui_text(233, 216, 0.4f, rgba(ink_on(t, t->bg_b), 0xFF), C2D_AlignCenter, "%s", app_version());
+    const int vx = 163, vw = 139;
 #else
-    ui_text(BOTTOM_W / 2.0f, 212, 0.4f, rgba(ink_on(t, t->bg_b), 0xFF), C2D_AlignCenter, "%s", app_version());
+    const int vx = 78, vw = 164;
 #endif
+    const int badge = release_unread() ? 36 : 0;
+    const u32 ink = rgba(ink_on(t, t->card), 255);
+    sticker(vx, 211, vw, 24, t->card, false, 0);
+    if (badge) {
+        const uint32_t face = colourful(t, 2);
+        sh_card(vx + 3, 214, 33, 18, rgba(face, 255), rgba(t->ink, 255), 1);
+        ui_text(vx + 19, 215, 0.4f, rgba(ink_on(t, face), 255), C2D_AlignCenter, "NEW");
+    }
+    const char *label = app_version();
+    bool tagged = !strncmp(label, "VERSION ", 8);
+    if (tagged) label += 8;
+    float scale = fminf(.41f, (vw - badge - 18) / (17.f * (strlen(label) + 1)));
+    ui_text(vx + (vw + badge - 11) / 2, 223 - 18 * scale, scale, ink, C2D_AlignCenter,
+            "%s%s", tagged ? "v" : "", label);
+    sh_tri(vx + vw - 9, 223, 4.5f, 0, ink);
 }
 
 static void header(const char *title) {
@@ -179,6 +206,39 @@ static void draw_mixes(const AppState *app) {
     sh_tri(HOME_SCROLL_X + 15, HOME_MIX_Y0 + half * 1.5f - 3, 7, 1.5708f, rgba(t->ink, down ? 0xFF : 0x40));
 }
 
+static void draw_releases(const AppState *app) {
+    const Theme *t = ui_theme();
+    const Release *r = release_current();
+    const int page = app->release_page, total = release_count();
+    const u32 ink = rgba(ink_on(t, t->card), 255);
+    header("WHAT'S NEW");
+    sticker(245, 4, 67, HOME_BACK_H, t->card, false, 0);
+    ui_text(278, 6, 0.42f, ink, C2D_AlignCenter, "%d / %d", page + 1, total);
+    sticker(6, 34, 306, 154, t->card, false, 0);
+    uint32_t face = colourful(t, page % 5);
+    sh_card(15, 42, 290, 25, rgba(face, 255), rgba(t->ink, 255), 2);
+    ui_text(160, 45, .46f, rgba(ink_on(t, face), 255), C2D_AlignCenter, "v%s", release_label());
+    ui_text(160, 70, .59f, ink, C2D_AlignCenter, "%s", r->title);
+    int n = 0;
+    while (n < 4 && r->notes[n]) n++;
+    for (int i = 0; i < n; i++) {
+        float cy = 139 + (i - (n - 1) * 0.5f) * 21;
+        sh_circle(22, cy, 5, rgba(t->ink, 255));
+        sh_circle(22, cy, 3.5f, rgba(colourful(t, i + 1), 255));
+        ui_text(35, cy - 9, .49f, ink, 0, "%s", r->notes[i]);
+    }
+    for (int k = 0; k < 2; k++) {
+        int x = k ? 164 : 6;
+        bool available = k ? page > 0 : page + 1 < total;
+        uint32_t fill = available ? colourful(t, k ? 1 : 3) : t->card;
+        u32 text = rgba(ink_on(t, fill), available ? 255 : 100);
+        sticker(x, 199, 148, 34, fill, false, 0);
+        sh_tri(x + (k ? 136 : 12), 216, 5, k ? 0 : 3.14159f, text);
+        ui_text(x + (k ? 68 : 80), 208, .4f, text, C2D_AlignCenter,
+                "%s", k ? "NEXT VERSION" : "PREVIOUS VERSION");
+    }
+}
+
 static void draw_about(void) {
     const Theme *t = ui_theme();
     const u32 ink = rgba(ink_on(t, t->card), 0xFF), soft = rgba(ink_on(t, t->card), 0xB0);
@@ -186,10 +246,12 @@ static void draw_about(void) {
     sh_card(12, 36, 296, 190, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 3);
     sh_rect(14, 38, 292, 6, rgba(t->pal[0], 0xFF));
     ui_text(160, 50, 0.7f, ink, C2D_AlignCenter, "VIBE MACHINE");
-    ui_text(160, 74, 0.44f, ink, C2D_AlignCenter, "%s", app_version());
-    ui_text(160, 98, 0.42f, ink, C2D_AlignCenter, "A pocket synth and groovebox,");
-    ui_text(160, 112, 0.42f, ink, C2D_AlignCenter, "free and open source.");
-    ui_text(160, 134, 0.42f, ink, C2D_AlignCenter, APP_WEBSITE);
+    uint32_t face = colourful(t, 1);
+    sticker(38, 75, 244, 23, face, false, 0);
+    ui_text(160, 79, .38f, rgba(ink_on(t, face), 255), C2D_AlignCenter, "%s   WHAT'S NEW >", app_version());
+    ui_text(160, 103, 0.42f, ink, C2D_AlignCenter, "A pocket synth and groovebox,");
+    ui_text(160, 117, 0.42f, ink, C2D_AlignCenter, "free and open source.");
+    ui_text(160, 136, 0.42f, ink, C2D_AlignCenter, APP_WEBSITE);
     ui_text(160, 160, 0.36f, soft, C2D_AlignCenter, "Synth engine: AMY (MIT licence)");
     ui_text(160, 174, 0.36f, soft, C2D_AlignCenter, "Built with devkitARM, libctru and citro2d");
     ui_text(160, 196, 0.36f, soft, C2D_AlignCenter, "New versions, the guide and bug reports: the website");
@@ -200,6 +262,7 @@ void ui_draw_home(const AppState *app) {
         case HOME_MIXES: draw_mixes(app); break;
         case HOME_OPTIONS: draw_options(); break;
         case HOME_ABOUT: draw_about(); break;
+        case HOME_RELEASES: draw_releases(app); break;
 #ifdef __3DS__
         case HOME_CONTROLS: controls_bottom(); break;
 #endif

@@ -29,6 +29,8 @@ $(PERF_DIR)/arm/%.o: %.c perf.mk
 	@mkdir -p $(@D)
 	$(PERF_CC) $(PERF_ARM) $(PERF_EXTRA) -MMD -MP -Wall -c $< -o $@
 $(PERF_HOST_OBJS) $(PERF_ARM_OBJS): $(PERF_AMY)/.ready
+$(PERF_DIR)/arm/core.o: build/vm_releases.inc
+$(PERF_DIR)/arm/core.o: PERF_EXTRA += -Ibuild
 # Sample the counters on the audio thread, exactly between blocks.
 $(filter %/audio_out.o,$(PERF_HOST_OBJS) $(PERF_ARM_OBJS)): PERF_EXTRA += -Dengine_block_done=perf_block_done
 # Redirect the call in amy.c only. delay.c keeps the original implementation.

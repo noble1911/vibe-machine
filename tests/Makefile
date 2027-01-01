@@ -139,10 +139,13 @@ build/dual_probe: dual_probe.c probe_platform.c ../source/amy_split.c ../source/
 CORE_SRC := core engine crew crewstock crewplay crewmorph studio amy_split mixer shots sounds tables synthedit sampler music drums drawwave seq fx punch tape dice grooves \
 	storage songs samples presets wav mixes click
 SHIM := ../android/shim
-build/core_probe: core_probe.c probe_platform.c $(SHIM)/sys.c $(addprefix ../source/,$(addsuffix .c,$(CORE_SRC))) $(AMY_DUAL_OBJ)
+build/vm_releases.inc: ../tools/make-releases.py ../docs/_data/releases.json
+	@mkdir -p build
+	python3 $< $@
+build/core_probe: core_probe.c probe_platform.c $(SHIM)/sys.c $(addprefix ../source/,$(addsuffix .c,$(CORE_SRC))) $(AMY_DUAL_OBJ) build/vm_releases.inc
 	@mkdir -p build
 	$(CC) $(subst -I$(AMY),-I$(AMY_DUAL),$(CFLAGS)) -D_GNU_SOURCE -DVM_AMY_DUALCORE -DPROBE_NO_DELAY_MS \
-		-DSTORAGE_DIR='"build/core"' -I$(SHIM)/include -Wall $^ $(LIBS) -o $@
+		-DSTORAGE_DIR='"build/core"' -I$(SHIM)/include -Ibuild -Wall $(filter-out %.inc,$^) $(LIBS) -o $@
 
 clean:
 	rm -rf build

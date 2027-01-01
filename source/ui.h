@@ -563,6 +563,9 @@ typedef enum {
     HOME_HIT_DOWN,
     HOME_HIT_DELETE,
     HOME_HIT_ONLINE,
+    HOME_HIT_RELEASES,
+    HOME_HIT_OLDER,
+    HOME_HIT_NEWER,
     HOME_HIT_ROW,  // + the option, or the row of the list
 } HomeHit;
 

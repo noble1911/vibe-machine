@@ -25,7 +25,7 @@
 typedef enum { PAGE_SOUND, PAGE_SEQ, PAGE_SYNTH, PAGE_MIX, PAGE_FX, PAGE_TAPE, PAGE_COUNT, PAGE_SONGS = PAGE_COUNT, PAGE_HOME } Page;
 
 // What HOME shows.
-typedef enum { HOME_MENU, HOME_MIXES, HOME_OPTIONS, HOME_ABOUT, HOME_CONTROLS } HomeView;
+typedef enum { HOME_MENU, HOME_MIXES, HOME_OPTIONS, HOME_ABOUT, HOME_CONTROLS, HOME_RELEASES } HomeView;
 
 // The app's own settings, whatever the song (options.cfg). The theme is one
 // of them too: core.c's theme_next().
@@ -195,6 +195,7 @@ typedef struct {
     // HOME
     AppOptions opt;
     HomeView home;
+    int release_page;  // 0 = this build, increasing into the past
     MixFile mixes[MIXES_MAX];   // your mixes (HOME_MIXES)
     int mix_count, mix_sel, mix_scroll;  // mix_sel: the one playing, or last touched (-1)
     MixStatus mix_now;

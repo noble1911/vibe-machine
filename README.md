@@ -178,6 +178,12 @@ Run `make -C tests radio` for offline buffer checks. Pass
 live stream too. For the separate on-console audio benchmark, see
 [Vibe Perf](tests/PERF.md).
 
+## What's new
+
+Tap the version number on the main menu or open **About → What's New**
+to browse [release highlights](https://noble1911.github.io/vibe-machine/changes.html)
+offline. The **New** badge clears when you open the notes.
+
 ## Sharing songs
 
 Open **Main Menu → Your Mixes → Online Songs** on 3DS or Android.
@@ -260,7 +266,7 @@ The Android app is the same C code built against a small shim
 drawing, AAudio for sound, Android touch and input for hid. The phone's
 interface is in `android/phone`, on top of the same `source/core.c` as the
 3DS's. It needs JDK 17
-or newer, the Android SDK with NDK 28.2 and CMake 3.22.1, and the drum kits
+or newer, Python 3, the Android SDK with NDK 28.2 and CMake 3.22.1, and the drum kits
 built first:
 
 ```sh
@@ -278,6 +284,16 @@ in Azahar until `sdmc:/3ds/vibe-machine-story/record/done` appears, then run
 `sh tools/make-video.sh <that folder> docs/media`. For the classic controls, add `TOUR=1` and run
 `sh tools/make-video.sh <that folder> docs/media feature-tour`. See the [video guide](docs/VIDEOS.md) for the separate studio capture and chapter files. `tests/build/inspect_song`
 prints what a saved song holds (`make -C tests build/inspect_song`).
+
+### Updating release notes
+
+Edit [docs/_data/releases.json](docs/_data/releases.json) once for the two
+apps and the website. Put the newest numeric version first and set
+`"preview": true` until it ships. Remove the flag for the stable release.
+Use a short title (up to 24 characters) and one to four highlights (up
+to 42 characters each) in printable ASCII to fit the 3DS display.
+The builds use Python 3 to validate and embed the entries. GitHub Pages
+renders the same data in [changes.html](docs/changes.html).
 
 ### Tests
 

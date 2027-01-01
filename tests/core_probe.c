@@ -684,6 +684,21 @@ int main(void) {
     run(4);
     CHECK(g_app.page == PAGE_SOUND && g_app.song_name[0] == 0, "NEW SONG, from the menu");
     CHECK(!strcmp(app_version(), "DEV BUILD"), "a dev build says so");
+    home_open(HOME_RELEASES);
+    CHECK(!release_unread() && !g_app.release_page && release_count() > 1, "dev builds can browse notes without a NEW badge");
+    const Release *latest = release_current();
+    release_step(-1);
+    CHECK(release_current() == latest, "newest release cannot go forward");
+    for (int i = 0; i < release_count(); i++) {
+        CHECK(g_app.release_page == i && release_label()[0] && release_current()->notes[0], "release %s has notes", release_label());
+        release_step(1);
+    }
+    CHECK(g_app.release_page == release_count() - 1, "oldest release cannot go back further");
+    release_step(-1);
+    CHECK(g_app.release_page == release_count() - 2, "next version advances toward the current build");
+    home_open(HOME_RELEASES);
+    CHECK(release_current() == latest, "opening What's New again starts on the latest notes");
+    g_app.page = PAGE_SOUND;
 
     // The SAMPLER: a take for each part.
     record(0, 1.0f, 300);

@@ -152,7 +152,13 @@ keys play here too.
 - **OPTIONS**: the app's own settings, below.
 - **MY SYNTHS** opens the [synth editor](#my-synths-on-3ds).
 - **CONTROLS** opens the [3DS button guide](#remap-3ds-controls) and lets you change your layout.
-- **ABOUT**: the version you have, and the website.
+- **ABOUT** shows the version you have and links to **WHAT'S NEW** and the website.
+
+From v0.7.0, tap the **version number** at the bottom of the main menu to see
+[the release notes](changes.html) offline. **NEW** disappears when you open
+the notes for this version. **PREVIOUS VERSION** goes back in time and
+**NEXT VERSION** goes forward. On 3DS you can also use Left and Right
+on the D-pad and press B to return to the menu.
 
 **MENU** on the SOUND page brings you back here.
 

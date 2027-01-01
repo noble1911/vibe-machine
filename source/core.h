@@ -39,6 +39,14 @@ void theme_step(int dir);
 // ------------------------------------------------------------------- HOME
 // VM_VERSION comes from the build: a release's tag ("v0.3.1-beta").
 const char *app_version(void);  // "VERSION 0.3.1-BETA", or "DEV BUILD"
+typedef struct {
+    const char *version, *title, *notes[4];
+} Release;
+bool release_unread(void);
+int release_count(void);
+const Release *release_current(void);
+const char *release_label(void);
+void release_step(int delta);  // +1 older, -1 newer
 #define APP_WEBSITE "github.com/noble1911/vibe-machine"
 void home_open(HomeView view);
 void home_new_song(void);       // start another (whatever isn't saved is lost: ask first)

@@ -3631,6 +3631,7 @@ void kit_lane_from_sampler(void) {
 
 #define OPTIONS_PATH STORAGE_DIR "/options.cfg"
 static bool s_options_changed;
+static char s_seen_version[40];
 #ifdef __3DS__
 void controls_changed(void) { s_options_changed = true; }
 #endif
@@ -3650,6 +3651,7 @@ static void options_save(void) {
     if (!f) return;
     fprintf(f, "theme=%d\nclick=%d\ncount=%d\ncalm=%d\nskip_home=%d\n", s_theme, g_app.opt.click, g_app.opt.count_in, g_app.opt.calm,
             g_app.opt.skip_home);
+    if (s_seen_version[0]) fprintf(f, "seen_version=%s\n", s_seen_version);
 #ifdef __3DS__
     char buttons[CTL_COUNT + 1];
     controls_encode(buttons);
@@ -3661,11 +3663,17 @@ static void options_save(void) {
 // False: there's no theme in it (then it's the one the last build kept with the song).
 static bool options_load(void) {
     bool theme = false;
+    s_seen_version[0] = 0;
 #if !defined(VM_DEMO) && !defined(VM_STORY)
     FILE *f = fopen(OPTIONS_PATH, "r");
     char line[64], name[32];
     int v;
     while (f && fgets(line, sizeof(line), f)) {
+        if (!strncmp(line, "seen_version=", 13)) {
+            line[strcspn(line, "\r\n")] = 0;
+            snprintf(s_seen_version, sizeof(s_seen_version), "%.39s", line + 13);
+            continue;
+        }
 #ifdef __3DS__
         if (!strncmp(line, "buttons=", 8)) {
             line[strcspn(line, "\r\n")] = 0;
@@ -3725,15 +3733,46 @@ void option_step(int o, int dir) {
 #ifndef VM_VERSION
 #define VM_VERSION ""
 #endif
-const char *app_version(void) {
-    static char v[40];
+static const char *version_id(void) {
     const char *from = VM_VERSION;
     if (*from == 'v') from++;
-    if (*from < '0' || *from > '9' || !strncmp(from, "0.0.0", 5)) return "DEV BUILD";
+    return *from >= '0' && *from <= '9' && strncmp(from, "0.0.0", 5) ? from : "";
+}
+
+const char *app_version(void) {
+    static char v[40];
+    const char *from = version_id();
+    if (!*from) return "DEV BUILD";
     snprintf(v, sizeof(v), "VERSION %.30s", from);
     for (char *c = v; *c; c++)
         if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 'a' + 'A');
     return v;
+}
+
+static const Release releases[] = {
+#include "vm_releases.inc"
+};
+
+// Match previews and betas to their base version, but keep the full build
+// string in options so the stable release gets its own unread badge.
+static int release_start(void) {
+    const char *id = version_id();
+    size_t n = strcspn(id, "-+");
+    for (size_t i = 0; i < sizeof(releases) / sizeof(*releases); i++)
+        if (strlen(releases[i].version) == n && !strncmp(id, releases[i].version, n)) return (int)i;
+    return 0;
+}
+
+bool release_unread(void) { return *version_id() && strcmp(s_seen_version, version_id()); }
+int release_count(void) { return (int)(sizeof(releases) / sizeof(*releases)) - release_start(); }
+const Release *release_current(void) { return &releases[release_start() + g_app.release_page]; }
+const char *release_label(void) {
+    if (!g_app.release_page && *version_id()) return app_version() + sizeof("VERSION ") - 1;
+    return release_current()->version;
+}
+void release_step(int delta) {
+    int next = g_app.release_page + delta;
+    if (next >= 0 && next < release_count()) g_app.release_page = next;
 }
 
 void home_open(HomeView view) {
@@ -3741,6 +3780,13 @@ void home_open(HomeView view) {
     if (g_app.lib_samples) open_library(false);  // (the library borrows the songs' list)
     g_app.page = PAGE_HOME;
     g_app.home = view;
+    if (view == HOME_RELEASES) {
+        g_app.release_page = 0;
+        if (release_unread()) {
+            snprintf(s_seen_version, sizeof(s_seen_version), "%s", version_id());
+            s_options_changed = true;
+        }
+    }
     g_app.confirm_name[0] = '\0';
     if (view == HOME_MIXES) {
         g_app.mix_count = mixes_list(MIXES_ROOT, g_app.mixes, MIXES_MAX);

@@ -231,6 +231,7 @@ endif
 all: $(BUILD) $(GFXBUILD) $(DEPSDIR) $(ROMFS_T3XFILES) $(T3XHFILES)
 	@sh tools/amy-dualcore.sh $(AMY_SRC) $(AMY_DIR)
 	@sh tools/make-drums.sh third_party/amy $(ROMFS)/drums.bin
+	@python3 tools/make-releases.py $(BUILD)/vm_releases.inc
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
 
 $(BUILD):

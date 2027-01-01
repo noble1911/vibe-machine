@@ -378,6 +378,9 @@ static void home_touch(int x, int y) {
             studio_enter(false);
             return;
         case HOME_HIT_ABOUT: home_open(HOME_ABOUT); return;
+        case HOME_HIT_RELEASES: home_open(HOME_RELEASES); return;
+        case HOME_HIT_OLDER: release_step(1); return;
+        case HOME_HIT_NEWER: release_step(-1); return;
         case HOME_HIT_BACK: home_open(HOME_MENU); return;
         case HOME_HIT_UP:
             if (g_app.mix_scroll > 0) g_app.mix_scroll--;
@@ -1446,6 +1449,12 @@ static void handle_touch(u32 down, u32 held, u32 up) {
 static int s_story_cpad_x;  // the script's circle pad (x), for bends
 #endif
 static void handle_buttons(u32 down, u32 held, u32 up, u32 repeat) {
+    if (g_app.page == PAGE_HOME && g_app.home == HOME_RELEASES) {
+        if (down & KEY_B) home_open(HOME_MENU);
+        else if (down & KEY_DLEFT) release_step(1);
+        else if (down & KEY_DRIGHT) release_step(-1);
+        down &= ~(KEY_B | KEY_DLEFT | KEY_DRIGHT);
+    }
     g_app.mode = (held & KEY_L) ? PLAY_CHORD : (held & KEY_R) ? PLAY_DRUM : PLAY_NOTE;
 
     for (int k = 0; k < MUSIC_KEYS; k++) {
