@@ -11,6 +11,11 @@ two-core AMY), the microphone, the sequencer, tape, FX, saving and loading
 (autosave, songs; a save as the app goes into the background), every theme.
 Release APKs are signed with the project key.
 
+In v0.7.0, [Online Songs](TUTORIAL.md#online-songs) in Your Mixes shares
+editable projects with other Android and 3DS users. [My Riffs](TUTORIAL.md#ready-made-patterns)
+on PATTERN keeps individual parts and beats on this device. Tap the
+version on the main menu to read the release history offline.
+
 Not yet: importing a WAV from the phone's storage (files must be put in the
 app's folder over USB), haptics, and the 3D slider (one eye only). In the 3DS
 UI a new song still takes the suggested name.

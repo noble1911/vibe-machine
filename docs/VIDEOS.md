@@ -8,7 +8,9 @@ The [homepage player](https://noble1911.github.io/vibe-machine/#watch) has three
 | A song built from an empty pattern, including automation and export | [From nothing to a song](#from-nothing-to-a-song) | 2:31 | Original TURBO PALM session |
 | Bank patches, sound design, kits, FX, tape performance or mixer controls | [Classic controls](#classic-controls) | 4:46 | Original 3DS layout |
 
-**3DS layout in v0.6.1.** All three films predate MENU → CONTROLS and the OCT + / OCT − buttons above MENU on SOUND. The shortcuts shown use the default layout. See [3DS controls](TUTORIAL.md#remap-3ds-controls) for current screenshots and remapping instructions.
+**What's changed in v0.7.0?** The three films predate [Online Songs](TUTORIAL.md#online-songs) and [My Riffs](TUTORIAL.md#ready-made-patterns). Use the new RIFFS button on SEQ (3DS) or PATTERN (Android). To remix the website demo, open Your Mixes → Online Songs and download Run It Back.
+
+The films also predate MENU → CONTROLS and the OCT + / OCT − buttons above MENU on SOUND. The shortcuts shown use the default layout. See [3DS controls](TUTORIAL.md#remap-3ds-controls) for current screenshots and remapping instructions.
 
 The films cover the main creative workflows. For installation, backups, file transfer, radio setup, hardware performance and individual settings, use the [manual](TUTORIAL.md). For differences between devices, see the [3DS comparison](3DS_PARITY.md).
 

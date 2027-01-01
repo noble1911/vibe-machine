@@ -1,14 +1,17 @@
 # Vibe Machine on the original 3DS
 
-Vibe Machine v0.6.1 adds a [3DS button guide and remapping](TUTORIAL.md#remap-3ds-controls)
-and touchscreen octave buttons to both 3DS packages. The shortcuts below
-use the default layout. See [MY SYNTHS on 3DS](TUTORIAL.md#my-synths-on-3ds)
-for a first patch.
+Vibe Machine v0.7.0 brings [Online Songs](TUTORIAL.md#online-songs) and
+[My Riffs](TUTORIAL.md#ready-made-patterns) to both 3DS packages and Android.
+The shortcuts below use the [default 3DS controls](TUTORIAL.md#remap-3ds-controls).
+See [MY SYNTHS on 3DS](TUTORIAL.md#my-synths-on-3ds) for a first patch.
 
 ## What carries over from Android
 
-| Area | 3DS v0.6.1 |
+| Area | 3DS v0.7.0 |
 |---|---|
+| Online Songs | Open Your Mixes → Online Songs on either platform. Download an editable project or publish a saved song. Unpublish from the device that shared it. |
+| Riffs | Tap RIFFS in SEQ on 3DS or PATTERN on Android. Both have 192 presets, local single-track saves and pattern previews. The 3DS top screen shows each track's instrument and riff. Android shows them on the track buttons. |
+| What's New | Tap the version on the main menu of either device for offline notes. On 3DS, Left and Right also change the displayed version. |
 | MY SYNTHS | The earlier 3DS build hid the final sound tile. The synth player, song data and library were already shared. The new MINE tile and main-menu shortcut open a native stylus editor. |
 | Patch editing | Same 11 starting patches, 12 creatures including speaker and pad, 24 wires, two echoes, flavours, macros, sync and step values. Tap or drag between sockets. Use the numbered WIRES list for overlapping cables. |
 | Patch layout | The phone lets you place creatures freely. The 320 × 240 screen fits them to 12 distinct positions. Opening or playing a phone patch keeps the stored positions. Dragging a creature writes the grid layout and can be undone. |

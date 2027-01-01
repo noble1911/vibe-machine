@@ -1313,7 +1313,11 @@ fly out at you.
   break up. Use a lighter sound on one part, shorter releases, or fewer
   notes at once, or bounce a part to tape.
 - **Where are my files?** In `sdmc:/3ds/vibe-machine/`. Songs are folders
-  in `songs/`, and the WAVs open in any audio editor.
+  in `songs/`, saved patterns are in `riffs/` and exported WAVs are in
+  `mixes/`. Back up the whole folder, including `.share-keys/` if you publish.
+- **Where is my download?** Open **Load Song**. A [downloaded project](#online-songs)
+  appears alongside your saves. If you already had a song by that name,
+  look for a number at the end of the new copy's name.
 
 ## On Android
 
@@ -1411,7 +1415,8 @@ play / stop and close for a moment. Back closes it too.
   whether it plays with every pattern. **WITH THE BEAT** is the 3DS's SEQ LINK.
 - **SONGS**: save, load, start another, and delete. Names are typed on the
   keyboard that appears. Your samples and saved sounds are here too, and
-  **MAIN MENU** goes back to the menu.
+  [ONLINE SONGS](#online-songs) lets you share the selected save or
+  download a project. **MAIN MENU** goes back to the menu.
 
 ### MY SYNTHS: wire up your own
 
