@@ -2140,7 +2140,7 @@ static void stop_transports(void) {
 }
 
 bool save_song(const char *name) {
-    char clean[SONG_NAME_MAX + 1], path[160];
+    char clean[SONG_NAME_MAX + 1] = {0}, path[160];
     song_clean_name(name, clean);
     SaveState st;
     capture(&st);

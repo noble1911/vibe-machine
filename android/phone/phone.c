@@ -8,6 +8,7 @@
 #define FILE_ID 1
 #include "phone.h"
 #include "radio.h"
+#include "share.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -573,6 +574,7 @@ void library_open(LibKind kind) {
 }
 
 bool phone_back(void) {
+    if (g_share.open) { share_action(SHARE_BACK); return true; }
     if (radio_active()) { radio_cancel(); return true; }
     if (s_stage) {
         stage_close();
@@ -679,7 +681,7 @@ static void frame_end(void) {
 
 void phone_frame(void) {
     core_frame_begin();
-    if (!radio_active()) gamepad();
+    if (!radio_active() && !g_share.open) gamepad();
     AudioStats stats = audio_out_stats();
     audio_out_scope(s_scope);
     ui_update(&g_app, &stats);
@@ -703,6 +705,13 @@ void phone_frame(void) {
 
     const float m = 8;
     R r = {il / dp + m, it / dp + m, s_w - (il + ir) / dp - 2 * m, s_h - (it + ib) / dp - 2 * m};
+    if (g_share.open) {
+        background();
+        share_poll();
+        page_online(r);
+        frame_end();
+        return;
+    }
     if (radio_active()) {
         background();
         radio_phone(r);

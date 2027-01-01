@@ -9,6 +9,7 @@
 #include "click.h"
 #include "motif.h"
 #include "phone.h"
+#include "share.h"
 #include "shapes.h"
 #include "ui.h"
 #include "vm_android.h"
@@ -111,6 +112,7 @@ static void delete_now(void) { mix_remove(g_app.mix_sel); }
 static void mixes(R r) {
     const Theme *t = ui_theme();
     header(&r, "YOUR MIXES");
+    if (button(ID(0), cut_bottom(&r, 44, 10), hue(1), ACT, "ONLINE SONGS")) share_open();
     const bool sel = g_app.mix_sel >= 0 && g_app.mix_sel < g_app.mix_count;
     R foot = cut_bottom(&r, 44, 10);
     if (button(ID(0), cut_right(&foot, 120, 10), hue(0), sel ? ACT : OFF, "DELETE") && sel) {

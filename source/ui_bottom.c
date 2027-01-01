@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "core.h"
+#include "share.h"
 #include "controls.h"
 #include "grooves.h"
 #include "mascot.h"
@@ -503,10 +504,87 @@ static void draw_sound_page(const AppState *app) {
 
 // --------------------------------------------------------- SONGS page ----
 
+#ifdef VM_SHARE
+static void online_button(int x, int y, int w, int h, int color, bool enabled, const char *label) {
+    const Theme *t = ui_theme();
+    enabled = enabled && !g_share.busy;
+    uint32_t face = enabled && color >= 0 ? colourful(t, color) : t->card;
+    sticker(x, y, w, h, face, false, 0);
+    float size = h <= 21 ? 0.38f : 0.42f;
+    if (strlen(label) > 42) size = 0.33f;
+    ui_text(x + w / 2, y + h / 2 - 8, size,
+            rgba(ink_on(t, face), enabled ? 255 : 130), C2D_AlignCenter, "%s", label);
+}
+
+static void online_draw(void) {
+    const Theme *t = ui_theme();
+    const ShareView *v = &g_share;
+    const u32 ink = rgba(ink_on(t, t->card), 255);
+    char buf[80];
+    if (v->removing) {
+        const SharedSong *song = &v->rows[v->selected];
+        sh_card(8, 16, 304, 108, rgba(t->card, 255), rgba(t->ink, 255), 4);
+        ui_text(160, 26, 0.47f, ink, C2D_AlignCenter, "REMOVE ONLINE COPY?");
+        ui_text(160, 50, 0.51f, ink, C2D_AlignCenter, "#%d   %s", song->id, song->title);
+        ui_text(160, 85, 0.4f, ink, C2D_AlignCenter, "Saved and downloaded copies will stay.");
+        online_button(8, 134, 140, 34, -1, true, "CANCEL");
+        online_button(172, 134, 140, 34, 0, true, "UNPUBLISH");
+        return;
+    }
+    if (v->confirm) {
+        sh_card(8, 14, 304, 143, rgba(t->card, 255), rgba(t->ink, 255), 4);
+        ui_text(160, 23, 0.47f, ink, C2D_AlignCenter, "PUBLISH SAVED SONG?");
+        ui_text(160, 48, 0.58f, ink, C2D_AlignCenter, "%s", v->local);
+        ui_text(160, 84, 0.42f, ink, C2D_AlignCenter, "Anyone can download this save,");
+        ui_text(160, 103, 0.42f, ink, C2D_AlignCenter, "including recordings, samples and tapes.");
+        ui_text(160, 131, 0.38f, ink, C2D_AlignCenter, "Only publish sounds you have permission to share.");
+        online_button(8, 166, 140, 34, -1, true, "CANCEL");
+        online_button(172, 166, 140, 34, 0, true, "PUBLISH");
+        ui_text(160, 212, 0.38f, rgba(ink_on(t, t->bg_b), 255), C2D_AlignCenter, "Only this saved song will be shared.");
+        return;
+    }
+    online_button(5, 3, 66, 22, 0, true, "BACK");
+    if (v->picking) {
+        ui_text(180, 5, 0.45f, rgba(ink_on(t, t->bg_a), 255), C2D_AlignCenter, "YOUR SAVED SONGS");
+        for (int i = 0; i < share_pick_count(); i++) {
+            int k = v->pick_offset + i;
+            online_button(6, 32 + i * 28, 307, 24, k == v->pick_index ? 1 : -1, true, g_app.songs[k].name);
+        }
+        online_button(6, 178, 146, 23, 1, true, "REVIEW UPLOAD");
+        online_button(160, 178, 78, 23, 2, v->pick_offset > 0, "PREV");
+        online_button(246, 178, 67, 23, 2, v->pick_offset + SHARE_ROWS < g_app.song_count, "NEXT");
+        ui_text(160, 212, 0.38f, rgba(ink_on(t, t->bg_b), 255), C2D_AlignCenter, "Only the selected save can be published.");
+        return;
+    }
+    ui_text(158, 5, 0.45f, rgba(ink_on(t, t->bg_a), 255), C2D_AlignCenter, "ONLINE SONGS");
+    online_button(244, 3, 70, 22, 3, true, "REFRESH");
+    for (int i = 0; i < v->count; i++) {
+        share_row_label(i, buf, sizeof(buf));
+        online_button(6, 32 + i * 24, 307, 21, i == v->selected ? 1 : -1, true, buf);
+    }
+    if (!v->count) {
+        sh_floppy(143, 63, 34, rgba(t->pal[1], 255), rgba(t->card, 255), rgba(t->ink, 255));
+    }
+    sh_card(6, 153, 307, 19, rgba(t->card, 255), rgba(t->ink, 255), 2);
+    ui_text(160, 154, 0.39f, ink, C2D_AlignCenter, "%s", v->status);
+    online_button(6, 178, 67, 23, 2, v->offset > 0, "PREV");
+    if (share_mine()) {
+        online_button(80, 178, 60, 23, 1, true, "GET");
+        online_button(147, 178, 92, 23, 0, true, "UNPUBLISH");
+    } else online_button(80, 178, 159, 23, 1, v->selected >= 0, "DOWNLOAD");
+    online_button(246, 178, 67, 23, 2, v->more, "NEXT");
+    bool enabled = share_upload_label(buf, sizeof(buf));
+    online_button(6, 207, 307, 26, 4, enabled, buf);
+}
+#endif
+
 static void draw_songs_page(const AppState *app) {
     const Theme *t = ui_theme();
     const u32 ink = rgba(t->ink, 0xFF);
     const bool smp = app->lib_samples;
+#ifdef VM_SHARE
+    if (!smp && !app->confirm_name[0]) online_button(214, 2, 102, 18, 4, true, "ONLINE SONGS");
+#endif
     if (app->song_count == 0) {
         sh_card(SONG_LIST_X, SONG_LIST_Y0, SONG_LIST_W, SONG_ROWS * SONG_ROW_PITCH - 4, rgba(t->card, 0xFF), ink, 3);
         sh_floppy(SONG_LIST_X + SONG_LIST_W / 2.0f - 14, SONG_LIST_Y0 + 22, 28, rgba(t->pal[1], 0xFF), rgba(t->card, 0xFF), ink);
@@ -2379,6 +2457,9 @@ void ui_draw_bottom(const AppState *app) {
         for (int i = 0; i < BG_MOTIFS; i++) motif_draw(&s_bg[i], 0, 1.0f, 0xE0, t->ink, 1.5f);
     }
 
+#ifdef VM_SHARE
+    if (g_share.open) { online_draw(); return; }
+#endif
     if (app->page == PAGE_HOME) ui_draw_home(app);
     else draw_tabs(app);
     switch (app->page) {

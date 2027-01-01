@@ -1,0 +1,31 @@
+name: vm-songs
+services:
+  songs:
+    container_name: vm-songs
+    build:
+      context: ..
+      dockerfile: sharing/Dockerfile
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: [library:/data]
+    tmpfs: ["/tmp:size=192m,mode=1777,noexec,nosuid,nodev"]
+    mem_limit: 512m
+    cpus: 1
+    pids_limit: 32
+    restart: unless-stopped
+    networks: [homeserver]
+    logging:
+      options: {max-size: 5m, max-file: "2"}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; assert u.urlopen('http://127.0.0.1:8000/v1/songs',timeout=4).read(4)==b'VMS1'"]
+      start_interval: 2s
+      interval: 30s
+      start_period: 5s
+      timeout: 6s
+      retries: 3
+volumes:
+  library:
+networks:
+  homeserver:
+    external: true

@@ -543,7 +543,7 @@ typedef enum {
 #define HOME_OPT_Y0 34      // OPTIONS: a row each; the left half steps back, the right half on
 #define HOME_OPT_PITCH 40
 #define HOME_MIX_Y0 34      // YOUR MIXES: the list, and its scroll stickers
-#define HOME_MIX_ROWS 7
+#define HOME_MIX_ROWS 6
 #define HOME_MIX_PITCH 29
 #define HOME_SCROLL_X 282
 #define HOME_DEL_X 232
@@ -562,6 +562,7 @@ typedef enum {
     HOME_HIT_UP,
     HOME_HIT_DOWN,
     HOME_HIT_DELETE,
+    HOME_HIT_ONLINE,
     HOME_HIT_ROW,  // + the option, or the row of the list
 } HomeHit;
 

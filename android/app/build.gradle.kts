@@ -1,4 +1,4 @@
-// Vibe Machine for Android: a NativeActivity (no Java), the C app built by
+// Vibe Machine for Android: a NativeActivity with a Java HTTPS bridge, the C app built by
 // CMakeLists.txt, the 3DS romfs (drums.bin) as assets.
 //
 // Version: VM_VERSION (a tag like v0.2.0) gives versionName and versionCode.
@@ -59,6 +59,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // A locally signed preview can sit alongside the store build.
+            if (vmVersion.endsWith("-preview")) applicationIdSuffix = ".preview"
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")

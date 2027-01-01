@@ -149,6 +149,19 @@ clean:
 
 include perf.mk
 
+.PHONY: sharing
+SHARE_SRC := ../source/share_pack.c ../source/storage.c ../source/songs.c ../source/crew.c ../source/shots.c ../source/sampler.c ../source/music.c ../source/synthedit.c ../source/drums.c
+sharing: build/share_probe build/vm-check
+	python3 -B ../sharing/test_server.py
+
+build/share_probe: share_probe.c ../source/share.c ../source/wav.c $(SHARE_SRC)
+	@mkdir -p build
+	$(CC) $(CFLAGS) -DVM_SHARE -DSTORAGE_DIR='"."' -I$(SHIM)/include -Wall -Wextra $^ $(LIBS) -o $@
+
+build/vm-check: ../sharing/check.c $(SHARE_SRC)
+	@mkdir -p build
+	$(CC) $(CFLAGS) -Wall -Wextra $^ $(LIBS) -o $@
+
 .PHONY: radio
 radio: build/radio_probe
 	./build/radio_probe $(STATIONS)

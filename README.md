@@ -178,6 +178,31 @@ Run `make -C tests radio` for offline buffer checks. Pass
 live stream too. For the separate on-console audio benchmark, see
 [Vibe Perf](tests/PERF.md).
 
+## Sharing songs
+
+Open **Main Menu → Your Mixes → Online Songs** on 3DS or Android.
+
+- Choose a track and select **Download**. Open it in **Load Song**. You get
+  an editable project and its recorded audio. A matching local name gets a
+  suffix such as `-2`. Your current project stays open.
+- To share, save first. Choose **Pick a saved song to upload**, select
+  just one song, then **Review Upload → Publish**. You can also select
+  a song in **Songs** and use its **Online Songs** shortcut. Browsing and
+  saving locally never publish anything. Re-save older projects in the
+  current version first.
+- A published save is public. The file checks run automatically. Check
+  private recordings and rights to samples, including unused takes, before
+  publishing. A mixdown WAV is a separate file and stays on your device.
+- To take a song down, select a row marked **Yours** and confirm
+  **Unpublish**. Your device keeps a private removal key outside the song.
+  On 3DS keep `sdmc:/3ds/vibe-machine/.share-keys/` when changing cards.
+  Clearing Android app data or uninstalling can lose the keys. Downloaded
+  copies stay on people's devices. Deleting a local copy leaves the online
+  entry alone.
+
+The [song service notes](sharing/README.md) cover deployment, reporting a
+song by its number, removal and testing.
+
 ## Saving
 
 - **Named songs** go in `sdmc:/3ds/vibe-machine/songs/<NAME>/`: `song.vms`
@@ -218,7 +243,7 @@ Requires [devkitPro](https://devkitpro.org/wiki/Getting_Started) with the
 `romfs/drums.bin` with `tools/make-drums.sh`):
 
 ```sh
-sudo dkp-pacman -S 3ds-dev
+sudo dkp-pacman -S 3ds-dev 3ds-curl
 git clone --recursive https://github.com/noble1911/vibe-machine.git
 cd vibe-machine
 make            # -> vibe-machine.3dsx
@@ -294,6 +319,7 @@ probe on each push ([workflow](.github/workflows/build.yml)). Pushing a
 | `source/fx.c`, `punch.c`, `tape.c` | Performance FX (the XY pad), the PUNCH-in effects, and the 4-track tape |
 | `source/mic.c`, `sampler.c`, `samples.c` | Microphone capture; take tidying, START/END, CHOP slices, resampling; the sample library |
 | `source/songs.c`, `storage.c`, `wav.c` | Named songs, the save format, WAV files |
+| `source/share*.c`, `sharing/` | Online library, HTTPS, song packaging, server and file checks |
 | `source/shots.c` | The SHOTS pads: a little one-shot player outside AMY, mixed into a strip of its own |
 | `source/crew.c`, `crewstock.c`, `crewplay.c`, `crewmorph.c` | MY SYNTHS graph, ready-made sounds, player and MORPH waves shared by Android and 3DS |
 | `source/studio.c`, `ui_studio.c`, `crewface.c` | Stylus controls and editor for the two-screen layout, with creature drawing shared with Android. See the [3DS comparison and checks](docs/3DS_PARITY.md). |

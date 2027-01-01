@@ -24,6 +24,16 @@ packed at build time into `romfs/drums.bin` by AMY's own generator
 where they were gathered from (the Koblo Tokyo sample banks, an 808 SoundFont
 and others). No separate licence for the samples is stated there.
 
+## Song sharing on 3DS
+
+- The devkitPro portlibs provide [libcurl](https://curl.se/), [Mbed TLS](https://github.com/Mbed-TLS/mbedtls)
+  and [zlib](https://zlib.net/) for HTTPS. See the included LICENSE-NETWORK.txt
+  for their notices. This build uses Mbed TLS under Apache 2.0.
+- `romfs/share-ca.pem` contains GTS Root R1 through R4 and ISRG Root X1 and X2
+  from the Mozilla CA bundle distributed with Git for Windows. See
+  [Google Trust Services](https://pki.goog/repository/) and
+  [Let's Encrypt](https://letsencrypt.org/certificates/).
+
 ## stb_truetype (Android build only)
 
 - Source: https://github.com/nothings/stb (`third_party/stb/stb_truetype.h`, v1.28)

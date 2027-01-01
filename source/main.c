@@ -25,6 +25,7 @@
 #include "samples.h"
 #include "seq.h"
 #include "songs.h"
+#include "share.h"
 #include "storage.h"
 #include "studio.h"
 #include "tape.h"
@@ -281,6 +282,12 @@ static void songs_touch(int x, int y) {
     s_touch = TOUCH_IGNORE;
     if (g_app.busy) return;  // busy: ignore taps until it's done
     const bool confirming = g_app.confirm_name[0] != '\0';
+#ifdef VM_SHARE
+    if (!confirming && x >= 214 && y <= 22) {
+        share_open();
+        return;
+    }
+#endif
     const int hit = ui_hit_songs(x, y, confirming);
     if (confirming) {
         if (hit == SONG_HIT_CONFIRM) {
@@ -356,6 +363,9 @@ static void home_touch(int x, int y) {
         case HOME_HIT_CONTINUE: g_app.page = PAGE_SOUND; return;
         case HOME_HIT_LOAD: open_library(false); return;
         case HOME_HIT_MIXES: home_open(HOME_MIXES); return;
+#ifdef VM_SHARE
+        case HOME_HIT_ONLINE: share_open(); return;
+#endif
         case HOME_HIT_OPTIONS: home_open(HOME_OPTIONS); return;
 #ifdef __3DS__
         case HOME_HIT_CONTROLS: controls_open(); return;
@@ -1147,6 +1157,56 @@ static void touch_begin(int x, int y) {
 }
 
 static int s_bank_pending = -1, s_bank_wait;  // the patch the stylus is on, loaded once it rests there
+
+#ifdef VM_SHARE
+static void online_input(u32 down) {
+    share_poll();
+    ShareView *v = &g_share;
+    if (v->busy) return;
+    if (down & KEY_B) { share_action(SHARE_BACK); return; }
+    const int x = s_tp.px, y = s_tp.py;
+    if (v->removing) {
+        if ((down & KEY_TOUCH) && y >= 134 && y < 168) {
+            if (x >= 8 && x <= 148) share_action(SHARE_BACK);
+            if (x >= 172 && x <= 312) share_action(SHARE_UNPUBLISH);
+        }
+        return;
+    }
+    if (v->confirm) {
+        if ((down & KEY_TOUCH) && y >= 166 && y < 200) {
+            if (x >= 8 && x <= 148) share_action(SHARE_BACK);
+            if (x >= 172 && x <= 312) share_action(SHARE_PUBLISH);
+        }
+        return;
+    }
+    if (v->picking) {
+        if ((down & KEY_DUP) && v->pick_index > v->pick_offset) v->pick_index--;
+        if ((down & KEY_DDOWN) && v->pick_index + 1 < v->pick_offset + share_pick_count()) v->pick_index++;
+        if (down & KEY_DLEFT) share_action(SHARE_PREV);
+        if (down & KEY_DRIGHT) share_action(SHARE_NEXT);
+        if (!(down & KEY_TOUCH)) return;
+        if (y < 28 && x < 72) share_action(SHARE_BACK);
+        if (y >= 32 && y < 32 + share_pick_count() * 28) v->pick_index = v->pick_offset + (y - 32) / 28;
+        if (y >= 178 && y < 202) share_action(x < 158 ? SHARE_SEND : x >= 242 ? SHARE_NEXT : SHARE_PREV);
+        return;
+    }
+    if ((down & KEY_DUP) && v->selected > 0) v->selected--;
+    if ((down & KEY_DDOWN) && v->selected + 1 < v->count) v->selected++;
+    if (down & KEY_DLEFT) share_action(SHARE_PREV);
+    if (down & KEY_DRIGHT) share_action(SHARE_NEXT);
+    if (!(down & KEY_TOUCH) || v->busy) return;
+    if (y < 28) {
+        if (x < 72) share_action(SHARE_BACK);
+        if (x >= 244) share_action(SHARE_RETRY);
+    } else if (y >= 32 && y < 32 + SHARE_ROWS * 24) {
+        int row = (y - 32) / 24;
+        if (row < v->count) v->selected = row;
+    } else if (y >= 177 && y <= 201) {
+        share_action(x < 78 ? SHARE_PREV : x >= 242 ? SHARE_NEXT :
+                     share_mine() && x >= 147 ? SHARE_REMOVE : SHARE_GET);
+    } else if (y >= 207 && y <= 234) share_action(SHARE_SEND);
+}
+#endif
 
 static void handle_touch(u32 down, u32 held, u32 up) {
     if (g_studio.page != ST_CLOSED) {
@@ -2349,8 +2409,14 @@ int main(void) {
             if (g_app.page == PAGE_FX) fx_pad_move(px, py);
         }
 #endif
-        handle_buttons(down, held, up, repeat);
-        handle_touch(down, held, up);
+#ifdef VM_SHARE
+        if (g_share.open) online_input(down);
+        else
+#endif
+        {
+            handle_buttons(down, held, up, repeat);
+            handle_touch(down, held, up);
+        }
         core_frame_end();
 
         AudioStats stats = audio_out_stats();
@@ -2440,6 +2506,9 @@ int main(void) {
 #endif
     }
 
+#ifdef VM_SHARE
+    share_shutdown();
+#endif
     core_exit();
     ui_exit();
     C2D_Fini();

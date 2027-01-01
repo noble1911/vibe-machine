@@ -65,6 +65,9 @@ int ui_hit_home(int x, int y) {
         return y >= HOME_OPT_Y0 - 2 && i < OPTION_COUNT ? HOME_HIT_ROW + i : HOME_HIT_NONE;
     }
     if (g_app.home == HOME_MIXES) {
+#ifdef VM_SHARE
+        if (in_box(x, y, 6, 207, 306, 30)) return HOME_HIT_ONLINE;
+#endif
         if (in_box(x, y, HOME_DEL_X, 0, HOME_DEL_W + 10, HOME_BACK_H + 8)) return HOME_HIT_DELETE;
         const int i = (y - HOME_MIX_Y0 + 2) / HOME_MIX_PITCH, half = HOME_MIX_ROWS * HOME_MIX_PITCH / 2;
         if (y < HOME_MIX_Y0 - 2 || i >= HOME_MIX_ROWS) return HOME_HIT_NONE;
@@ -137,6 +140,11 @@ static void draw_mixes(const AppState *app) {
     const Theme *t = ui_theme();
     const u32 ink = rgba(ink_on(t, t->card), 0xFF);
     header("YOUR MIXES");
+#ifdef VM_SHARE
+    const uint32_t online = colourful(t, 1);
+    sticker(6, 208, 306, 26, online, false, 0);
+    ui_text(159, 212, 0.45f, rgba(ink_on(t, online), 255), C2D_AlignCenter, "ONLINE SONGS");
+#endif
     const bool sel = app->mix_sel >= 0 && app->mix_sel < app->mix_count;
     const uint32_t del = sel ? colourful(t, 3) : t->card;
     sticker(HOME_DEL_X, 4, HOME_DEL_W, HOME_BACK_H, del, false, 0);
