@@ -49,6 +49,9 @@ const char *option_name(int o);
 const char *option_value(int o);
 const char *option_about(int o);
 void option_step(int o, int dir);
+#ifdef __3DS__
+void controls_changed(void);
+#endif
 void mix_toggle(int i);  // play g_app.mixes[i], or stop it
 void mix_remove(int i);  // ...delete it
 

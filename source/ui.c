@@ -165,6 +165,12 @@ int ui_hit_key(int x, int y) {
 }
 
 int ui_hit_sound_rows(int x, int y) {
+#ifdef __3DS__
+    if (x >= MENU_X - 4 && x < MENU_X + MENU_W + 4) {
+        if (y >= OCT_UP_Y - 3 && y < OCT_UP_Y + OCT_H + 3) return SND_HIT_OCT_UP;
+        if (y >= OCT_DOWN_Y - 3 && y < OCT_DOWN_Y + OCT_H + 3) return SND_HIT_OCT_DOWN;
+    }
+#endif
     if (y >= KEYROW_Y - 3 && y < KEYROW_Y + ROW_H + 2) {
         if (x >= ROW_X0 - 2 && x < ROW_X0 + ROOT_W + 2) return x < ROW_X0 + ROOT_W / 2 ? SND_HIT_ROOT_DOWN : SND_HIT_ROOT_UP;
         if (x >= SCALE_X - 2 && x < SCALE_X + SCALE_W + 2) return x < SCALE_X + SCALE_W / 2 ? SND_HIT_SCALE_PREV : SND_HIT_SCALE_NEXT;
@@ -178,7 +184,11 @@ int ui_hit_sound_rows(int x, int y) {
 }
 
 bool ui_hit_menu(int x, int y) {
+#ifdef __3DS__
+    return x >= MENU_X - 4 && x < MENU_X + MENU_W + 4 && y >= MENU_Y - 3 && y < SONGS_BTN_Y - 2;
+#else
     return x >= MENU_X - 4 && x < MENU_X + MENU_W + 4 && y >= MENU_Y - 4 && y < MENU_Y + MENU_H + 26;
+#endif
 }
 
 

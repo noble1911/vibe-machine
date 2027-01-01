@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "core.h"
+#include "controls.h"
 #include "grooves.h"
 #include "mascot.h"
 #include "motif.h"
@@ -37,7 +38,9 @@ void ui_tape_ui_state(bool armed, float speed) {
 static unsigned s_frame;
 static bool s_live_pad;
 
+#ifndef __3DS__
 static const char *const kButtonHints[MUSIC_KEYS] = {"<", "v", ">", "^", "Y", "B", "A", "X"};
+#endif
 static const uint8_t kKeyMotif[MUSIC_KEYS] = {MO_TRI,         MO_RING,   MO_BOLT,   MO_SQUIGGLE,
                                               MO_TRI_STRIPED, MO_CIRCLE, MO_ZIGZAG, MO_TRI_DOTTED};
 static const FillPattern kSliderFill[PARAM_COUNT] = {PAT_STRIPES, PAT_DOTS, PAT_ZIGZAG, PAT_CHECK};
@@ -418,8 +421,27 @@ static void draw_slider(const AppState *app, int i) {
             "%d", (int)(v * 100.0f + 0.5f));
 }
 
-static void draw_menu_button(void) {
+static void draw_menu_button(const AppState *app) {
     const Theme *t = ui_theme();
+#ifdef __3DS__
+    const float cx = MENU_X + MENU_W / 2.0f;
+    const u32 ink = rgba(ink_on(t, t->card), 255);
+    sh_card(MENU_X, OCT_UP_Y + OCT_H + 5, MENU_W, 16, rgba(t->card, 255), rgba(t->ink, 255), 2);
+    ui_text(cx, OCT_UP_Y + OCT_H + 5, .44f, ink, C2D_AlignCenter, "%+d", app->octave);
+    for (int i = 0; i < 2; i++) {
+        const int y = i ? OCT_DOWN_Y : OCT_UP_Y;
+        const bool limit = i ? app->octave == MUSIC_OCTAVE_MIN : app->octave == MUSIC_OCTAVE_MAX;
+        const uint32_t face = limit ? t->card : t->pal[1];
+        sticker(MENU_X, y, MENU_W, OCT_H, face, false, NULL);
+        const u32 fg = rgba(ink_on(t, face), limit ? 120 : 255);
+        ui_text(MENU_X + 6, y + 5, .43f, fg, 0, "OCT");
+        sh_rect(MENU_X + 36, y + 11, 10, 2, fg);
+        if (!i) sh_rect(MENU_X + 40, y + 7, 2, 10, fg);
+    }
+    sticker(MENU_X, MENU_Y, MENU_W, MENU_H, t->pal[0], false, NULL);
+    ui_text(cx, MENU_Y + 5, .42f, rgba(ink_on(t, t->pal[0]), 255), C2D_AlignCenter, "MENU");
+#else
+    (void)app;
     sh_card(MENU_X, MENU_Y, MENU_W, MENU_H, rgba(t->card, 0xFF), rgba(t->ink, 0xFF), 3);
     // A tiny Memphis composition in this theme's colours.
     const float cx = MENU_X + MENU_W / 2.0f, cy = MENU_Y + MENU_H / 2.0f;
@@ -429,6 +451,7 @@ static void draw_menu_button(void) {
     sh_squiggle(cx - 9, cy + 11, 18, 3, 0, 2.2f, s_frame * 0.08f, rgba(t->pal[3], 0xFF));
     sh_circle(cx + 1, cy + 1, 2.5f, rgba(t->pal[4], 0xFF));
     sticker(MENU_X, MENU_Y + MENU_H + 7, MENU_W, 16, t->pal[0], false, "MENU");
+#endif
 }
 
 static void draw_songs_button(void) {
@@ -474,7 +497,7 @@ static void draw_sound_rows(const AppState *app) {
 static void draw_sound_page(const AppState *app) {
     for (int i = 0; i < PARAM_COUNT; i++) draw_slider(app, i);
     draw_sound_rows(app);
-    draw_menu_button();
+    draw_menu_button(app);
     draw_songs_button();
 }
 
@@ -2335,7 +2358,12 @@ static void draw_key(const AppState *app, int k) {
         ui_text(x + w / 2, y + 5, app->mode == PLAY_DRUM ? 0.36f : 0.55f, rgba(ink, 0xFF), C2D_AlignCenter, "%s",
                 music_key_label(k, app->mode));
     }
-    ui_text(x + w / 2, y + 46, 0.4f, rgba(ink, 0xC0), C2D_AlignCenter, "%s", kButtonHints[k]);
+#ifdef __3DS__
+    const char *button = controls_short(k);
+#else
+    const char *button = kButtonHints[k];
+#endif
+    ui_text(x + w / 2, y + 46, strlen(button) > 3 ? 0.32f : 0.4f, rgba(ink, 0xC0), C2D_AlignCenter, "%s", button);
 }
 
 void ui_draw_bottom(const AppState *app) {

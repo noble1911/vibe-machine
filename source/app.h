@@ -25,7 +25,7 @@
 typedef enum { PAGE_SOUND, PAGE_SEQ, PAGE_SYNTH, PAGE_MIX, PAGE_FX, PAGE_TAPE, PAGE_COUNT, PAGE_SONGS = PAGE_COUNT, PAGE_HOME } Page;
 
 // What HOME shows.
-typedef enum { HOME_MENU, HOME_MIXES, HOME_OPTIONS, HOME_ABOUT } HomeView;
+typedef enum { HOME_MENU, HOME_MIXES, HOME_OPTIONS, HOME_ABOUT, HOME_CONTROLS } HomeView;
 
 // The app's own settings, whatever the song (options.cfg). The theme is one
 // of them too: core.c's theme_next().

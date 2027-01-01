@@ -12,9 +12,11 @@
 // depth sits behind the screen, negative floats in front of it.
 
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "core.h"
+#include "controls.h"
 #include "motif.h"
 #include "patch_names.h"
 #include "shapes.h"
@@ -545,15 +547,34 @@ static void draw_hud(const AppState *app, const AudioStats *stats) {
         ui_text(wx + 8, wy + 16, 0.58f, rgba(text, 0xFF), 0, "%s  %s %d  %s %d", snd->name, snd->macro_name[0],
                 (int)(app->macro[0] * 100 + 0.5f), snd->macro_name[1], (int)(app->macro[1] * 100 + 0.5f));
     }
-    const char *hint = "L chord  R drums  PAD sound/oct  SELECT next sound  START play  hold START quit";
-    if (g_studio.page == ST_GRAPH) hint = "Drag OUT to IN or B     Tap a creature to edit     D-pad + buttons play";
-    else if (g_studio.page == ST_LIST) hint = "Tap a synth to load it     Play with the D-pad or buttons     EDIT to wire";
+#ifdef __3DS__
+    char mapped[96];
+#endif
+    const char *hint;
+    if (g_studio.page == ST_GRAPH) hint = "Drag OUT to IN or B     Tap a creature to edit     Play with keys";
+    else if (g_studio.page == ST_LIST) hint = "Tap a synth to load it     Play with keys     EDIT to wire";
     else if (g_studio.page == ST_WIRES) hint = "Tap a wire, then adjust its amount or cut it     UNDO on the board";
+#ifdef __3DS__
+    else {
+        const char *chord = controls_short(CTL_CHORD), *drum = controls_short(CTL_DRUM);
+        if (g_studio.page != ST_CLOSED)
+            snprintf(mapped, sizeof(mapped), "Play with keys     %s chords     %s / %s octave", chord, controls_name(CTL_OCT_DOWN), controls_name(CTL_OCT_UP));
+        else if (app->page == PAGE_SEQ && app->arr_view)
+            snprintf(mapped, sizeof(mapped), "Pick row   %s / %s move   %s / %s repeats", controls_name(CTL_PREV_PATCH), controls_name(CTL_NEXT_PATCH),
+                     controls_name(CTL_OCT_DOWN), controls_name(CTL_OCT_UP));
+        else if (app->page == PAGE_SEQ)
+            snprintf(mapped, sizeof(mapped), "%s + bar zooms    Dice / clear with %s for part or %s for drums", chord, chord, drum);
+        else snprintf(mapped, sizeof(mapped), "%s chord   %s drums   %s next sound   %s play / hold to quit", chord, drum, controls_name(CTL_NEXT), controls_short(CTL_PLAY));
+        hint = mapped;
+    }
+#else
     else if (g_studio.page != ST_CLOSED) hint = "D-pad + buttons play     L chords     Circle pad up/down for octave";
     else if (app->page == PAGE_SEQ && app->arr_view)
         hint = "Pick a row    Circle pad left/right moves it    Up/down changes repeats";
     else if (app->page == PAGE_SEQ)
         hint = "L + bar zooms    Dice / clear with L for this part or R for drums";
+    else hint = "L chord  R drums  PAD sound/oct  SELECT next sound  START play  hold START quit";
+#endif
     ui_text(wx + 8, wy + 33, 0.36f, rgba(text, 0xB0), 0, "%s", hint);
     // The sound's mascot rides on the card and squishes on every note.
     Motif mascot = {0};
@@ -753,6 +774,12 @@ void ui_draw_scene(const AppState *app, const int16_t *scope, float eye) {
 
 void ui_draw_top(const AppState *app, const AudioStats *stats, const int16_t *scope, float eye) {
     ui_draw_scene(app, scope, eye);
+#ifdef __3DS__
+    if (app->page == PAGE_HOME && app->home == HOME_CONTROLS) {
+        controls_top();
+        return;
+    }
+#endif
     if (app->page == PAGE_HOME) ui_title(TOP_W / 2.0f + shift(eye, -0.5f), 22, 32, false);
     else if (!app->stage || app->busy || app->mic_rec || app->mixdown || app->seq.recording ||
              app->tape_armed || g_studio.page != ST_CLOSED)

@@ -15,6 +15,7 @@
 
 #include "audio_out.h"
 #include "core.h"
+#include "controls.h"
 #include "dice.h"
 #include "engine.h"
 #include "grooves.h"
@@ -47,7 +48,7 @@ static int s_tool_pad = LIVE_RADIO;
 #define REPEAT_EVERY 3        // ...every this many frames
 #define SELECT_TAP_FRAMES 20  // SELECT let go sooner than this is a tap (next sound); longer never changes it
 
-// Physical buttons for keys 0..7. Each cluster is read left, down, right,
+// Logical buttons for keys 0..7. Each cluster is read left, down, right,
 // up, so the D-pad and the face buttons share one shape.
 static const u32 kKeyButtons[MUSIC_KEYS] = {
     KEY_DLEFT, KEY_DDOWN, KEY_DRIGHT, KEY_DUP, KEY_Y, KEY_B, KEY_A, KEY_X,
@@ -115,6 +116,7 @@ static int s_paint_row, s_paint_step;
 static bool s_paint_on;
 
 static unsigned s_start_down;
+static bool s_start_active;
 #define MIX_DOUBLE_TAP_FRAMES 20  // tap a knob or fader twice to reset it
 
 static int s_mix_start_y;
@@ -343,12 +345,21 @@ static void home_hold_done(int hit) {
 static void home_touch(int x, int y) {
     s_touch = TOUCH_IGNORE;
     if (g_app.busy) return;
+#ifdef __3DS__
+    if (g_app.home == HOME_CONTROLS) {
+        controls_touch(x, y);
+        return;
+    }
+#endif
     const int hit = ui_hit_home(x, y);
     switch (hit) {
         case HOME_HIT_CONTINUE: g_app.page = PAGE_SOUND; return;
         case HOME_HIT_LOAD: open_library(false); return;
         case HOME_HIT_MIXES: home_open(HOME_MIXES); return;
         case HOME_HIT_OPTIONS: home_open(HOME_OPTIONS); return;
+#ifdef __3DS__
+        case HOME_HIT_CONTROLS: controls_open(); return;
+#endif
         case HOME_HIT_SYNTHS:
             for (int k = 0; k < PARTS && g_app.sound != SOUND_CREW; k++)
                 if (g_app.parts[k].sound == SOUND_CREW) switch_part(k);
@@ -1419,6 +1430,8 @@ static void handle_buttons(u32 down, u32 held, u32 up, u32 repeat) {
         hidCircleRead(&c);
 #ifdef VM_STORY
         c.dx = (s16)s_story_cpad_x;
+#elif defined(__3DS__)
+        c.dx = controls_bend(c.dx, c.dy, held);
 #endif
         float b = c.dx / 150.0f;
         b = b < -1.0f ? -1.0f : b > 1.0f ? 1.0f : b;
@@ -1451,13 +1464,14 @@ static void handle_buttons(u32 down, u32 held, u32 up, u32 repeat) {
             if (repeat & KEY_CPAD_RIGHT) bank ? change_patch(g_app.patch + 1) : select_sound(g_app.sound + 1);
             if (repeat & KEY_CPAD_LEFT) bank ? change_patch(g_app.patch - 1) : select_sound(g_app.sound - 1);
         }
-        if ((down & KEY_CPAD_UP) && g_app.octave < MUSIC_OCTAVE_MAX) g_app.octave++;
-        if ((down & KEY_CPAD_DOWN) && g_app.octave > MUSIC_OCTAVE_MIN) g_app.octave--;
+        if (down & KEY_CPAD_UP) sound_row(SND_HIT_OCT_UP);
+        if (down & KEY_CPAD_DOWN) sound_row(SND_HIT_OCT_DOWN);
     }
 
     // START: tap to play/stop; holding it quits (checked in the main loop).
-    if (down & KEY_START) s_start_down = g_app.frame;
-    if ((up & KEY_START) && g_app.frame - s_start_down < PLAY_TAP_FRAMES) start_pressed();
+    if (down & KEY_START) s_start_down = g_app.frame, s_start_active = true;
+    if (s_start_active && (up & KEY_START) && g_app.frame - s_start_down < PLAY_TAP_FRAMES) start_pressed();
+    if (!(held & KEY_START)) s_start_active = false;
 }
 
 // ---------------------------------------------------------------- main ----
@@ -2256,10 +2270,14 @@ int main(void) {
 #ifdef VM_STORY
         story_input(&down, &held, &up, &s_tp);  // the script plays the 3DS
         repeat = 0;
+#elif defined(__3DS__)
+        const bool guide = g_app.page == PAGE_HOME && g_app.home == HOME_CONTROLS;
+        if (guide) controls_press(down, held);
+        controls_filter(guide, &down, &held, &up, &repeat);
 #endif
         s_keys_held = held;
         // (Not on the press frame itself: s_start_down is only set below.)
-        if ((held & KEY_START) && !(down & KEY_START) && g_app.frame - s_start_down >= QUIT_HOLD_FRAMES) break;
+        if (s_start_active && (held & KEY_START) && !(down & KEY_START) && g_app.frame - s_start_down >= QUIT_HOLD_FRAMES) break;
 
         core_frame_begin();
         ui_tape_ui_state(g_app.tape_armed, tape_speed_now());
@@ -2415,6 +2433,7 @@ int main(void) {
             s_radio_requested = false;
             // The radio modal consumes the stylus-up event.
             handle_touch(0, 0, KEY_TOUCH);
+            s_start_active = false;
             if (!radio_run(top, top_right, bottom, s_tool_pad)) break;
             s_tool_pad = LIVE_RADIO;
         }
