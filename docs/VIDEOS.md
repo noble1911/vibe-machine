@@ -12,6 +12,14 @@ The [homepage player](https://noble1911.github.io/vibe-machine/#watch) has three
 
 The films cover the main creative workflows. For installation, backups, file transfer, radio setup, hardware performance and individual settings, use the [manual](TUTORIAL.md). For differences between devices, see the [3DS comparison](3DS_PARITY.md).
 
+## Meet the band
+
+[Build the beat](https://noble1911.github.io/vibe-machine/?at=band,1) or [hear all five parts](https://noble1911.github.io/vibe-machine/?at=band,6). Tap **Hear it** to start the audio.
+
+The interactive demo plays **Run It Back**, an original UK garage track in F minor at 132 BPM. It loops the four bars of pattern F followed by the four bars of pattern D. The five solo renders in `media/band/run-it-back/` come from Vibe Machine’s mixer. Scrolling brings in the drums, BUMP SUB, electric piano, LATE BELL and SHOTS. The spoken sample was generated with OpenAI Sound and cut into pads.
+
+The grid shows two bars at a time. The four pages for each part in `assets/home.js` follow the same notes as the audio. Each audio file includes 150 ms of extra sound at either end for looping. The 3DS HOME Menu preview in `cia/banner.wav` uses the opening of pattern F with a short release. The older tutorial film below still demonstrates TURBO PALM.
+
 ## Studio tour
 
 [Play the film](media/studio-tour.mp4) · [Exact chapter times](media/studio-tour.vtt)

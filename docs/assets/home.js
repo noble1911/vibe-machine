@@ -1,6 +1,6 @@
 // The landing page's moving parts: the band (creatures like the app's, drawn
 // as SVG: source in android/phone/creature.c), scenes that step as you scroll,
-// the two-bar loop they play, and the app's nine themes.
+// the eight-bar loop they play, and the app's nine themes.
 (function () {
   'use strict';
   var root = document.documentElement;
@@ -83,17 +83,43 @@
   }
 
   // ----------------------------------------------------------- the loop ----
-  // Two bars of TURBO PALM, the song in the video, with BELL and SHOTS sitting in.
-  var BPM = 112, SWING = 0.338, STEP = 60 / BPM / 4, LOOP = 32 * STEP;
-  var every = function (a, o) { return a.concat(a.map(function (s) { return s + 16 + (o || 0); })); };
-  var KICK = [0, 4, 8, 12, 16, 20, 24, 28, 31], CLAP = every([4, 12]), HAT = every([2, 3, 6, 7, 10, 11, 14, 15]);
+  // Run It Back, patterns F and D. The app displays 40% of its maximum swing
+  // (half a step). Each string covers two bars on the scrolling 32-step grid.
+  // x = note or main drum hit, + = percussion, . = rest.
+  var BPM = 132, SWING = 0.20, STEP = 60 / BPM / 4, PAGE = 32;
   var TRACKS = [
-    { k: 'drums', name: 'DRUMS', c: 3, at: 1, hits: KICK.concat(CLAP) },
-    { k: 'juno', name: 'JUNO', c: 2, at: 2, hits: every([2, 6, 10, 14]), file: 'bass', gain: 1.5 },
-    { k: 'pluck', name: 'PLUCK', c: 4, at: 3, hits: every([0, 3, 9, 12]), file: 'chords' },
-    { k: 'bell', name: 'BELL', c: 1, at: 4, hits: [2, 5, 8, 11, 14, 18, 21, 24, 27, 30], gain: 1.5 },
-    { k: 'shots', name: 'SHOTS', c: 5, at: 5, hits: every([4, 7]), gain: 0.8 }
+    { k: 'drums', name: 'DRUMS', c: 3, at: 1, file: 'drums', pages: [
+      'x+++x++x.+x+x+++x+++x+x+x++xx+x+',
+      'x++xx+++.x++x+++x+++x++xx+xxx+xx',
+      'x++xx+++.x++x+++x+++x++xx+x+x++x',
+      'x+++x++x.+x+x+++x+++x+x+x++xx+..'
+    ] },
+    { k: 'juno', name: 'BASS', c: 2, at: 2, file: 'bass', pages: [
+      'x....x.x..x...xxx..x..x...xx....',
+      'x..x...x.x...xx.x.....xx..x...xx',
+      'x....x.x..x...xxx..x..x...xx....',
+      'x..x...x.x...xx.x.....xx..x.....'
+    ] },
+    { k: 'pluck', name: 'PIANO', c: 4, at: 3, file: 'piano', pages: [
+      '..x..x.....x......x....x..x.....',
+      '.x....x....x......x..x....x.....',
+      'x....x....x.....x....x....x.....',
+      'x....x....x.....x....x....x.....'
+    ] },
+    { k: 'bell', name: 'BELL', c: 1, at: 4, file: 'bell', pages: [
+      'x..x.x...xx...x..x..x.x....x....',
+      'x..x.x..x..x..x.x...x.x...x..x.x',
+      'x..x.x..x.x....x.x...x...xx.....',
+      'x..x.x....xx..x.x..x..x...x.....'
+    ] },
+    { k: 'shots', name: 'SHOTS', c: 5, at: 5, file: 'shots', pages: [
+      'x.........................x.....',
+      '............x..........x..x..x..',
+      '.x..............................',
+      '.........x..................x...'
+    ] }
   ];
+  var LOOP = TRACKS[0].pages.length * PAGE * STEP;
   var stage = document.getElementById('stage'), gridEl = document.getElementById('grid');
   TRACKS.forEach(function (t) {
     var row = document.createElement('div');
@@ -101,31 +127,43 @@
     row.style.setProperty('--rc', 'var(--k' + t.c + ')');
     row.innerHTML = '<b>' + t.name + '</b>';
     t.cells = [];
-    for (var s = 0; s < 32; s++) {
-      var i = document.createElement('i'), big = t.hits.indexOf(s) >= 0, hat = t.k === 'drums' && HAT.indexOf(s) >= 0;
-      if (big || hat) { i.className = 'n'; i.style.setProperty('--s', s); if (!big) i.style.setProperty('--in', '36%'); }
-      row.appendChild(i); t.cells.push(i);
+    for (var s = 0; s < PAGE; s++) {
+      var cell = document.createElement('i');
+      cell.style.setProperty('--s', s);
+      row.appendChild(cell); t.cells.push(cell);
     }
     gridEl.appendChild(row);
-    t.row = row;
     t.c_ = stage.querySelector('.cr[data-k=' + t.k + ']')._c;
+    t.c_.el.setAttribute('aria-label', t.name + ', say hello');
   });
+
+  var currentPage = -1;
+  function showPage(page) {
+    currentPage = page;
+    TRACKS.forEach(function (t) {
+      t.cells.forEach(function (cell, i) {
+        var hit = t.pages[page][i];
+        cell.classList.toggle('n', hit !== '.');
+        cell.style.setProperty('--in', hit === '+' ? '36%' : '0');
+      });
+    });
+  }
+  showPage(0);
 
   var audio = null, sound = false, bandStep = -1, bandSeen = false;
   var btn = document.getElementById('sound');
   function level() {
     if (!audio) return;
     TRACKS.forEach(function (t) {
-      if (t.g) t.g.gain.setTargetAtTime(sound && bandSeen && bandStep >= t.at ? (t.gain || 1) : 0, audio.currentTime, 0.04);
+      if (t.g) t.g.gain.setTargetAtTime(sound && bandSeen && bandStep >= t.at ? 1 : 0, audio.currentTime, 0.04);
     });
   }
   function startSound() {
     var AC = window.AudioContext || window.webkitAudioContext;
     audio = new AC();
-    var comp = audio.createDynamicsCompressor();
-    comp.connect(audio.destination);
+    // The five solo renders already include the in-app mix and effects.
     return Promise.all(TRACKS.map(function (t) {
-      return fetch('media/band/' + (t.file || t.k) + '.m4a').then(function (r) {
+      return fetch('media/band/run-it-back/' + t.file + '.m4a').then(function (r) {
         if (!r.ok) throw new Error(r.status);
         return r.arrayBuffer();
       }).then(function (b) { return new Promise(function (ok, no) { audio.decodeAudioData(b, ok, no); }); });
@@ -136,7 +174,7 @@
         src.buffer = b; src.loop = true;
         src.loopStart = 0.15; src.loopEnd = 0.15 + LOOP;  // (a little of the loop either side, so it joins up)
         g.gain.value = 0;
-        src.connect(g); g.connect(comp);
+        src.connect(g); g.connect(audio.destination);
         src.start(audio.t0, 0.15);
         TRACKS[i].g = g;
       });
@@ -154,14 +192,18 @@
   var last = -1;
   function beat(now) {
     var t = audio && audio.t0 && audio.state === 'running' ? audio.currentTime - audio.t0 : now / 1000;
-    var pos = ((t % LOOP) + LOOP) % LOOP, pair = Math.floor(pos / (2 * STEP)), s = pair * 2 + (pos - pair * 2 * STEP >= STEP * (1 + SWING) ? 1 : 0);
-    if (s === last) return;
+    var pos = Math.max(0, t) % LOOP, pair = Math.floor(pos / (2 * STEP));
+    var s = pair * 2 + (pos - pair * 2 * STEP >= STEP * (1 + SWING) ? 1 : 0);
+    var page = Math.floor(s / PAGE);
+    s %= PAGE;
+    if (page === currentPage && s === last) return;
+    if (page !== currentPage) showPage(page);
     TRACKS.forEach(function (t) {
       if (last >= 0) t.cells[last].classList.remove('at', 'lit');
       t.cells[s].classList.add('at');
       if (bandStep < t.at) return;
       t.cells[s].classList.add('lit');
-      if (t.hits.indexOf(s) >= 0) {
+      if (t.pages[page][s] === 'x') {
         hop(t.c_, bandStep >= 6 ? 0.8 : 0.4);
         if (bandStep >= 6) burst(t);
       }

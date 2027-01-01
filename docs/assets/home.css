@@ -279,7 +279,7 @@ html:not(.js) #themes { display: none; }
 @media (max-height: 625px) {
   .js .sticky { padding-top: calc(var(--bar) + 10px); }
   .stage .floor .cr { width: min(15%, 11vh); }
-  .transport { margin-top: 6px; gap: 4px; }
+  .transport { margin-top: 6px; gap: 4px 12px; }
   .transport span { font-size: .8rem; }
   .row { height: clamp(14px, 4.6vh, 28px); margin: 3px 0; }
 }
